@@ -1,53 +1,95 @@
+/* Modal Overlay & Dialog Styles */
 .modal-overlay {
   position: fixed;
-  top: 0; left: 0;
-  width: 100vw; height: 100vh;
-  background: rgba(0, 0, 0, 0.5);
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100vh;
+  background: rgba(0, 0, 0, 0.6);
+  backdrop-filter: blur(2px);
   display: flex;
   justify-content: center;
   align-items: center;
-  z-index: 1000;
+  z-index: 9999;
+  opacity: 1;
+  transition: opacity 0.2s ease;
 }
-.modal-overlay.hidden { display: none; }
 
-.modal-content {
-  background: #fff;
-  width: 480px;
-  border-radius: 8px;
+.modal-overlay.hidden {
+  display: none !important;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.modal-dialog {
+  background: var(--background, #ffffff);
+  border: 1px solid var(--outline-variant, #e0e0e0);
+  border-radius: var(--rounded-lg, 0.25rem);
+  box-shadow: var(--shadow-2, 0 4px 12px rgba(0,0,0,0.15));
+  width: min(540px, 90vw);
+  max-height: 85vh;
+  display: flex;
+  flex-direction: column;
   overflow: hidden;
-  box-shadow: 0 10px 25px rgba(0,0,0,0.2);
 }
 
 .modal-header {
-  padding: 16px;
-  background: #f1f5f9;
+  padding: var(--space-md, 1rem);
+  background: var(--surface-container-low, #f4f4f4);
+  border-bottom: 1px solid var(--outline-variant, #e0e0e0);
   display: flex;
   justify-content: space-between;
   align-items: center;
 }
 
-.modal-body {
-  padding: 20px;
+.modal-header h3 {
+  font-family: var(--font-headline);
+  font-size: var(--subhead-size, 1rem);
+  font-weight: 600;
+  color: var(--on-surface, #161616);
+  margin: 0;
 }
 
-.form-group {
-  margin-bottom: 12px;
+.modal-close-btn {
+  background: transparent;
+  border: none;
+  font-size: 1.25rem;
+  cursor: pointer;
+  color: var(--on-surface-variant, #525252);
+  padding: 0.25rem 0.5rem;
+  border-radius: var(--rounded);
 }
-.form-group label {
-  display: block;
-  font-size: 12px;
-  font-weight: bold;
-  margin-bottom: 4px;
+
+.modal-close-btn:hover {
+  background: var(--surface-container-high, #e0e0e0);
 }
-.form-group input {
-  width: 100%;
-  padding: 8px;
-  border: 1px solid var(--border-color);
-  border-radius: 4px;
+
+.modal-body {
+  padding: var(--space-md, 1rem);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md, 1rem);
+}
+
+.modal-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.modal-field label {
+  font-family: var(--font-label);
+  font-size: var(--label-size, 0.75rem);
+  font-weight: 500;
+  color: var(--on-surface-variant, #525252);
 }
 
 .modal-footer {
-  padding: 12px 20px;
-  background: #f8fafc;
-  text-align: right;
+  padding: var(--space-md, 1rem);
+  background: var(--surface-container-low, #f4f4f4);
+  border-top: 1px solid var(--outline-variant, #e0e0e0);
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-sm, 0.5rem);
 }

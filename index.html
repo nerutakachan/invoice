@@ -1,78 +1,442 @@
 <!DOCTYPE html>
 <html lang="ja">
 <head>
-  <meta charset="UTF-8">
+<meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>AE86修理費用請求書</title>
+  <meta name="artifact-type" content="tool">
+  <meta name="design-style" content="carbon">
+  <title>AE86修理費用 請求書作成・自動計算ツール</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@300;400;500;600&family=IBM+Plex+Sans:wght@300;400;600&family=Noto+Sans+JP:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <script src="https://unpkg.com/lucide@1.43.0/dist/umd/lucide.min.js"></script>
   <link rel="stylesheet" href="css/base.css">
   <link rel="stylesheet" href="css/layout.css">
-  <link rel="stylesheet" href="css/preview.css">
   <link rel="stylesheet" href="css/input-panel.css">
+  <link rel="stylesheet" href="css/preview.css">
   <link rel="stylesheet" href="css/modal.css">
 </head>
-<body>
-  <div id="app" class="app-container">
-    <!-- 左側：A4プレビュー領域 -->
-    <section class="preview-section">
-      <header class="preview-toolbar">
-        <div class="page-tabs">
-          <button class="tab-btn active" data-page="1">[ 1 ]</button>
-          <button class="tab-btn" data-page="2">[ 2 ]</button>
+<body class="carbon-theme">
+<div class="page-grid">
+    <!-- Top Header & Primary Actions -->
+    <header class="app-header no-print">
+      <div class="header-title-group">
+        <div class="header-meta-row">
+          <span class="carbon-tag">AE86 修理請求書ワークスペース</span>
+          <span class="status-note mono-num" id="autosave-status">初期データ読込済</span>
         </div>
-        <button id="open-modal-btn" class="btn btn-secondary">［請求先編集］</button>
-      </header>
-      <main class="preview-viewport">
-        <article id="a4-page" class="a4-paper">
-          <!-- JSで動的描画 -->
-        </article>
-      </main>
+        <h1 class="headline">AE86修理費用 <strong>請求書作成・自動計算ツール</strong></h1>
+      </div>
+
+      <div class="action-row">
+                <button type="button" class="btn btn-secondary" id="btn-open-modal" onclick="document.getElementById('modal-overlay').classList.remove('hidden')">
+          <i data-lucide="edit" width="18" height="18" aria-hidden="true"></i>
+          <span>請求先・口座編集</span>
+        </button>
+        <button type="button" class="btn btn-primary" onclick="printInvoice()">
+          <i data-lucide="printer" width="18" height="18" aria-hidden="true"></i>
+          <span>印刷 / PDF出力</span>
+        </button>
+        <button type="button" class="btn btn-secondary" onclick="exportCsv()">
+          <i data-lucide="download" width="18" height="18" aria-hidden="true"></i>
+          <span>CSV書き出し</span>
+        </button>
+        <button type="button" class="btn btn-danger-ghost" id="reset-btn" onclick="handleResetClick(this)">
+          <i data-lucide="rotate-ccw" width="18" height="18" aria-hidden="true"></i>
+          <span>初期データに戻す</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Inline Status Message Strip -->
+    <div id="feedback-strip" class="feedback-strip no-print" role="status" aria-live="polite">
+      <span id="feedback-text"></span>
+    </div>
+
+    <!-- Lead with the Result: 4 Carbon Metric Tiles -->
+    <section class="kpi-grid no-print" aria-label="計算サマリー">
+      <div class="kpi-tile key-tile">
+        <span class="mono-label">ご請求金額（税込）</span>
+        <div class="kpi-value" id="kpi-grand-total">¥160,163</div>
+        <div class="kpi-sub">
+          <span id="kpi-tax-label">内消費税（10%）</span>
+          <span class="mono-num" id="kpi-tax-amount">¥14,560</span>
+        </div>
+      </div>
+
+      <div class="kpi-tile">
+        <span class="mono-label">部品代計（販売予定価格）</span>
+        <div class="kpi-value" id="kpi-parts-total">¥106,163</div>
+        <div class="kpi-sub">
+          <span>仕入れ合計</span>
+          <span class="mono-num" id="kpi-cost-total">¥96,511</span>
+        </div>
+      </div>
+
+      <div class="kpi-tile">
+        <span class="mono-label">利益額合計（参考）</span>
+        <div class="kpi-value is-positive" id="kpi-profit-total">¥9,652</div>
+        <div class="kpi-sub">
+          <span>設定利益率</span>
+          <span class="mono-num" id="kpi-margin-rate">10%</span>
+        </div>
+      </div>
+
+      <div class="kpi-tile">
+        <span class="mono-label">作業・調整代計</span>
+        <div class="kpi-value" id="kpi-labor-total">¥54,000</div>
+        <div class="kpi-sub">
+          <span>登録項目数</span>
+          <span class="mono-num" id="kpi-item-count">16件</span>
+        </div>
+      </div>
     </section>
 
-    <!-- 右側：明細入力パネル領域 -->
-    <aside class="input-section">
-      <header class="panel-header">
-        <h2>明細項目入力</h2>
-      </header>
-      <div id="items-container" class="panel-scroll-area">
-        <!-- JSで明細入力行を動的生成 -->
+    <!-- Mode Switcher & Rate Controls -->
+    <section class="toolbar-row no-print" aria-label="表示切替と計算設定">
+      <div class="tab-bar" role="tablist" aria-label="作業モード">
+        <button type="button" class="tab-btn is-active" id="tab-split" role="tab" aria-selected="true" onclick="setWorkspaceMode('split')">
+          <i data-lucide="columns-2" width="16" height="16" aria-hidden="true"></i>
+          <span>分割表示（入力＋A4プレビュー）</span>
+        </button>
+        <button type="button" class="tab-btn" id="tab-editor" role="tab" aria-selected="false" onclick="setWorkspaceMode('editor')">
+          <i data-lucide="table" width="16" height="16" aria-hidden="true"></i>
+          <span>仕入れ・作業入力（Excel風）</span>
+        </button>
+        <button type="button" class="tab-btn" id="tab-preview" role="tab" aria-selected="false" onclick="setWorkspaceMode('preview')">
+          <i data-lucide="file-text" width="16" height="16" aria-hidden="true"></i>
+          <span>A4請求書プレビュー</span>
+        </button>
       </div>
-    </aside>
+
+      <div class="calc-controls">
+        <div class="field-group">
+          <label class="field-label" for="input-margin-rate">利益率（%）</label>
+          <div class="margin-control-wrap">
+            <input type="number" id="input-margin-rate" class="carbon-input margin-input" min="0" max="200" step="1" value="10" oninput="onMarginInput(this.value)">
+            <button type="button" class="preset-chip" data-margin="0" onclick="setMarginPreset(0)">0%</button>
+            <button type="button" class="preset-chip is-active" data-margin="10" onclick="setMarginPreset(10)">10%</button>
+            <button type="button" class="preset-chip" data-margin="15" onclick="setMarginPreset(15)">15%</button>
+            <button type="button" class="preset-chip" data-margin="20" onclick="setMarginPreset(20)">20%</button>
+          </div>
+        </div>
+
+        <div class="field-group">
+          <label class="field-label" for="select-tax-mode">消費税計算方式</label>
+          <select id="select-tax-mode" class="carbon-select" onchange="onTaxModeChange(this.value)">
+            <option value="inclusive">内税10%（税込基準・原本準拠）</option>
+            <option value="exclusive">外税10%（税抜合計＋10%）</option>
+          </select>
+        </div>
+      </div>
+    </section>
+
+    <!-- Main Workspace -->
+    <main class="workspace" id="workspace-root">
+      <!-- LEFT: Excel-like Input & Invoice Metadata -->
+      <div class="editor-column no-print">
+        <!-- Basic Invoice Info Collapsible -->
+        <details class="meta-panel" id="meta-details">
+          <summary class="meta-summary">
+            <span>請求書基本情報・発行者・振込先の編集（宛名・日付・藤原 隆・蒲郡信用金庫など）</span>
+            <span class="mono-label-en">EDIT DETAILS</span>
+          </summary>
+
+          <div class="meta-grid">
+            <div class="field-group">
+              <label class="field-label" for="meta-client">お客様名・貴社名</label>
+              <input type="text" id="meta-client" class="carbon-input" oninput="onMetaChange('clientName', this.value)">
+            </div>
+
+            <div class="field-group">
+              <label class="field-label" for="meta-date">請求日</label>
+              <input type="text" id="meta-date" class="carbon-input" oninput="onMetaChange('invoiceDate', this.value)">
+              <div class="inline-helper-row">
+                <button type="button" class="mini-link-btn" onclick="applySourceDate()">原本: 2026年11月 日</button>
+                <button type="button" class="mini-link-btn" onclick="applyTodayDate()">今日の日付を入力</button>
+              </div>
+            </div>
+
+            <div class="field-group">
+              <label class="field-label" for="meta-invno">請求番号</label>
+              <input type="text" id="meta-invno" class="carbon-input" oninput="onMetaChange('invoiceNo', this.value)">
+            </div>
+
+            <div class="field-group">
+              <label class="field-label" for="meta-issuer">発行者名</label>
+              <input type="text" id="meta-issuer" class="carbon-input" oninput="onMetaChange('issuerName', this.value)">
+              <div class="inline-helper-row">
+                <button type="button" class="mini-link-btn" onclick="setIssuerPreset(`藤原　隆`, `フジワラ　タカシ`)">原本: 藤原　隆</button>
+                <button type="button" class="mini-link-btn" onclick="setIssuerPreset(`藤原　拓海`, `フジワラ　タクミ`)">切替: 藤原　拓海</button>
+              </div>
+            </div>
+
+            <div class="field-group">
+              <label class="field-label" for="meta-regno">登録番号（インボイス）</label>
+              <input type="text" id="meta-regno" class="carbon-input" oninput="onMetaChange('regNo', this.value)">
+            </div>
+
+            <div class="field-group">
+              <label class="field-label" for="meta-phone">電話番号</label>
+              <input type="text" id="meta-phone" class="carbon-input" oninput="onMetaChange('phone', this.value)">
+            </div>
+
+            <div class="field-group meta-span-2">
+              <label class="field-label" for="meta-address">連絡先住所</label>
+              <input type="text" id="meta-address" class="carbon-input" oninput="onMetaChange('address', this.value)">
+            </div>
+
+            <div class="field-group">
+              <label class="field-label" for="meta-bank">お振込先（金融機関・口座）</label>
+              <input type="text" id="meta-bank" class="carbon-input" oninput="onMetaChange('bankInfo', this.value)">
+            </div>
+
+            <div class="field-group">
+              <label class="field-label" for="meta-account">口座名義（カナ）</label>
+              <input type="text" id="meta-account" class="carbon-input" oninput="onMetaChange('accountName', this.value)">
+            </div>
+
+            <div class="field-group meta-span-2">
+              <label class="field-label" for="meta-notes">備考・お支払い期日・特記事項</label>
+              <textarea id="meta-notes" class="carbon-textarea" oninput="onMetaChange('notes', this.value)"></textarea>
+            </div>
+          </div>
+        </details>
+
+        <!-- Excel-style Parts & Labor Table -->
+        <section class="table-card" aria-label="設定・仕入れ入力テーブル">
+          <div class="table-header-bar">
+            <div>
+              <h2 class="section-title">設定・仕入れ・作業入力</h2>
+              <span class="mono-label">仕入れ価格 × (1 + 利益率) で販売予定価格と利益額を自動計算（四捨五入）</span>
+            </div>
+            <button type="button" class="btn btn-primary btn-compact" onclick="addNewRow()">
+              <i data-lucide="plus" width="16" height="16" aria-hidden="true"></i>
+              <span>行を追加</span>
+            </button>
+          </div>
+
+          <div class="table-scroll">
+            <table class="excel-table">
+              <thead>
+                <tr>
+                  <th class="center-col" style="width: 44px;">No.</th>
+                  <th style="width: 210px;">品名・作業項目</th>
+                  <th style="width: 70px;">数量</th>
+                  <th class="num-col" style="width: 105px;">仕入れ価格(¥)</th>
+                  <th class="num-col" style="width: 105px;">販売予定価格</th>
+                  <th class="num-col" style="width: 88px;">利益額(参考)</th>
+                  <th class="num-col" style="width: 105px;">作業・調整代(¥)</th>
+                  <th style="width: 160px;">備考</th>
+                  <th class="center-col" style="width: 108px;">操作</th>
+                </tr>
+              </thead>
+              <tbody id="editor-tbody"></tbody>
+              <tfoot>
+                <tr>
+                  <td colspan="3">合計</td>
+                  <td class="calc-cell" id="tfoot-cost">¥96,511</td>
+                  <td class="calc-cell" id="tfoot-parts">¥106,163</td>
+                  <td class="calc-cell profit-cell" id="tfoot-profit">¥9,652</td>
+                  <td class="calc-cell" id="tfoot-labor">¥54,000</td>
+                  <td colspan="2"></td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+
+          <div class="table-footer-actions">
+            <label class="checkbox-label">
+              <input type="checkbox" id="chk-pad-rows" checked onchange="onPadRowsChange(this.checked)">
+              <span>A4請求書の明細表を25行枠で揃える（原本レイアウト準拠）</span>
+            </label>
+
+            <div class="action-row">
+              <button type="button" class="btn btn-secondary btn-compact" onclick="addNewRow()">
+                <i data-lucide="plus" width="16" height="16" aria-hidden="true"></i>
+                <span>明細行を追加</span>
+              </button>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- RIGHT: Live A4 Invoice Preview -->
+      <section class="preview-column" aria-label="A4請求書プレビュー">
+        <div class="preview-header-bar no-print">
+          <div>
+            <span class="mono-label-en">A4 PRINT PREVIEW (210mm × 297mm)</span>
+            <strong style="font-size: var(--body-size);">正式請求書レイアウト（リアルタイム連動）</strong>
+          </div>
+          <button type="button" class="btn btn-primary btn-compact" onclick="printInvoice()">
+            <i data-lucide="printer" width="16" height="16" aria-hidden="true"></i>
+            <span>このA4を印刷 / PDF保存</span>
+          </button>
+        </div>
+
+        <div class="preview-scroll-wrap">
+          <article id="a4-invoice-sheet" class="invoice-sheet" aria-label="御請求書A4シート">
+            <div>
+              <h2 class="inv-title">御　請　求　書</h2>
+
+              <div class="inv-meta-grid">
+                <div class="inv-client-block">
+                  <div class="inv-client-line">
+                    <span id="inv-view-client">[貴社名・お客様名]</span>
+                    <span>御中</span>
+                  </div>
+                  <p class="inv-greeting">下記の通りご請求申し上げます。</p>
+                  <div class="inv-grand-box">
+                    <span class="inv-grand-label">ご請求金額（税込）</span>
+                    <span class="inv-grand-amount" id="inv-view-grand-top">¥160,163</span>
+                  </div>
+                </div>
+
+                <table class="inv-issuer-table">
+                  <tbody>
+                    <tr>
+                      <th>請求日:</th>
+                      <td id="inv-view-date">2026年11月 日</td>
+                    </tr>
+                    <tr>
+                      <th>請求番号:</th>
+                      <td id="inv-view-invno"></td>
+                    </tr>
+                    <tr>
+                      <th>発行者:</th>
+                      <td class="inv-issuer-name" id="inv-view-issuer">藤原　隆</td>
+                    </tr>
+                    <tr>
+                      <th>登録番号:</th>
+                      <td id="inv-view-regno"></td>
+                    </tr>
+                    <tr>
+                      <th>連絡先:</th>
+                      <td id="inv-view-address">愛知県北設楽郡設楽町田口字小木山10-10</td>
+                    </tr>
+                    <tr>
+                      <th>電話番号:</th>
+                      <td id="inv-view-phone">090-5603-5528</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <table class="inv-items-table">
+              <thead>
+                <tr>
+                  <th class="inv-col-no">No.</th>
+                  <th class="inv-col-name">品名・作業項目</th>
+                  <th class="inv-col-qty">数量</th>
+                  <th class="inv-col-parts">部品代</th>
+                  <th class="inv-col-labor">作業・調整代</th>
+                  <th class="inv-col-note">備考</th>
+                </tr>
+              </thead>
+              <tbody id="inv-items-tbody"></tbody>
+            </table>
+
+            <div class="inv-bottom-grid">
+              <div class="inv-info-boxes">
+                <div class="inv-box">
+                  <div class="inv-box-title">【お振込先】</div>
+                  <table class="inv-bank-table">
+                    <tbody>
+                      <tr>
+                        <th>金融機関:</th>
+                        <td id="inv-view-bank">蒲郡信用金庫 新城支店 普通 0032792</td>
+                      </tr>
+                      <tr>
+                        <th>口座名義:</th>
+                        <td id="inv-view-account">フジワラ　タカシ</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+
+                <div class="inv-box">
+                  <div class="inv-box-title">【備考・特記事項】</div>
+                  <p class="inv-notes-text" id="inv-view-notes"></p>
+                </div>
+              </div>
+
+              <table class="inv-totals-table">
+                <tbody>
+                  <tr>
+                    <th>部品代計</th>
+                    <td id="inv-view-parts-total">¥106,163</td>
+                  </tr>
+                  <tr>
+                    <th>作業代計</th>
+                    <td id="inv-view-labor-total">¥54,000</td>
+                  </tr>
+                  <tr id="inv-row-subtotal" style="display: none;">
+                    <th>小計（税抜）</th>
+                    <td id="inv-view-subtotal">¥160,163</td>
+                  </tr>
+                  <tr>
+                    <th id="inv-view-tax-label">消費税（10%）</th>
+                    <td id="inv-view-tax-total">¥14,560</td>
+                  </tr>
+                  <tr class="inv-total-final">
+                    <th>合計金額</th>
+                    <td id="inv-view-grand-bottom">¥160,163</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </article>
+        </div>
+      </section>
+    </main>
+
+    <footer class="app-footer no-print">
+      <span>出典データ：「請求書_AE86修理費用（請求書・設定・仕入れ入力）」に基づく初期設定</span>
+      <span>ブラウザの印刷ダイアログで「送信先：PDFに保存」「用紙サイズ：A4」「ヘッダーとフッター：オフ」を選択すると綺麗なA4 PDFが出力されます。</span>
+    </footer>
   </div>
 
-  <!-- 請求先編集モーダルダイアログ -->
-  <div id="invoice-modal" class="modal-overlay hidden">
-    <div class="modal-content">
+  <api-shim></api-shim>
+  <!-- 請求先・口座編集 モーダルダイアログ -->
+  <div id="modal-overlay" class="modal-overlay hidden">
+    <div class="modal-dialog">
       <header class="modal-header">
-        <h3>請求先情報の編集</h3>
-        <button id="close-modal-btn" class="close-btn">&times;</button>
+        <h3>請求先・口座情報の編集</h3>
+        <button type="button" id="btn-close-modal" class="modal-close-btn" onclick="document.getElementById('modal-overlay').classList.add('hidden')">&times;</button>
       </header>
       <div class="modal-body">
-        <div class="form-group">
-          <label for="modal-client">宛名</label>
-          <input type="text" id="modal-client" value="藤原様">
+        <div class="modal-field">
+          <label for="modal-meta-client">請求先（宛名）</label>
+          <input type="text" id="modal-meta-client" class="carbon-input" placeholder="例: 藤原様" oninput="onMetaChange('clientName', this.value); if(document.getElementById('meta-client')) document.getElementById('meta-client').value = this.value;">
         </div>
-        <div class="form-group">
-          <label for="modal-title">件名</label>
-          <input type="text" id="modal-title" value="AE86修理費用請求書">
+        <div class="modal-field">
+          <label for="modal-meta-date">発行日</label>
+          <input type="text" id="modal-meta-date" class="carbon-input" placeholder="例: 2026年11月 日" oninput="onMetaChange('invoiceDate', this.value); if(document.getElementById('meta-date')) document.getElementById('meta-date').value = this.value;">
         </div>
-        <div class="form-group">
-          <label for="modal-date">発行日</label>
-          <input type="date" id="modal-date" value="2026-11-06">
+        <div class="modal-field">
+          <label for="modal-meta-invno">請求書番号</label>
+          <input type="text" id="modal-meta-invno" class="carbon-input" placeholder="例: INV-202611-001" oninput="onMetaChange('invoiceNo', this.value); if(document.getElementById('meta-invno')) document.getElementById('meta-invno').value = this.value;">
         </div>
-        <div class="form-group">
-          <label for="modal-due">お支払い期日</label>
-          <input type="text" id="modal-due" value="2027年1月末日">
+        <div class="modal-field">
+          <label for="modal-meta-bank">お振込先情報</label>
+          <input type="text" id="modal-meta-bank" class="carbon-input" placeholder="例: 蒲郡信用金庫 新城支店 普通 0032792" oninput="onMetaChange('bankInfo', this.value); if(document.getElementById('meta-bank')) document.getElementById('meta-bank').value = this.value;">
         </div>
-        <div class="form-group">
-          <label for="modal-no">請求書番号</label>
-          <input type="text" id="modal-no" value="INV-202611-001">
+        <div class="modal-field">
+          <label for="modal-meta-account">口座名義</label>
+          <input type="text" id="modal-meta-account" class="carbon-input" placeholder="例: フジワラ タカシ" oninput="onMetaChange('accountName', this.value); if(document.getElementById('meta-account')) document.getElementById('meta-account').value = this.value;">
+        </div>
+        <div class="modal-field">
+          <label for="modal-meta-notes">備考・特記事項</label>
+          <textarea id="modal-meta-notes" class="carbon-input" rows="3" oninput="onMetaChange('notes', this.value); if(document.getElementById('meta-notes')) document.getElementById('meta-notes').value = this.value;"></textarea>
         </div>
       </div>
       <footer class="modal-footer">
-        <button id="save-modal-btn" class="btn btn-primary">保存して反映</button>
+        <button type="button" class="btn btn-primary" onclick="document.getElementById('modal-overlay').classList.add('hidden')">保存して閉じる</button>
       </footer>
     </div>
   </div>
+
 
   <script src="js/data.js"></script>
   <script src="js/calc.js"></script>

@@ -1,65 +1,240 @@
-.preview-toolbar {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 8px 16px;
-  background: #1e293b;
-  color: #fff;
-}
+    /* ============================================================
+       A4 INVOICE PREVIEW SHEET
+       ============================================================ */
+    .preview-header-bar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: var(--space-sm);
+      padding: var(--space-sm) var(--space-md);
+      background-color: var(--surface-container);
+      border-bottom: var(--indicator);
+    }
+    .preview-scroll-wrap {
+      overflow-x: auto;
+      padding: var(--space-sm);
+      background-color: var(--surface-container-high);
+      border: var(--rule);
+    }
+    .invoice-sheet {
+      width: var(--a4-width);
+      min-height: var(--a4-height);
+      background-color: var(--invoice-paper);
+      color: var(--invoice-ink);
+      padding: 11mm 13mm;
+      margin: 0 auto;
+      box-shadow: var(--shadow-2);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 4mm;
+      font-family: var(--font-body);
+    }
 
-.page-tabs .tab-btn {
-  background: transparent;
-  border: 1px solid #475569;
-  color: #94a3b8;
-  padding: 4px 12px;
-  border-radius: 4px;
-  margin-right: 4px;
-  cursor: pointer;
-}
-.page-tabs .tab-btn.active {
-  background: var(--primary-color);
-  color: #fff;
-  border-color: var(--primary-color);
-}
+    .inv-title {
+      text-align: center;
+      font-size: 18pt;
+      font-weight: 600;
+      letter-spacing: 0.5em;
+      padding-bottom: 2.5mm;
+      border-bottom: 2px solid var(--invoice-border);
+      margin: 0;
+    }
 
-.preview-viewport {
-  flex: 1;
-  overflow: auto;
-  display: flex;
-  justify-content: center;
-  align-items: flex-start;
-  padding: 20px;
-}
+    .inv-meta-grid {
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      gap: 8mm;
+      align-items: start;
+      margin-top: 2mm;
+    }
 
-.a4-paper {
-  width: 210mm;
-  min-height: 297mm;
-  background: #fff;
-  box-shadow: 0 4px 12px rgba(0,0,0,0.15);
-  padding: 15mm;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  position: relative;
-}
+    .inv-client-block {
+      display: flex;
+      flex-direction: column;
+      gap: 2.5mm;
+    }
+    .inv-client-line {
+      font-size: 12pt;
+      font-weight: 600;
+      padding-bottom: 1.5mm;
+      border-bottom: 1.5px solid var(--invoice-border);
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 4mm;
+    }
+    .inv-greeting {
+      font-size: 9pt;
+      color: var(--invoice-ink);
+      margin: 0;
+    }
+    .inv-grand-box {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border: 1.5px solid var(--invoice-border);
+      background-color: var(--invoice-tint);
+      padding: 2.5mm 4mm;
+      margin-top: 1.5mm;
+    }
+    .inv-grand-label {
+      font-size: 9.5pt;
+      font-weight: 600;
+    }
+    .inv-grand-amount {
+      font-family: var(--font-label);
+      font-size: 15pt;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
 
-.preview-table {
-  width: 100%;
-  border-collapse: collapse;
-  margin-top: 15px;
-}
-.preview-table th, .preview-table td {
-  border: 1px solid #000;
-  padding: 6px 8px;
-  font-size: 13px;
-}
+    .inv-issuer-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 8.5pt;
+      line-height: 1.45;
+    }
+    .inv-issuer-table th {
+      text-align: left;
+      font-weight: 500;
+      color: var(--invoice-muted);
+      width: 22mm;
+      padding: 0.6mm 1.5mm 0.6mm 0;
+      vertical-align: top;
+      white-space: nowrap;
+    }
+    .inv-issuer-table td {
+      padding: 0.6mm 0;
+      vertical-align: top;
+      word-break: break-word;
+    }
+    .inv-issuer-name {
+      font-size: 10pt;
+      font-weight: 600;
+    }
 
-.text-pre {
-  white-space: pre-wrap;
-}
+    /* Invoice Line Items Table */
+    .inv-items-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 8.2pt;
+      table-layout: fixed;
+    }
+    .inv-items-table thead th {
+      background-color: var(--invoice-tint);
+      border-top: 1.5px solid var(--invoice-border);
+      border-bottom: 1.5px solid var(--invoice-border);
+      border-left: 1px solid var(--invoice-subborder);
+      border-right: 1px solid var(--invoice-subborder);
+      padding: 1.4mm 2mm;
+      font-weight: 600;
+      text-align: center;
+    }
+    .inv-items-table tbody td {
+      border-bottom: 1px solid var(--invoice-subborder);
+      border-left: 1px solid var(--invoice-subborder);
+      border-right: 1px solid var(--invoice-subborder);
+      padding: 1.05mm 2mm;
+      height: 5.7mm;
+      vertical-align: middle;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .inv-items-table tbody tr:nth-child(even) {
+      background-color: var(--invoice-zebra);
+    }
+    .inv-items-table tbody tr:last-child td {
+      border-bottom: 1.5px solid var(--invoice-border);
+    }
+    .inv-col-no { width: 9mm; text-align: center; font-family: var(--font-label); }
+    .inv-col-name { width: auto; text-align: left; }
+    .inv-col-qty { width: 15mm; text-align: center; }
+    .inv-col-parts { width: 25mm; text-align: right; font-family: var(--font-label); font-variant-numeric: tabular-nums; }
+    .inv-col-labor { width: 27mm; text-align: right; font-family: var(--font-label); font-variant-numeric: tabular-nums; }
+    .inv-col-note { width: 42mm; text-align: left; font-size: 7.5pt; color: var(--invoice-muted); }
 
-.footer-fixed {
-  margin-top: auto;
-  padding-top: 15px;
-  border-top: 2px solid #000;
-}
+    /* Bottom Block: Bank + Notes + Totals */
+    .inv-bottom-grid {
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      gap: 6mm;
+      align-items: start;
+    }
+    .inv-info-boxes {
+      display: flex;
+      flex-direction: column;
+      gap: 3mm;
+    }
+    .inv-box {
+      border: 1px solid var(--invoice-border);
+      padding: 2mm 3mm;
+      font-size: 8.2pt;
+      line-height: 1.45;
+    }
+    .inv-box-title {
+      font-weight: 600;
+      margin-bottom: 1mm;
+      font-size: 8.5pt;
+    }
+    .inv-bank-table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+    .inv-bank-table th {
+      text-align: left;
+      font-weight: 500;
+      color: var(--invoice-muted);
+      width: 21mm;
+      padding: 0.4mm 1mm 0.4mm 0;
+    }
+    .inv-bank-table td {
+      padding: 0.4mm 0;
+    }
+    .inv-notes-text {
+      white-space: pre-line;
+      margin: 0;
+    }
+
+    .inv-totals-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 9pt;
+    }
+    .inv-totals-table th, .inv-totals-table td {
+      border: 1px solid var(--invoice-border);
+      padding: 1.6mm 3mm;
+    }
+    .inv-totals-table th {
+      background-color: var(--invoice-tint);
+      text-align: left;
+      font-weight: 500;
+      width: 48%;
+    }
+    .inv-totals-table td {
+      text-align: right;
+      font-family: var(--font-label);
+      font-variant-numeric: tabular-nums;
+      font-weight: 500;
+    }
+    .inv-totals-table tr.inv-total-final th,
+    .inv-totals-table tr.inv-total-final td {
+      background-color: var(--invoice-tint);
+      font-weight: 600;
+      font-size: 10.5pt;
+      border-top: 2px solid var(--invoice-border);
+    }
+
+    /* Footer Source Note */
+    .app-footer {
+      border-top: var(--rule);
+      padding-top: var(--space-md);
+      font-size: var(--label-size);
+      color: var(--on-surface-variant);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: var(--space-sm);
+    }
