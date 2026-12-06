@@ -1,159 +1,211 @@
-    /* Excel-style Editor Table */
-    .table-card {
-      background-color: var(--background);
-      border: var(--rule);
-    }
-    .table-header-bar {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      align-items: center;
-      gap: var(--space-sm);
-      padding: var(--space-md);
-      background-color: var(--surface-container);
-      border-bottom: var(--rule);
-    }
-    .table-scroll {
-      overflow-x: auto;
-      width: 100%;
-    }
-    .excel-table {
-      width: 100%;
-      border-collapse: collapse;
-      min-width: 780px;
-      table-layout: fixed;
-    }
-    .excel-table thead th {
-      background-color: var(--surface-container-high);
-      color: var(--on-surface);
-      font-family: var(--font-label);
-      font-size: var(--label-size);
-      font-weight: 600;
-      text-align: left;
-      padding: var(--space-sm);
-      border-bottom: var(--rule);
-      white-space: nowrap;
-    }
-    .excel-table thead th.num-col { text-align: right; }
-    .excel-table thead th.center-col { text-align: center; }
+.editor-pane {
+  display: flex;
+  flex-direction: column;
+  background: var(--background);
+  height: 100%;
+  overflow: hidden;
+  border-left: 1px solid var(--outline-variant);
+}
 
-    .excel-table tbody tr {
-      border-bottom: var(--rule);
-      background-color: var(--background);
-      transition: background-color var(--dur-micro) var(--ease-out);
-    }
-    .excel-table tbody tr:nth-child(even) {
-      background-color: var(--surface-container-low);
-    }
-    .excel-table tbody tr:hover {
-      background-color: var(--primary-container);
-    }
-    .excel-table tbody td {
-      padding: 4px;
-      vertical-align: middle;
-    }
-    .row-num-cell {
-      text-align: center;
-      font-family: var(--font-label);
-      font-size: var(--label-size);
-      color: var(--on-surface-variant);
-    }
-    .cell-input {
-      width: 100%;
-      height: 36px;
-      padding: 0 var(--space-sm);
-      background-color: transparent;
-      border: 1px solid transparent;
-      border-bottom: 1px solid var(--outline-variant);
-      border-radius: 0;
-      font-size: 0.875rem;
-    }
-    .cell-input:hover {
-      background-color: var(--background);
-      border-bottom-color: var(--outline);
-    }
-    .cell-input:focus {
-      background-color: var(--background);
-      border: 1px solid var(--primary);
-      outline: none;
-    }
-    .cell-input.num-input {
-      text-align: right;
-      font-family: var(--font-label);
-      font-variant-numeric: tabular-nums;
-    }
-    .calc-cell {
-      padding: 0 var(--space-sm);
-      text-align: right;
-      font-family: var(--font-label);
-      font-variant-numeric: tabular-nums;
-      font-size: 0.875rem;
-      color: var(--on-surface);
-      white-space: nowrap;
-    }
-    .calc-cell.profit-cell {
-      color: var(--tertiary);
-      font-weight: 500;
-    }
-    .calc-cell.is-muted {
-      color: var(--on-surface-variant);
-    }
-    .row-actions-cell {
-      display: flex;
-      justify-content: center;
-      align-items: center;
-      gap: var(--space-sm);
-    }
-    .icon-action-btn {
-      width: 44px;
-      height: 44px;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      background: transparent;
-      border: 1px solid transparent;
-      cursor: pointer;
-      color: var(--on-surface-variant);
-      transition: background-color var(--dur-micro) var(--ease-out), color var(--dur-micro) var(--ease-out);
-    }
-    .icon-action-btn:hover {
-      background-color: var(--background);
-      color: var(--on-surface);
-      border-color: var(--outline-variant);
-    }
-    .icon-action-btn.delete-btn:hover {
-      color: var(--error);
-      border-color: var(--error);
-    }
+.pane-title {
+  font-size: 13px;
+  font-weight: 600;
+}
 
-    .excel-table tfoot td {
-      background-color: var(--surface-container-high);
-      font-weight: 600;
-      padding: var(--space-sm);
-      border-top: 2px solid var(--outline);
-      font-size: 0.875rem;
-    }
-    .table-footer-actions {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      align-items: center;
-      gap: var(--space-sm);
-      padding: var(--space-sm) var(--space-md);
-      background-color: var(--surface-container);
-      border-top: var(--rule);
-    }
-    .checkbox-label {
-      display: inline-flex;
-      align-items: center;
-      gap: var(--space-sm);
-      min-height: 40px;
-      cursor: pointer;
-      font-size: var(--body-size);
-    }
-    .checkbox-label input[type="checkbox"] {
-      width: 18px;
-      height: 18px;
-      accent-color: var(--primary);
-      cursor: pointer;
-    }
+.margin-compact-control {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+}
+
+.margin-compact-input {
+  width: 50px;
+  padding: 2px 4px;
+  font-size: 11px;
+  text-align: right;
+}
+
+.editor-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 6px 12px;
+  background: var(--surface-container-low);
+  border-bottom: 1px solid var(--outline-variant);
+}
+
+.toolbar-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.selection-counter {
+  font-size: 11px;
+  color: var(--on-surface-variant);
+}
+
+.excel-table-wrap {
+  flex: 1;
+  overflow: auto;
+}
+
+.excel-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.excel-table th, .excel-table td {
+  border: 1px solid var(--outline-variant);
+  padding: 4px 6px;
+  vertical-align: middle;
+}
+
+.excel-table th {
+  background: var(--surface-container);
+  font-weight: 600;
+  position: sticky;
+  top: 0;
+  z-index: 5;
+}
+
+.col-drag-w { width: 32px; }
+.col-check-w { width: 32px; }
+.col-no-w { width: 36px; }
+.col-name-w { width: auto; }
+.col-qty-w { width: 55px; }
+.col-cost-w { width: 85px; }
+.col-margin-w { width: 75px; }
+.col-selling-w { width: 85px; }
+.col-labor-w { width: 85px; }
+.col-actions-w { width: 40px; }
+
+.cell-textarea {
+  width: 100%;
+  border: 1px solid transparent;
+  background: transparent;
+  font-family: inherit;
+  font-size: 12px;
+  resize: none;
+  overflow: hidden;
+  line-height: 1.3;
+}
+.cell-textarea:focus {
+  background: #fff;
+  border-color: var(--focus);
+  outline: none;
+}
+
+.cell-input {
+  width: 100%;
+  border: 1px solid transparent;
+  background: transparent;
+  font-family: inherit;
+  font-size: 12px;
+  padding: 2px 4px;
+}
+.cell-input:focus {
+  background: #fff;
+  border-color: var(--focus);
+  outline: none;
+}
+.cell-input.is-num { text-align: right; font-family: var(--font-label); }
+.cell-input.is-center { text-align: center; }
+
+.cell-selling-readonly {
+  text-align: right;
+  font-family: var(--font-label);
+  color: var(--on-surface);
+}
+
+.cell-delete-btn, .drag-handle-btn {
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  color: var(--on-surface-variant);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+}
+.cell-delete-btn:hover { color: var(--error); }
+
+.item-group.is-selected {
+  background-color: var(--primary-container);
+}
+
+.item-sub-row td {
+  background-color: #fafafa;
+  padding: 4px 12px;
+}
+
+.subrow-note-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.subrow-note-label {
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--on-surface-variant);
+}
+
+.row-bundle-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: var(--primary-container);
+  padding: 2px 6px;
+  font-size: 10px;
+  border-radius: 2px;
+}
+
+.bundle-unassign-btn {
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  font-size: 10px;
+  color: var(--primary);
+}
+
+.bundles-manager {
+  background: var(--surface-container);
+  border-bottom: 1px solid var(--outline-variant);
+  padding: 6px 12px;
+}
+
+.bundles-accordion-toggle {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  font-size: 11px;
+}
+
+.bundle-chip-card {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: #fff;
+  border: 1px solid var(--outline-variant);
+  padding: 4px 8px;
+  margin-top: 4px;
+  font-size: 11px;
+}
+
+.editor-footnote {
+  padding: 8px 12px;
+  background: var(--surface-container-low);
+  border-top: 1px solid var(--outline-variant);
+  font-size: 10px;
+  color: var(--on-surface-variant);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}

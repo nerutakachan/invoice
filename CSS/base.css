@@ -1,167 +1,94 @@
+/* Carbon surfaces & Tokens */
+:root {
+  color-scheme: light;
 
-    :root {
-      color-scheme: light;
+  --background: #ffffff;
+  --surface-container-low: #f4f4f4;
+  --surface-container: #f4f4f4;
+  --surface-container-high: #e0e0e0;
 
-      /* Carbon surfaces */
-      --background: #ffffff;
-      --surface-container-low: #f4f4f4;
-      --surface-container: #f4f4f4;
-      --surface-container-high: #e0e0e0;
+  --on-surface: #161616;
+  --on-surface-variant: #525252;
 
-      /* Carbon ink */
-      --on-surface: #161616;
-      --on-surface-variant: #525252;
+  --outline: #8d8d8d;
+  --outline-variant: #e0e0e0;
 
-      /* Carbon rules */
-      --outline: #8d8d8d;
-      --outline-variant: #e0e0e0;
+  --primary: #0f62fe;
+  --primary-hover: #0353e9;
+  --on-primary: #ffffff;
+  --primary-container: #d0e2ff;
+  --on-primary-container: #161616;
+  --secondary: #6f6f6f;
+  --tertiary: #198038;
+  --error: #da1e28;
+  --error-hover: #ba1b23;
+  --on-error: #ffffff;
 
-      /* Carbon accents */
-      --primary: #0f62fe;
-      --primary-hover: #0353e9;
-      --on-primary: #ffffff;
-      --primary-container: #d0e2ff;
-      --on-primary-container: #161616;
-      --secondary: #6f6f6f;
-      --tertiary: #198038;
-      --error: #da1e28;
-      --error-hover: #ba1b23;
-      --on-error: #ffffff;
+  --font-headline: 'Noto Sans JP', 'IBM Plex Sans', sans-serif;
+  --font-body: 'Noto Sans JP', 'IBM Plex Sans', sans-serif;
+  --font-label: 'IBM Plex Mono', 'Noto Sans JP', monospace;
 
-      /* Data series */
-      --data-1: #0f62fe;
-      --data-2: #6929c4;
-      --data-3: #005d5d;
-      --data-4: #9f1853;
-      --data-context: #8d8d8d;
+  --rounded: 0.125rem;
+  --rounded-lg: 0.25rem;
+  --rounded-full: 0.75rem;
 
-      /* Fonts (Non-Latin first per design foundation) */
-      --font-headline: 'Noto Sans JP', 'IBM Plex Sans', sans-serif;
-      --font-body: 'Noto Sans JP', 'IBM Plex Sans', sans-serif;
-      --font-label: 'IBM Plex Mono', 'Noto Sans JP', monospace;
+  --shadow-1: 0 2px 6px rgb(0 0 0 / 0.1);
+  --shadow-2: 0 4px 12px rgb(0 0 0 / 0.12);
+  --rule: 1px solid var(--outline-variant);
+  --field-rule: 1px solid var(--outline);
+  --indicator: 2px solid var(--primary);
 
-      /* Radii */
-      --rounded: 0.125rem;
-      --rounded-lg: 0.25rem;
-      --rounded-full: 0.75rem;
+  --positive: #198038;
+  --warning: #b28600;
+  --focus: #0f62fe;
 
-      /* Style effects */
-      --shadow-1: 0 2px 6px rgb(0 0 0 / 0.1);
-      --shadow-2: 0 4px 12px rgb(0 0 0 / 0.12);
-      --rule: 1px solid var(--outline-variant);
-      --field-rule: 1px solid var(--outline);
-      --indicator: 2px solid var(--primary);
+  --invoice-paper: #ffffff;
+  --invoice-ink: #161616;
+  --invoice-muted: #525252;
+  --invoice-border: #262626;
+  --invoice-subborder: #c6c6c6;
+  --invoice-tint: #f4f4f4;
+  --invoice-zebra: #fafafa;
 
-      /* Shared semantic & focus */
-      --positive: #198038;
-      --warning: #b28600;
-      --focus: #0f62fe;
+  --space-xs: 0.25rem;
+  --space-sm: 0.5rem;
+  --space-md: 1rem;
+  --space-lg: 1.5rem;
+  --space-xl: 2.5rem;
+}
 
-      /* Invoice A4 paper tokens */
-      --invoice-paper: #ffffff;
-      --invoice-ink: #161616;
-      --invoice-muted: #525252;
-      --invoice-border: #262626;
-      --invoice-subborder: #c6c6c6;
-      --invoice-tint: #f4f4f4;
-      --invoice-zebra: #fafafa;
-      --a4-width: 210mm;
-      --a4-height: 297mm;
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
 
-      /* Focused Tool type scale */
-      --display-size: clamp(1.5rem, 1.25rem + 1vw, 2rem);
-      --headline-size: clamp(1.125rem, 1.05rem + 0.4vw, 1.375rem);
-      --subhead-size: clamp(1rem, 0.95rem + 0.2vw, 1.125rem);
-      --body-size: clamp(0.875rem, 0.85rem + 0.1vw, 0.9375rem);
-      --label-size: 0.75rem;
+body {
+  font-family: var(--font-body);
+  background-color: var(--surface-container-low);
+  color: var(--on-surface);
+  height: 100vh;
+  overflow: hidden;
+}
 
-      /* Spacing scale */
-      --space-xs: 0.25rem;
-      --space-sm: 0.5rem;
-      --space-md: 1rem;
-      --space-lg: 1.5rem;
-      --space-xl: 2.5rem;
-      --space-2xl: 4rem;
-      --space-3xl: 6rem;
+/* Carbon Utility inputs */
+.carbon-input, .carbon-select, .carbon-textarea {
+  width: 100%;
+  padding: 8px 12px;
+  font-family: inherit;
+  font-size: 13px;
+  color: var(--on-surface);
+  background-color: var(--background);
+  border: 1px solid var(--outline);
+  border-radius: var(--rounded);
+}
 
-      /* Motion */
-      --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-      --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
-      --dur-micro: 120ms;
-      --dur-short: 220ms;
-      --dur-long: 420ms;
-    }
+.carbon-input:focus, .carbon-select:focus, .carbon-textarea:focus {
+  outline: 2px solid var(--focus);
+  outline-offset: -1px;
+}
 
-    /* Base reset */
-    *, *::before, *::after { box-sizing: border-box; }
-    html, body {
-      overflow-x: clip;
-      margin: 0;
-      padding: 0;
-      background-color: var(--background);
-      color: var(--on-surface);
-      font-family: var(--font-body);
-      font-size: var(--body-size);
-      line-height: 1.5;
-      -webkit-font-smoothing: antialiased;
-    }
-    header { position: static !important; }
-    button, input, select, textarea {
-      font-family: inherit;
-      font-size: inherit;
-      color: inherit;
-    }
-
-    .page-grid {
-      display: grid;
-      gap: var(--space-lg);
-      padding: var(--space-lg);
-      max-width: 1480px;
-      margin: 0 auto;
-      overflow: hidden;
-    }
-    .page-grid * { min-width: 0; }
-
-    /* Focus rings */
-    :focus-visible {
-      outline: 2px solid var(--focus);
-      outline-offset: 2px;
-    }
-
-    /* Typography helpers */
-    .headline {
-      font-family: var(--font-headline);
-      font-weight: 300;
-      font-size: var(--display-size);
-      line-height: 1.2;
-      letter-spacing: 0;
-      margin: 0;
-    }
-    .headline strong { font-weight: 600; }
-
-    .section-title {
-      font-family: var(--font-headline);
-      font-weight: 600;
-      font-size: var(--headline-size);
-      line-height: 1.3;
-      margin: 0;
-    }
-
-    .mono-label {
-      font-family: var(--font-label);
-      font-size: var(--label-size);
-      color: var(--on-surface-variant);
-      letter-spacing: 0;
-      display: block;
-    }
-    .mono-label-en {
-      font-family: var(--font-label);
-      font-size: var(--label-size);
-      text-transform: uppercase;
-      letter-spacing: 0.08em;
-      color: var(--on-surface-variant);
-    }
-    .mono-num {
-      font-family: var(--font-label);
-      font-variant-numeric: tabular-nums;
-    }
+.carbon-textarea {
+  resize: vertical;
+  min-height: 60px;
+}
