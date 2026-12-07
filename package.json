@@ -1,9 +1,10 @@
 {
   "name": "invoice",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "description": "AE86修理費用 請求書自動計算・A4/B5発行ツール",
+  "main": "main.js",
   "scripts": {
+    "start": "electron .",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "repository": {

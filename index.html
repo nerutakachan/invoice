@@ -245,12 +245,23 @@
                   <input type="checkbox" id="select-all-checkbox" aria-label="すべての行を選択" onchange="toggleSelectAll(this.checked)">
                 </th>
                 <th class="is-center">No.</th>
-                <th>品名・作業項目</th>
+                <th>
+                  <select id="select-header-item" class="header-select">
+                    <option value="品名・作業項目">品名・作業項目</option>
+                    <option value="撮影・編集内容">撮影・編集内容</option>
+                    <option value="制作">制作</option>
+                  </select>
+                </th>
                 <th class="is-center">数量</th>
                 <th class="is-num">仕入れ価格</th>
                 <th class="is-num">個別利益率(%)</th>
                 <th class="is-num">販売価格</th>
-                <th class="is-num">作業・調整代</th>
+                <th class="is-num">
+                  <select id="select-header-work" class="header-select">
+                    <option value="作業代">作業代</option>
+                    <option value="調整費">調整費</option>
+                  </select>
+                </th>
                 <th class="is-center">削除</th>
               </tr>
             </thead>
@@ -498,5 +509,6 @@
 
   <api-shim></api-shim>
 	<script src="js/script.js"></script>
+  <script src="js/header-select.js"></script>
 </body>
 </html>

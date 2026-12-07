@@ -1594,3 +1594,21 @@ tr.item-sub-row td {
 		break-after: auto;
 	}
 }
+
+/* 表見出し内のプルダウン（<select>）デザイン調整 */
+.excel-table thead th select.header-select {
+  background: transparent;
+  border: none;
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: 500;
+  color: inherit;
+  cursor: pointer;
+  padding: 0;
+  margin: 0;
+}
+
+.excel-table thead th select.header-select:focus {
+  outline: 1px solid var(--primary, #0f62fe);
+  background-color: var(--background, #ffffff);
+}
