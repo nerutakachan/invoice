@@ -1225,10 +1225,6 @@ function exportCsv() {
 	}
 }
 
-function printInvoice() {
-	window.print();
-}
-
 function handleResetClick(btn) {
 	if (!btn) return;
 	const labelSpan = btn.querySelector(`span`);

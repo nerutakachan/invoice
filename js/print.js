@@ -1,0 +1,28 @@
+/* ================================
+   js/print.js - 印刷・PDF出力制御モジュール
+   ================================ */
+
+/**
+ * 請求書の印刷 / PDF出力を実行する関数
+ * - Webブラウザ環境: ブラウザ標準の印刷画面（リアルタイムプレビュー付き）を起動
+ * - Electron環境: OS標準の印刷ダイアログを起動（Chromiumエラー画面の発生を回避）
+ */
+function printInvoice() {
+  // Electron環境（メインプロセス / プリロード経由）かどうかを判定
+  const isElectron = typeof process !== 'undefined' && process.versions && !!process.versions.electron 
+                     || /electron/i.test(navigator.userAgent);
+
+  if (isElectron) {
+    // Electron環境時: メインプロセスまたはpreload経由でOS標準の印刷ダイアログを実行
+    if (window.electronAPI && typeof window.electronAPI.print === 'function') {
+      window.electronAPI.print();
+    } else if (window.ipcRenderer && typeof window.ipcRenderer.send === 'function') {
+      window.ipcRenderer.send('print-invoice');
+    } else {
+      window.print();
+    }
+  } else {
+    // 通常のWebブラウザ環境時: ブラウザ標準の印刷を実行
+    window.print();
+  }
+}
