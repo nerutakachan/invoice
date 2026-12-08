@@ -1,0 +1,122 @@
+let companyIssuers = [];
+let selectedIssuerId = null;
+let issuerSequence = 1;
+let bankSequence = 1;
+
+const issuerTextFields = [
+	[`name`, `発行者名`], [`type`, `発行者の種類`], [`representative`, `代表者名`],
+	[`postalCode`, `郵便番号`], [`address`, `住所`], [`phone`, `電話番号`],
+	[`email`, `メールアドレス`], [`invoiceNumber`, `インボイス登録番号`]
+];
+
+function createIssuerRecord() {
+	return {
+		id: issuerSequence++, name: ``, type: ``, representative: ``, postalCode: ``, address: ``, phone: ``, email: ``, invoiceNumber: ``,
+		bankAccounts: [], logo: null, seal: null, sealDisplayWidth: 32
+	};
+}
+
+function getSelectedIssuer() {
+	return companyIssuers.find(issuer => issuer.id === selectedIssuerId) || null;
+}
+
+function renderCompanySettings() {
+	const root = document.getElementById(`company-settings-root`);
+	if (!root) return;
+	const selected = getSelectedIssuer();
+	const issuerList = companyIssuers.map(issuer => `
+		<button type="button" class="issuer-list-item${issuer.id === selectedIssuerId ? ` is-active` : ``}" data-issuer-select="${issuer.id}" aria-pressed="${issuer.id === selectedIssuerId}">
+			<span>${escapeHtml(issuer.name.trim() || `名称未設定`)}</span><small>${escapeHtml(issuer.type || `発行者`)}</small>
+		</button>`).join(``);
+	root.innerHTML = `
+		<div class="company-settings-heading"><div><h3>自社情報</h3><p>発行者ごとに情報、振込先、ロゴ、印影を管理します。変更内容はこの画面を開いている間だけ保持されます。</p></div>
+			<button type="button" class="btn btn-primary btn-sm" data-issuer-add>発行者を追加</button></div>
+		<div class="company-settings-layout">
+			<aside class="issuer-list" aria-label="発行者一覧">${issuerList || `<p class="settings-empty">発行者はまだ登録されていません。</p>`}</aside>
+			<div class="issuer-editor">${selected ? renderIssuerEditor(selected) : `<div class="settings-empty issuer-empty">発行者を追加するか、一覧から選択してください。</div>`}</div>
+		</div>`;
+	if (window.lucide && typeof window.lucide.createIcons === `function`) window.lucide.createIcons();
+}
+
+function renderIssuerEditor(issuer) {
+	const fields = issuerTextFields.map(([key, label]) => `
+		<label class="company-field"><span>${label}</span><input class="carbon-input" type="${key === `email` ? `email` : `text`}" data-issuer-field="${key}" value="${escapeHtml(issuer[key])}" autocomplete="off"></label>`).join(``);
+	const banks = issuer.bankAccounts.map(account => `
+		<div class="bank-account-card" data-bank-card="${account.id}">
+			<div class="bank-account-heading"><strong>${escapeHtml(account.name || account.bankName || `振込先`)}</strong><button type="button" class="btn btn-ghost btn-sm" data-bank-delete="${account.id}">削除</button></div>
+			<div class="bank-fields">${[
+				[`name`, `振込先名称`], [`bankName`, `金融機関名`], [`branchName`, `支店名`], [`accountType`, `口座種別`], [`accountNumber`, `口座番号`], [`accountHolder`, `口座名義`]
+			].map(([key, label]) => `<label class="company-field"><span>${label}</span><input class="carbon-input" type="text" data-bank-field="${key}" data-bank-id="${account.id}" value="${escapeHtml(account[key])}" autocomplete="off"></label>`).join(``)}</div>
+		</div>`).join(``);
+	return `
+		<div class="issuer-editor-heading"><h3>${escapeHtml(issuer.name || `新しい発行者`)}</h3><button type="button" class="btn btn-ghost btn-sm" data-issuer-delete>この発行者を削除</button></div>
+		<section class="company-section"><h4>基本情報</h4><div class="company-fields">${fields}</div></section>
+		<section class="company-section"><div class="company-section-heading"><h4>振込先</h4><button type="button" class="btn btn-secondary btn-sm" data-bank-add>振込先を追加</button></div>${banks || `<p class="settings-empty">振込先は登録されていません。</p>`}</section>
+		<section class="company-section"><h4>ロゴ・印影</h4><div class="company-image-grid">${renderImageControl(issuer, `logo`, `ロゴ`)}${renderImageControl(issuer, `seal`, `印影`)}</div>
+			<label class="company-field seal-size-field"><span>印影の表示幅（将来の請求書表示用）</span><span class="range-row"><input type="range" min="16" max="96" step="1" data-seal-width value="${issuer.sealDisplayWidth}"><output data-seal-width-output>${issuer.sealDisplayWidth}px</output></span></label>
+		</section>`;
+}
+
+function handleCompanyClick(event) {
+	const target = event.target.closest(`button`);
+	if (!target) return;
+	if (target.hasAttribute(`data-issuer-add`)) {
+		const issuer = createIssuerRecord();
+		companyIssuers.push(issuer);
+		selectedIssuerId = issuer.id;
+		renderCompanySettings();
+		const firstField = document.querySelector(`[data-issuer-field="name"]`);
+		if (firstField) firstField.focus();
+	} else if (target.dataset.issuerSelect) {
+		selectedIssuerId = Number(target.dataset.issuerSelect);
+		renderCompanySettings();
+	} else if (target.hasAttribute(`data-issuer-delete`)) {
+		companyIssuers = companyIssuers.filter(issuer => issuer.id !== selectedIssuerId);
+		selectedIssuerId = companyIssuers.length ? companyIssuers[0].id : null;
+		renderCompanySettings();
+	} else if (target.hasAttribute(`data-bank-add`)) {
+		const issuer = getSelectedIssuer();
+		if (!issuer) return;
+		issuer.bankAccounts.push({ id: bankSequence++, name: ``, bankName: ``, branchName: ``, accountType: ``, accountNumber: ``, accountHolder: `` });
+		renderCompanySettings();
+		const field = document.querySelector(`[data-bank-id="${bankSequence - 1}"]`);
+		if (field) field.focus();
+	} else if (target.dataset.bankDelete) {
+		const issuer = getSelectedIssuer();
+		if (!issuer) return;
+		issuer.bankAccounts = issuer.bankAccounts.filter(account => account.id !== Number(target.dataset.bankDelete));
+		renderCompanySettings();
+	} else if (target.dataset.imageRemove) {
+		const issuer = getSelectedIssuer();
+		if (!issuer) return;
+		issuer[target.dataset.imageRemove] = null;
+		renderCompanySettings();
+	} else if (target.dataset.imageRecrop) {
+		const issuer = getSelectedIssuer();
+		const image = issuer && issuer[target.dataset.imageRecrop];
+		if (image) openImageCropper(image.sourceDataUrl, target.dataset.imageRecrop, image.name);
+	}
+}
+
+function handleCompanyInput(event) {
+	const target = event.target;
+	const issuer = getSelectedIssuer();
+	if (!issuer) return;
+	if (target.dataset.issuerField) {
+		issuer[target.dataset.issuerField] = target.value;
+		const heading = document.querySelector(`.issuer-editor-heading h3`);
+		if (heading) heading.textContent = issuer.name || `新しい発行者`;
+		const listItem = document.querySelector(`[data-issuer-select="${issuer.id}"] span`);
+		if (listItem) listItem.textContent = issuer.name.trim() || `名称未設定`;
+	} else if (target.dataset.bankField) {
+		const account = issuer.bankAccounts.find(item => item.id === Number(target.dataset.bankId));
+		if (account) account[target.dataset.bankField] = target.value;
+		const card = target.closest(`[data-bank-card]`);
+		const heading = card && card.querySelector(`.bank-account-heading strong`);
+		if (heading && account) heading.textContent = account.name || account.bankName || `振込先`;
+	} else if (target.hasAttribute(`data-seal-width`)) {
+		issuer.sealDisplayWidth = Number(target.value);
+		const output = document.querySelector(`[data-seal-width-output]`);
+		if (output) output.value = `${issuer.sealDisplayWidth}px`;
+	}
+}
