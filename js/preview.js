@@ -130,6 +130,13 @@ function buildInvoiceRowHtml(rowNo, line) {
 	`;
 }
 
+function getInvoiceColumnLabels() {
+	return {
+		item: escapeHtml(appState.headerItemLabel || `品名・作業項目`),
+		work: escapeHtml(appState.headerWorkLabel || `作業代`)
+	};
+}
+
 function buildEmptyRowHtml(rowNo) {
 	return `
 		<tr class="is-empty-row">
@@ -157,6 +164,17 @@ function paginateAndRenderInvoice() {
 	const mFooterWrap = document.getElementById(`measure-footer-wrap`);
 
 	if (!paperFrame || !measureSheet || !mHeaderWrap || !mThead || !mTbody || !mFooterWrap) return;
+	const columnLabels = getInvoiceColumnLabels();
+	mThead.innerHTML = `
+		<tr>
+			<th>No.</th>
+			<th>${columnLabels.item}</th>
+			<th>数量</th>
+			<th>部品代</th>
+			<th>${columnLabels.work}</th>
+			<th>備考</th>
+		</tr>
+	`;
 
 	measureSheet.className = `paper-sheet ${appState.paperSize === `B5` ? `is-b5` : `is-a4`}`;
 	const sheetStyle = window.getComputedStyle(measureSheet);
@@ -275,10 +293,10 @@ function paginateAndRenderInvoice() {
 						<thead>
 							<tr>
 								<th>No.</th>
-								<th>品名・作業項目</th>
+								<th>${columnLabels.item}</th>
 								<th>数量</th>
 								<th>部品代</th>
-								<th>作業・調整代</th>
+								<th>${columnLabels.work}</th>
 								<th>備考</th>
 							</tr>
 						</thead>
