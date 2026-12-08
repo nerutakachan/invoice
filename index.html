@@ -26,6 +26,10 @@
           </p>
         </div>
         <div class="header-actions">
+          <button type="button" class="btn btn-secondary" onclick="openSettingsModal()" aria-haspopup="dialog">
+            <i data-lucide="settings" aria-hidden="true"></i>
+            <span>設定</span>
+          </button>
           <button type="button" class="btn btn-secondary" onclick="exportCsv()">
             <i data-lucide="download" aria-hidden="true"></i>
             <span>CSV出力</span>
@@ -476,6 +480,39 @@
     </div>
   </div>
 
+  <!-- Settings Modal Dialog -->
+  <div id="settings-modal-backdrop" class="modal-backdrop settings-modal-backdrop no-print" hidden>
+    <section id="settings-modal-dialog" class="modal-dialog settings-modal-dialog" role="dialog" aria-modal="true" aria-labelledby="settings-modal-title">
+      <header class="modal-header">
+        <div class="modal-title-wrap">
+          <h2 id="settings-modal-title" class="modal-title">設定</h2>
+          <p class="modal-subtitle">設定項目を選択してください</p>
+        </div>
+        <button type="button" class="modal-close-btn" aria-label="設定を閉じる" onclick="closeSettingsModal()">
+          <i data-lucide="x" aria-hidden="true"></i>
+        </button>
+      </header>
+      <div class="settings-modal-content">
+        <nav class="settings-menu" aria-label="設定項目" role="tablist" aria-orientation="vertical">
+          <button type="button" class="settings-menu-item is-active" id="settings-tab-invoice" role="tab" aria-selected="true" aria-controls="settings-panel-invoice" data-settings-section="invoice">請求書設定</button>
+          <button type="button" class="settings-menu-item" id="settings-tab-company" role="tab" aria-selected="false" aria-controls="settings-panel-company" data-settings-section="company">自社情報</button>
+          <button type="button" class="settings-menu-item" id="settings-tab-clients" role="tab" aria-selected="false" aria-controls="settings-panel-clients" data-settings-section="clients">取引先管理</button>
+          <button type="button" class="settings-menu-item" id="settings-tab-display" role="tab" aria-selected="false" aria-controls="settings-panel-display" data-settings-section="display">画面表示設定</button>
+          <button type="button" class="settings-menu-item" id="settings-tab-print" role="tab" aria-selected="false" aria-controls="settings-panel-print" data-settings-section="print">印刷設定</button>
+          <button type="button" class="settings-menu-item" id="settings-tab-cloud" role="tab" aria-selected="false" aria-controls="settings-panel-cloud" data-settings-section="cloud">クラウド・保存設定</button>
+        </nav>
+        <div class="settings-panel-wrap">
+          <section class="settings-panel" id="settings-panel-invoice" role="tabpanel" aria-labelledby="settings-tab-invoice"><h3>請求書設定</h3><p>請求書に関する設定項目をここに追加できます。</p></section>
+          <section class="settings-panel" id="settings-panel-company" role="tabpanel" aria-labelledby="settings-tab-company" hidden><h3>自社情報</h3><p>自社情報に関する設定項目をここに追加できます。</p></section>
+          <section class="settings-panel" id="settings-panel-clients" role="tabpanel" aria-labelledby="settings-tab-clients" hidden><h3>取引先管理</h3><p>取引先管理に関する設定項目をここに追加できます。</p></section>
+          <section class="settings-panel" id="settings-panel-display" role="tabpanel" aria-labelledby="settings-tab-display" hidden><h3>画面表示設定</h3><p>画面表示に関する設定項目をここに追加できます。</p></section>
+          <section class="settings-panel" id="settings-panel-print" role="tabpanel" aria-labelledby="settings-tab-print" hidden><h3>印刷設定</h3><p>印刷に関する設定項目をここに追加できます。</p></section>
+          <section class="settings-panel" id="settings-panel-cloud" role="tabpanel" aria-labelledby="settings-tab-cloud" hidden><h3>クラウド・保存設定</h3><p>クラウド・保存に関する設定項目をここに追加できます。</p></section>
+        </div>
+      </div>
+    </section>
+  </div>
+
   <!-- Off-Screen Pagination Measurer -->
   <div id="measure-sandbox" class="measure-sandbox" aria-hidden="true">
     <article id="measure-sheet" class="paper-sheet is-a4">
@@ -514,5 +551,6 @@
   <script src="js/header-select.js"></script>
   <script src="js/print.js"></script>
   <script src="js/script.js"></script>
+  <script src="js/settings.js"></script>
 </body>
 </html>

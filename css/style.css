@@ -1526,6 +1526,64 @@ tr.item-sub-row td {
 	gap: var(--space-sm);
 }
 
+/* Settings Modal */
+.settings-modal-dialog {
+	width: min(960px, 100%);
+	height: min(680px, 88vh);
+}
+.settings-modal-content {
+	display: grid;
+	grid-template-columns: 220px minmax(0, 1fr);
+	flex: 1;
+	min-height: 0;
+}
+.settings-menu {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	padding: var(--space-md);
+	border-right: var(--rule);
+	background-color: var(--surface-container);
+	overflow-y: auto;
+}
+.settings-menu-item {
+	min-height: 42px;
+	padding: var(--space-sm) var(--space-md);
+	border: 0;
+	border-left: 3px solid transparent;
+	background: transparent;
+	color: var(--on-surface-variant);
+	text-align: left;
+	font: inherit;
+	cursor: pointer;
+}
+.settings-menu-item:hover {
+	background-color: var(--surface-container-high);
+	color: var(--on-surface);
+}
+.settings-menu-item.is-active {
+	border-left-color: var(--primary);
+	background-color: var(--background);
+	color: var(--on-surface);
+	font-weight: 600;
+}
+.settings-panel-wrap {
+	min-width: 0;
+	padding: var(--space-lg);
+	overflow-y: auto;
+}
+.settings-panel h3 {
+	margin: 0 0 var(--space-sm);
+	font-size: 1rem;
+	font-weight: 600;
+	color: var(--on-surface);
+}
+.settings-panel p {
+	margin: 0;
+	color: var(--on-surface-variant);
+	line-height: 1.6;
+}
+
 /* Mobile Responsiveness */
 @media (max-width: 640px) {
 	.kpi-strip {
@@ -1537,6 +1595,22 @@ tr.item-sub-row td {
 	.field-span-2,
 	.field-span-3 {
 		grid-column: span 1;
+	}
+	.settings-modal-dialog {
+		height: min(720px, 90vh);
+	}
+	.settings-modal-content {
+		grid-template-columns: minmax(112px, 34%) minmax(0, 1fr);
+	}
+	.settings-menu {
+		padding: var(--space-xs);
+	}
+	.settings-menu-item {
+		padding: var(--space-sm);
+		font-size: 0.8125rem;
+	}
+	.settings-panel-wrap {
+		padding: var(--space-md);
 	}
 	.btn {
 		min-height: 44px;
