@@ -13,12 +13,16 @@ const DEFAULT_META = {
 	issueDate: `2026年11月 日`,
 	dueDate: `2027年1月末日`,
 	invoiceNo: ``,
+	issuerSourceId: ``,
 	issuerName: `藤原　隆`,
+	representative: ``,
+	postalCode: ``,
 	regNo: ``,
 	address: `愛知県北設楽郡設楽町田口字小木山10-10`,
 	phone: `090-5603-5528`,
 	bankInfo: `蒲郡信用金庫 新城支店 普通 0032792`,
 	bankHolder: `フジワラ　タカシ`,
+	issuerBankAccountId: ``,
 	notes: `振込手数料は料金込みでも問題ありません。`
 };
 
@@ -1089,6 +1093,8 @@ function syncMetaModalInputsFromState() {
 		'meta-due-date': appState.meta.dueDate,
 		'meta-invoice-no': appState.meta.invoiceNo,
 		'meta-issuer-name': appState.meta.issuerName,
+		'meta-issuer-representative': appState.meta.representative,
+		'meta-issuer-postal-code': appState.meta.postalCode,
 		'meta-reg-no': appState.meta.regNo,
 		'meta-address': appState.meta.address,
 		'meta-phone': appState.meta.phone,
@@ -1101,6 +1107,7 @@ function syncMetaModalInputsFromState() {
 		const el = document.getElementById(keys[i]);
 		if (el) el.value = metaMap[keys[i]] || ``;
 	}
+	if (typeof syncIssuerInvoiceSelectors === `function`) syncIssuerInvoiceSelectors();
 }
 
 function syncMetaStateFromModalInputs() {
@@ -1116,6 +1123,8 @@ function syncMetaStateFromModalInputs() {
 		'meta-due-date': `dueDate`,
 		'meta-invoice-no': `invoiceNo`,
 		'meta-issuer-name': `issuerName`,
+		'meta-issuer-representative': `representative`,
+		'meta-issuer-postal-code': `postalCode`,
 		'meta-reg-no': `regNo`,
 		'meta-address': `address`,
 		'meta-phone': `phone`,

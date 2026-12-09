@@ -1507,6 +1507,15 @@ tr.item-sub-row td {
 	grid-template-columns: repeat(3, minmax(0, 1fr));
 	gap: var(--space-md);
 }
+.issuer-invoice-selector {
+	align-self: start;
+}
+.issuer-invoice-help {
+	display: block;
+	margin-top: var(--space-xs);
+	color: var(--on-surface-variant);
+	line-height: 1.45;
+}
 .field-span-2 {
 	grid-column: span 2;
 }

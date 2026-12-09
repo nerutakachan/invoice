@@ -418,6 +418,13 @@
         <div class="modal-section">
           <h3 class="modal-section-title">発行元情報</h3>
           <div class="modal-grid">
+            <div class="field-block field-span-3 issuer-invoice-selector">
+              <label for="meta-issuer-source">登録済み発行者から適用</label>
+              <select id="meta-issuer-source" class="carbon-input" onchange="applyInvoiceIssuerSelection(this.value)">
+                <option value="">発行者を選択（手入力情報は保持）</option>
+              </select>
+              <small id="meta-issuer-source-status" class="issuer-invoice-help">発行者マスター未登録です。下の欄へ直接入力できます。</small>
+            </div>
             <div class="field-block">
               <label for="meta-issuer-name">発行者</label>
               <input
@@ -425,6 +432,24 @@
                 id="meta-issuer-name"
                 class="carbon-input"
                 oninput="updateMeta('issuerName', this.value)"
+              >
+            </div>
+            <div class="field-block">
+              <label for="meta-issuer-representative">代表者</label>
+              <input
+                type="text"
+                id="meta-issuer-representative"
+                class="carbon-input"
+                oninput="updateMeta('representative', this.value)"
+              >
+            </div>
+            <div class="field-block">
+              <label for="meta-issuer-postal-code">郵便番号</label>
+              <input
+                type="text"
+                id="meta-issuer-postal-code"
+                class="carbon-input"
+                oninput="updateMeta('postalCode', this.value)"
               >
             </div>
             <div class="field-block">
@@ -469,6 +494,13 @@
                 class="carbon-input"
                 oninput="updateMeta('bankInfo', this.value)"
               >
+            </div>
+            <div class="field-block field-span-3 issuer-invoice-selector">
+              <label for="meta-issuer-bank-account">発行者の登録口座</label>
+              <select id="meta-issuer-bank-account" class="carbon-input" onchange="applyInvoiceIssuerBankAccount(this.value)">
+                <option value="">口座を選択（振込先欄は手入力できます）</option>
+              </select>
+              <small id="meta-issuer-bank-status" class="issuer-invoice-help">発行者を選択すると登録口座を表示します。</small>
             </div>
             <div class="field-block">
               <label for="meta-bank-holder">口座名義</label>
@@ -726,5 +758,6 @@
   <script src="js/settings.js"></script>
   <script src="js/issuer.js"></script>
   <script src="js/issuer-image.js"></script>
+  <script src="js/issuer-invoice.js"></script>
 </body>
 </html>

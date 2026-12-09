@@ -41,8 +41,9 @@ function buildPageHeaderHtml(pageIndex, totalPages, totals) {
 							<tr><th>請求日:</th><td>${escapeHtml(m.issueDate)}</td></tr>
 							<tr><th>請求番号:</th><td>${escapeHtml(m.invoiceNo)}</td></tr>
 							<tr><th>発行者:</th><td>${escapeHtml(m.issuerName)}</td></tr>
+							${String(m.representative || ``).trim() ? `<tr><th>代表者:</th><td>${escapeHtml(m.representative)}</td></tr>` : ``}
 							<tr><th>登録番号:</th><td>${escapeHtml(m.regNo)}</td></tr>
-							<tr><th>連絡先:</th><td>${escapeHtml(m.address)}</td></tr>
+							<tr><th>連絡先住所:</th><td>${m.postalCode ? `〒${escapeHtml(m.postalCode)} ` : ``}${escapeHtml(m.address)}</td></tr>
 							<tr><th>電話番号:</th><td>${escapeHtml(m.phone)}</td></tr>
 						</tbody>
 					</table>
