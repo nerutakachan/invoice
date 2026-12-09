@@ -4,6 +4,11 @@
 const DEFAULT_META = {
 	clientName: `藤原 拓海`,
 	honorific: `様`,
+	customerId: ``,
+	clientPostalCode: ``,
+	clientAddress: ``,
+	clientPhone: ``,
+	clientContactPerson: ``,
 	subject: `AE86修理費用請求書`,
 	issueDate: `2026年11月 日`,
 	dueDate: `2027年1月末日`,
@@ -1075,6 +1080,10 @@ function syncMetaModalInputsFromState() {
 	const metaMap = {
 		'meta-client-name': appState.meta.clientName,
 		'meta-client-honorific': appState.meta.honorific,
+		'meta-client-postal-code': appState.meta.clientPostalCode,
+		'meta-client-address': appState.meta.clientAddress,
+		'meta-client-phone': appState.meta.clientPhone,
+		'meta-client-contact-person': appState.meta.clientContactPerson,
 		'meta-subject': appState.meta.subject,
 		'meta-issue-date': appState.meta.issueDate,
 		'meta-due-date': appState.meta.dueDate,
@@ -1098,6 +1107,10 @@ function syncMetaStateFromModalInputs() {
 	const fieldMap = {
 		'meta-client-name': `clientName`,
 		'meta-client-honorific': `honorific`,
+		'meta-client-postal-code': `clientPostalCode`,
+		'meta-client-address': `clientAddress`,
+		'meta-client-phone': `clientPhone`,
+		'meta-client-contact-person': `clientContactPerson`,
 		'meta-subject': `subject`,
 		'meta-issue-date': `issueDate`,
 		'meta-due-date': `dueDate`,

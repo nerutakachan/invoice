@@ -340,6 +340,7 @@
                 placeholder="例：藤原 拓海"
                 oninput="updateMeta('clientName', this.value)"
               >
+              <button type="button" id="select-customer-btn" class="btn btn-secondary btn-sm customer-apply-trigger" onclick="openCustomerPicker()">顧客マスターから選択</button>
             </div>
             <div class="field-block">
               <label for="meta-client-honorific">敬称</label>
@@ -351,6 +352,23 @@
                 <option value="様">様</option>
                 <option value="御中">御中</option>
               </select>
+            </div>
+
+            <div class="field-block">
+              <label for="meta-client-postal-code">宛先郵便番号</label>
+              <input type="text" id="meta-client-postal-code" class="carbon-input" autocomplete="postal-code" oninput="updateMeta('clientPostalCode', this.value)">
+            </div>
+            <div class="field-block field-span-3">
+              <label for="meta-client-address">宛先住所</label>
+              <input type="text" id="meta-client-address" class="carbon-input" autocomplete="street-address" oninput="updateMeta('clientAddress', this.value)">
+            </div>
+            <div class="field-block">
+              <label for="meta-client-phone">宛先電話番号（帳票には表示しません）</label>
+              <input type="text" id="meta-client-phone" class="carbon-input" autocomplete="tel" oninput="updateMeta('clientPhone', this.value)">
+            </div>
+            <div class="field-block field-span-2">
+              <label for="meta-client-contact-person">宛先担当者名（帳票には表示しません）</label>
+              <input type="text" id="meta-client-contact-person" class="carbon-input" oninput="updateMeta('clientContactPerson', this.value)">
             </div>
 
             <div class="field-block field-span-2">
@@ -512,7 +530,69 @@
         <div class="settings-panel-wrap">
           <section class="settings-panel" id="settings-panel-invoice" role="tabpanel" aria-labelledby="settings-tab-invoice"><h3>請求書設定</h3><p>請求書に関する設定項目をここに追加できます。</p></section>
           <section class="settings-panel" id="settings-panel-company" role="tabpanel" aria-labelledby="settings-tab-company" hidden><div id="company-settings-root"></div></section>
-          <section class="settings-panel" id="settings-panel-clients" role="tabpanel" aria-labelledby="settings-tab-clients" hidden><h3>取引先管理</h3><p>取引先管理に関する設定項目をここに追加できます。</p></section>
+          <section class="settings-panel" id="settings-panel-clients" role="tabpanel" aria-labelledby="settings-tab-clients" hidden>
+            <div class="customer-manager-heading">
+              <div>
+                <h3>顧客マスター</h3>
+                <p>全請求書で共通利用する顧客情報です。マスターの変更は、作成済み請求書の宛先には反映されません。</p>
+              </div>
+              <span class="customer-memory-note">メモリ内のみ・再読み込みで消去</span>
+            </div>
+            <div class="customer-manager-toolbar">
+              <label class="customer-search-field" for="customer-search">
+                <span>顧客を検索</span>
+                <input type="search" id="customer-search" class="carbon-input" placeholder="顧客名・住所・電話・担当者" oninput="renderCustomerManager()">
+              </label>
+              <div class="customer-manager-toolbar-actions">
+                <span id="customer-manager-count" class="customer-count">0件</span>
+                <button type="button" class="btn btn-primary btn-sm" onclick="startCustomerCreate()">新規登録</button>
+              </div>
+            </div>
+            <div class="customer-manager-layout">
+              <div id="customer-manager-list" class="customer-manager-list" aria-label="顧客一覧"></div>
+              <section id="customer-detail-panel" class="customer-detail-panel" hidden>
+                <h4>顧客詳細</h4>
+                <div id="customer-detail-content"></div>
+              </section>
+              <form id="customer-edit-form" class="customer-edit-form" onsubmit="saveCustomerFromForm(event)" hidden>
+                <h4 id="customer-form-title">新しい顧客を登録</h4>
+                <div class="customer-form-grid">
+                  <div class="field-block customer-form-wide">
+                    <label for="customer-name">顧客名（必須）</label>
+                    <input type="text" id="customer-name" class="carbon-input" required maxlength="200" autocomplete="organization">
+                  </div>
+                  <div class="field-block">
+                    <label for="customer-honorific">敬称</label>
+                    <select id="customer-honorific" class="carbon-select">
+                      <option value="様">様</option>
+                      <option value="御中">御中</option>
+                    </select>
+                  </div>
+                  <div class="field-block">
+                    <label for="customer-postal-code">郵便番号</label>
+                    <input type="text" id="customer-postal-code" class="carbon-input" maxlength="20" autocomplete="postal-code">
+                  </div>
+                  <div class="field-block customer-form-wide">
+                    <label for="customer-address">住所</label>
+                    <input type="text" id="customer-address" class="carbon-input" maxlength="300" autocomplete="street-address">
+                  </div>
+                  <div class="field-block">
+                    <label for="customer-phone">電話番号</label>
+                    <input type="tel" id="customer-phone" class="carbon-input" maxlength="50" autocomplete="tel">
+                  </div>
+                  <div class="field-block customer-form-wide">
+                    <label for="customer-contact-person">担当者名</label>
+                    <input type="text" id="customer-contact-person" class="carbon-input" maxlength="100">
+                  </div>
+                </div>
+                <div id="customer-form-error" class="inline-feedback" aria-live="polite"></div>
+                <div class="customer-detail-actions">
+                  <button type="button" class="btn btn-ghost btn-sm" onclick="cancelCustomerEdit()">キャンセル</button>
+                  <button type="submit" class="btn btn-primary btn-sm">登録・更新</button>
+                </div>
+              </form>
+            </div>
+          </section>
           <section class="settings-panel" id="settings-panel-display" role="tabpanel" aria-labelledby="settings-tab-display" hidden><h3>画面表示設定</h3><p>画面表示に関する設定項目をここに追加できます。</p></section>
           <section class="settings-panel" id="settings-panel-print" role="tabpanel" aria-labelledby="settings-tab-print" hidden><h3>印刷設定</h3><p>印刷に関する設定項目をここに追加できます。</p></section>
           <section class="settings-panel" id="settings-panel-cloud" role="tabpanel" aria-labelledby="settings-tab-cloud" hidden><h3>クラウド・保存設定</h3><p>クラウド・保存に関する設定項目をここに追加できます。</p></section>
@@ -599,6 +679,38 @@
     </section>
   </div>
 
+  <div id="customer-picker-backdrop" class="modal-backdrop no-print customer-picker-backdrop" hidden onclick="handleCustomerPickerBackdropClick(event)">
+    <section class="modal-dialog customer-picker-dialog" role="dialog" aria-modal="true" aria-labelledby="customer-picker-title">
+      <div class="modal-header">
+        <div class="modal-title-wrap">
+          <h2 id="customer-picker-title" class="modal-title">請求書に適用する顧客を選択</h2>
+          <p class="modal-subtitle">選択時点の情報を請求書へコピーします。以後は請求書側で個別編集できます。</p>
+        </div>
+        <button type="button" class="modal-close-btn" aria-label="顧客選択を閉じる" onclick="closeCustomerPicker()">
+          <i data-lucide="x" aria-hidden="true"></i>
+        </button>
+      </div>
+      <div class="modal-body customer-picker-body">
+        <div class="invoice-memory-notice" role="note">
+          <strong>顧客マスターはメモリ内のみです。</strong>
+          <span>登録・変更は設定画面の「取引先管理」で行います。</span>
+        </div>
+        <label class="customer-search-field" for="customer-picker-search">
+          <span>顧客を検索</span>
+          <input type="search" id="customer-picker-search" class="carbon-input" placeholder="顧客名・住所・電話・担当者" oninput="renderCustomerPicker()">
+        </label>
+        <span id="customer-picker-count" class="customer-count">0件</span>
+        <div id="customer-picker-list" class="customer-picker-list" aria-live="polite"></div>
+      </div>
+      <div class="modal-footer">
+        <span class="modal-footer-hint">適用後に請求書側の入力欄を編集しても、顧客マスターは変更されません。</span>
+        <div class="modal-footer-actions">
+          <button type="button" class="btn btn-secondary" onclick="closeCustomerPicker()">キャンセル</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
   <api-shim></api-shim>
 	<script src="js/calc.js"></script>
   <script src="js/table.js"></script>
@@ -609,6 +721,8 @@
   <script src="js/invoice-state.js"></script>
   <script src="js/invoice-manager.js"></script>
   <script src="js/invoice-ui.js"></script>
+  <script src="js/customer-manager.js"></script>
+  <script src="js/customer-ui.js"></script>
   <script src="js/settings.js"></script>
   <script src="js/issuer.js"></script>
   <script src="js/issuer-image.js"></script>

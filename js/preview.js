@@ -9,6 +9,11 @@ function buildPageHeaderHtml(pageIndex, totalPages, totals) {
 	const pageBadge = totalPages > 1 ? `<span class="doc-page-pill">${pageNum} / ${totalPages} ページ</span>` : ``;
 	const subjectTrimmed = String(m.subject || ``).trim();
 	const subjectHtml = subjectTrimmed ? `<p class="doc-subject-line">件名：${escapeHtml(subjectTrimmed)}</p>` : ``;
+	const clientPostalCode = String(m.clientPostalCode || ``).trim();
+	const clientAddress = String(m.clientAddress || ``).trim();
+	const clientAddressHtml = clientPostalCode || clientAddress
+		? `<div class="doc-client-address">${clientPostalCode ? `<span>〒${escapeHtml(clientPostalCode)}</span>` : ``}${clientAddress ? `<span>${escapeHtml(clientAddress)}</span>` : ``}</div>`
+		: ``;
 
 	if (pageIndex === 0) {
 		return `
@@ -23,6 +28,7 @@ function buildPageHeaderHtml(pageIndex, totalPages, totals) {
 							<span>${escapeHtml(m.clientName || `　`)}</span>
 							<span>${escapeHtml(m.honorific || `様`)}</span>
 						</div>
+						${clientAddressHtml}
 						${subjectHtml}
 						<p class="doc-greeting">下記の通りご請求申し上げます。</p>
 						<div class="doc-amount-box">

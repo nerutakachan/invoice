@@ -1,0 +1,219 @@
+let selectedCustomerId = null;
+let editingCustomerId = null;
+let customerPickerReturnFocus = null;
+
+function initializeCustomerUI() {
+	renderCustomerManager();
+}
+
+function renderCustomerManager() {
+	const list = document.getElementById(`customer-manager-list`);
+	const detail = document.getElementById(`customer-detail-panel`);
+	const detailContent = document.getElementById(`customer-detail-content`);
+	const count = document.getElementById(`customer-manager-count`);
+	const search = document.getElementById(`customer-search`);
+	if (!list) return;
+	const customers = listCustomers(search ? search.value : ``);
+	if (count) count.textContent = `${customers.length}件`;
+	if (!customers.length) {
+		list.innerHTML = `<div class="customer-list-empty">該当する顧客はありません。</div>`;
+	} else {
+		list.innerHTML = customers.map(function (customer) {
+			const activeClass = customer.id === selectedCustomerId ? ` is-active` : ``;
+			return `<button type="button" class="customer-list-item${activeClass}" onclick="selectCustomerForDetails('${customer.id}')">
+				<strong>${escapeHtml(customer.name)}</strong>
+				<span>${escapeHtml(customer.contactPerson || customer.honorific || `詳細を表示`)}</span>
+			</button>`;
+		}).join(``);
+	}
+	if (detail) detail.hidden = true;
+	if (detailContent) detailContent.innerHTML = ``;
+	if (selectedCustomerId && !customers.some(function (customer) { return customer.id === selectedCustomerId; })) selectedCustomerId = null;
+	if (selectedCustomerId) renderCustomerDetails(selectedCustomerId);
+}
+
+function renderCustomerDetails(id) {
+	const customer = getCustomerById(id);
+	const detail = document.getElementById(`customer-detail-panel`);
+	const content = document.getElementById(`customer-detail-content`);
+	if (!customer || !detail || !content) return;
+	detail.hidden = false;
+	content.innerHTML = `
+		<dl class="customer-detail-grid">
+			<div><dt>顧客名</dt><dd>${escapeHtml(customer.name)}</dd></div>
+			<div><dt>敬称</dt><dd>${escapeHtml(customer.honorific || `未設定`)}</dd></div>
+			<div><dt>郵便番号</dt><dd>${escapeHtml(customer.postalCode || `未設定`)}</dd></div>
+			<div class="customer-detail-wide"><dt>住所</dt><dd>${escapeHtml(customer.address || `未設定`)}</dd></div>
+			<div><dt>電話番号</dt><dd>${escapeHtml(customer.phone || `未設定`)}</dd></div>
+			<div><dt>担当者名</dt><dd>${escapeHtml(customer.contactPerson || `未設定`)}</dd></div>
+		</dl>
+		<div class="customer-detail-actions">
+			<button type="button" class="btn btn-secondary btn-sm" onclick="startCustomerEdit('${customer.id}')">編集</button>
+			<button type="button" class="btn btn-ghost btn-sm" onclick="deleteCustomerFromManager('${customer.id}')">削除</button>
+		</div>`;
+}
+
+function selectCustomerForDetails(id) {
+	selectedCustomerId = id;
+	renderCustomerManager();
+}
+
+function setCustomerFormValues(customer) {
+	const values = {
+		"customer-name": customer ? customer.name : ``,
+		"customer-honorific": customer ? customer.honorific : `様`,
+		"customer-postal-code": customer ? customer.postalCode : ``,
+		"customer-address": customer ? customer.address : ``,
+		"customer-phone": customer ? customer.phone : ``,
+		"customer-contact-person": customer ? customer.contactPerson : ``
+	};
+	Object.keys(values).forEach(function (id) {
+		const field = document.getElementById(id);
+		if (field) field.value = values[id];
+	});
+	const error = document.getElementById(`customer-form-error`);
+	if (error) error.textContent = ``;
+}
+
+function startCustomerCreate() {
+	editingCustomerId = null;
+	selectedCustomerId = null;
+	setCustomerFormValues(null);
+	const form = document.getElementById(`customer-edit-form`);
+	const detail = document.getElementById(`customer-detail-panel`);
+	const title = document.getElementById(`customer-form-title`);
+	if (title) title.textContent = `新しい顧客を登録`;
+	if (detail) detail.hidden = true;
+	if (form) form.hidden = false;
+	const name = document.getElementById(`customer-name`);
+	if (name) name.focus();
+}
+
+function startCustomerEdit(id) {
+	const customer = getCustomerById(id);
+	if (!customer) return;
+	editingCustomerId = id;
+	selectedCustomerId = id;
+	setCustomerFormValues(customer);
+	const form = document.getElementById(`customer-edit-form`);
+	const detail = document.getElementById(`customer-detail-panel`);
+	const title = document.getElementById(`customer-form-title`);
+	if (title) title.textContent = `顧客情報を編集`;
+	if (detail) detail.hidden = true;
+	if (form) form.hidden = false;
+	const name = document.getElementById(`customer-name`);
+	if (name) name.focus();
+}
+
+function cancelCustomerEdit() {
+	editingCustomerId = null;
+	const form = document.getElementById(`customer-edit-form`);
+	if (form) form.hidden = true;
+	setCustomerFormValues(null);
+	renderCustomerManager();
+}
+
+function saveCustomerFromForm(event) {
+	event.preventDefault();
+	const data = {
+		name: document.getElementById(`customer-name`).value,
+		honorific: document.getElementById(`customer-honorific`).value,
+		postalCode: document.getElementById(`customer-postal-code`).value,
+		address: document.getElementById(`customer-address`).value,
+		phone: document.getElementById(`customer-phone`).value,
+		contactPerson: document.getElementById(`customer-contact-person`).value
+	};
+	if (!data.name.trim()) {
+		const error = document.getElementById(`customer-form-error`);
+		if (error) error.textContent = `顧客名を入力してください。`;
+		document.getElementById(`customer-name`).focus();
+		return;
+	}
+	const customer = editingCustomerId ? updateCustomer(editingCustomerId, data) : createCustomer(data);
+	if (!customer) {
+		const error = document.getElementById(`customer-form-error`);
+		if (error) error.textContent = `顧客を保存できませんでした。もう一度お試しください。`;
+		return;
+	}
+	selectedCustomerId = customer.id;
+	editingCustomerId = null;
+	const form = document.getElementById(`customer-edit-form`);
+	if (form) form.hidden = true;
+	setCustomerFormValues(null);
+	renderCustomerManager();
+	setSaveStatus(`顧客マスターをメモリ内で更新しました`, false, false);
+}
+
+function deleteCustomerFromManager(id) {
+	const customer = getCustomerById(id);
+	if (!customer || !window.confirm(`「${customer.name}」を顧客マスターから削除しますか？\n保存済み請求書の宛先コピーは変更されません。`)) return;
+	deleteCustomer(id);
+	if (selectedCustomerId === id) selectedCustomerId = null;
+	renderCustomerManager();
+	setSaveStatus(`顧客をメモリ内のマスターから削除しました`, false, false);
+}
+
+function openCustomerPicker() {
+	const backdrop = document.getElementById(`customer-picker-backdrop`);
+	if (!backdrop) return;
+	customerPickerReturnFocus = document.activeElement;
+	const search = document.getElementById(`customer-picker-search`);
+	if (search) search.value = ``;
+	renderCustomerPicker();
+	backdrop.hidden = false;
+	const firstButton = document.querySelector(`#customer-picker-list .customer-picker-item`);
+	if (firstButton) firstButton.focus();
+}
+
+function closeCustomerPicker() {
+	const backdrop = document.getElementById(`customer-picker-backdrop`);
+	if (backdrop) backdrop.hidden = true;
+	if (customerPickerReturnFocus && typeof customerPickerReturnFocus.focus === `function`) customerPickerReturnFocus.focus();
+}
+
+function handleCustomerPickerBackdropClick(event) {
+	if (event.target === event.currentTarget) closeCustomerPicker();
+}
+
+function renderCustomerPicker() {
+	const list = document.getElementById(`customer-picker-list`);
+	const count = document.getElementById(`customer-picker-count`);
+	const search = document.getElementById(`customer-picker-search`);
+	if (!list) return;
+	const customers = listCustomers(search ? search.value : ``);
+	if (count) count.textContent = `${customers.length}件`;
+	if (!customers.length) {
+		list.innerHTML = `<div class="customer-list-empty">該当する顧客はありません。設定画面の「取引先管理」で登録できます。</div>`;
+		return;
+	}
+	list.innerHTML = customers.map(function (customer) {
+		const addressLine = customer.postalCode || customer.address
+			? `${customer.postalCode ? `〒${escapeHtml(customer.postalCode)} ` : ``}${escapeHtml(customer.address || ``)}`
+			: `住所未登録`;
+		return `<button type="button" class="customer-picker-item" onclick="applyCustomerToInvoice('${customer.id}')">
+			<strong>${escapeHtml(customer.name)}${customer.honorific ? ` ${escapeHtml(customer.honorific)}` : ``}</strong>
+			<span>${addressLine}</span>
+			<span>${escapeHtml(customer.contactPerson || customer.phone || ``)}</span>
+		</button>`;
+	}).join(``);
+}
+
+function applyCustomerToInvoice(id) {
+	const customer = getCustomerById(id);
+	if (!customer) return;
+	Object.assign(appState.meta, {
+		customerId: customer.id,
+		clientName: customer.name,
+		honorific: customer.honorific,
+		clientPostalCode: customer.postalCode,
+		clientAddress: customer.address,
+		clientPhone: customer.phone,
+		clientContactPerson: customer.contactPerson
+	});
+	syncMetaModalInputsFromState();
+	paginateAndRenderInvoice();
+	scheduleSave();
+	closeCustomerPicker();
+}
+
+document.addEventListener(`DOMContentLoaded`, initializeCustomerUI);
