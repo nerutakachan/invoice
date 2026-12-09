@@ -1,5 +1,126 @@
 
 
+
+const invoicePreviewImageCache = new Map();
+let invoicePaginationRequestSequence = 0;
+let invoicePaginationPending = Promise.resolve();
+
+function inspectInvoicePreviewImage(dataUrl, inspectTransparency) {
+	const cacheKey = `${inspectTransparency ? `alpha` : `load`}:${dataUrl}`;
+	let entry = invoicePreviewImageCache.get(cacheKey);
+	if (entry) return entry;
+
+	entry = { result: null, promise: null };
+	entry.promise = new Promise(function (resolve) {
+		let settled = false;
+		const finish = function (result) {
+			if (settled) return;
+			settled = true;
+			entry.result = result;
+			resolve(result);
+		};
+		const image = new Image();
+		const timeoutId = window.setTimeout(function () {
+			finish({ loaded: false, transparent: false, width: 0, height: 0 });
+		}, 5000);
+		image.onload = function () {
+			window.clearTimeout(timeoutId);
+			let transparent = false;
+			if (inspectTransparency) {
+				try {
+					const canvas = document.createElement(`canvas`);
+					canvas.width = image.naturalWidth;
+					canvas.height = image.naturalHeight;
+					const context = canvas.getContext(`2d`, { willReadFrequently: true });
+					if (!context || !canvas.width || !canvas.height) throw new Error(`Canvas unavailable`);
+					context.drawImage(image, 0, 0);
+					const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+					for (let i = 3; i < pixels.length; i += 4) {
+						if (pixels[i] < 255) {
+							transparent = true;
+							break;
+						}
+					}
+				} catch (error) {
+					finish({ loaded: true, transparent: false, inspectionFailed: true, width: image.naturalWidth, height: image.naturalHeight });
+					return;
+				}
+			}
+			finish({ loaded: true, transparent, inspectionFailed: false, width: image.naturalWidth, height: image.naturalHeight });
+		};
+		image.onerror = function () {
+			window.clearTimeout(timeoutId);
+			finish({ loaded: false, transparent: false, width: 0, height: 0 });
+		};
+		image.src = dataUrl;
+	});
+	invoicePreviewImageCache.set(cacheKey, entry);
+	while (invoicePreviewImageCache.size > 12) {
+		invoicePreviewImageCache.delete(invoicePreviewImageCache.keys().next().value);
+	}
+	return entry;
+}
+
+function getInvoicePreviewImageResult(dataUrl, inspectTransparency) {
+	if (!dataUrl) return null;
+	const entry = invoicePreviewImageCache.get(`${inspectTransparency ? `alpha` : `load`}:${dataUrl}`);
+	return entry ? entry.result : null;
+}
+
+function prepareInvoicePreviewImages(meta) {
+	const m = meta || appState.meta;
+	const urls = [];
+	if (m.issuerLogo && m.issuerLogo.dataUrl) urls.push(inspectInvoicePreviewImage(m.issuerLogo.dataUrl, false).promise);
+	if (m.issuerSeal && m.issuerSeal.dataUrl) urls.push(inspectInvoicePreviewImage(m.issuerSeal.dataUrl, true).promise);
+	return Promise.all(urls);
+}
+
+function waitForRenderedInvoiceImages(timeoutMs) {
+	const images = Array.from(document.querySelectorAll(`#paper-frame .doc-issuer-logo, #paper-frame .doc-issuer-seal`));
+	const timeout = Number.isFinite(timeoutMs) ? timeoutMs : 5000;
+	const imageWaits = images.map(function (image) {
+		if (image.complete) return Promise.resolve();
+		return new Promise(function (resolve) {
+			image.addEventListener(`load`, resolve, { once: true });
+			image.addEventListener(`error`, resolve, { once: true });
+		});
+	});
+	return new Promise(function (resolve) {
+		let settled = false;
+		const finish = function () {
+			if (settled) return;
+			settled = true;
+			window.clearTimeout(timeoutId);
+			resolve();
+		};
+		const timeoutId = window.setTimeout(finish, timeout);
+		Promise.all(imageWaits).then(finish);
+	});
+}
+
+function refreshInvoiceIssuerSealStatus() {
+	const status = document.getElementById(`meta-issuer-image-status`);
+	if (!status) return;
+	const seal = appState.meta.issuerSeal;
+	if (!seal || !seal.dataUrl) {
+		status.textContent = appState.meta.issuerLogo && appState.meta.issuerLogo.dataUrl
+			? `印鑑画像は未登録です。コピー済みロゴは請求書に保持されています。必要に応じて印刷後に押印してください。`
+			: `印鑑画像は未登録です。必要に応じて印刷後に押印してください。`;
+		return;
+	}
+	const dataUrl = seal.dataUrl;
+	status.textContent = `印鑑画像を確認中です。`;
+	inspectInvoicePreviewImage(dataUrl, true).promise.then(function (result) {
+		if (!appState.meta.issuerSeal || appState.meta.issuerSeal.dataUrl !== dataUrl) return;
+		const retainedNotice = !appState.meta.issuerSourceId ? `発行者選択は解除されていますが、請求書の画像スナップショットは維持されています。` : ``;
+		status.textContent = result.loaded && result.transparent
+			? `${retainedNotice}${retainedNotice ? ` ` : ``}透過画像を印鑑として表示します。`
+			: result.inspectionFailed || !result.loaded
+				? `${retainedNotice}${retainedNotice ? ` ` : ``}画像を確認できないため印鑑は表示されません。印刷後に押印してください。`
+				: `${retainedNotice}${retainedNotice ? ` ` : ``}透過画像ではないため印鑑は表示されません。印刷後に押印してください。`;
+	});
+}
+
 /* ================================
 		Invoice Header & Fixed Footer HTML
 ================================ */
@@ -13,6 +134,19 @@ function buildPageHeaderHtml(pageIndex, totalPages, totals) {
 	const clientAddress = String(m.clientAddress || ``).trim();
 	const clientAddressHtml = clientPostalCode || clientAddress
 		? `<div class="doc-client-address">${clientPostalCode ? `<span>〒${escapeHtml(clientPostalCode)}</span>` : ``}${clientAddress ? `<span>${escapeHtml(clientAddress)}</span>` : ``}</div>`
+		: ``;
+	const logoImage = m.issuerLogo && m.issuerLogo.dataUrl ? getInvoicePreviewImageResult(m.issuerLogo.dataUrl, false) : null;
+	const logoHtml = logoImage && logoImage.loaded
+		? `<img class="doc-issuer-logo" src="${escapeHtml(m.issuerLogo.dataUrl)}" width="${logoImage.width}" height="${logoImage.height}" alt="発行者ロゴ">`
+		: ``;
+	const sealImage = m.issuerSeal && m.issuerSeal.dataUrl ? getInvoicePreviewImageResult(m.issuerSeal.dataUrl, true) : null;
+	const sealWidth = Math.max(16, Math.min(96, Number(m.issuerSealDisplayWidth) || 32));
+	const sealHtml = sealImage && sealImage.loaded && sealImage.transparent
+		? `<img class="doc-issuer-seal" src="${escapeHtml(m.issuerSeal.dataUrl)}" width="${sealImage.width}" height="${sealImage.height}" alt="発行者印鑑">`
+		: ``;
+	const representativeText = String(m.representative || ``).trim();
+	const representativeRow = representativeText || sealHtml
+		? `<tr><th>代表者:</th><td><span class="doc-representative-wrap" style="--issuer-seal-width:${sealWidth}px"><span>${escapeHtml(m.representative || ``)}</span>${sealHtml}</span></td></tr>`
 		: ``;
 
 	if (pageIndex === 0) {
@@ -36,17 +170,20 @@ function buildPageHeaderHtml(pageIndex, totalPages, totals) {
 							<span class="doc-amount-value">${formatYen(totals.grandTotal, true)}</span>
 						</div>
 					</div>
+					<div class="doc-issuer-area">
+						${logoHtml}
 					<table class="doc-issuer-table">
 						<tbody>
 							<tr><th>請求日:</th><td>${escapeHtml(m.issueDate)}</td></tr>
 							<tr><th>請求番号:</th><td>${escapeHtml(m.invoiceNo)}</td></tr>
 							<tr><th>発行者:</th><td>${escapeHtml(m.issuerName)}</td></tr>
-							${String(m.representative || ``).trim() ? `<tr><th>代表者:</th><td>${escapeHtml(m.representative)}</td></tr>` : ``}
+							${representativeRow}
 							<tr><th>登録番号:</th><td>${escapeHtml(m.regNo)}</td></tr>
 							<tr><th>連絡先住所:</th><td>${m.postalCode ? `〒${escapeHtml(m.postalCode)} ` : ``}${escapeHtml(m.address)}</td></tr>
 							<tr><th>電話番号:</th><td>${escapeHtml(m.phone)}</td></tr>
 						</tbody>
 					</table>
+					</div>
 				</div>
 			</div>
 		`;
@@ -161,6 +298,28 @@ function buildEmptyRowHtml(rowNo) {
 		Dynamic Multi-Page Pagination
 ================================ */
 function paginateAndRenderInvoice() {
+	const requestId = ++invoicePaginationRequestSequence;
+	const meta = appState.meta;
+	const imageEntries = [];
+	if (meta.issuerLogo && meta.issuerLogo.dataUrl) imageEntries.push(inspectInvoicePreviewImage(meta.issuerLogo.dataUrl, false));
+	if (meta.issuerSeal && meta.issuerSeal.dataUrl) imageEntries.push(inspectInvoicePreviewImage(meta.issuerSeal.dataUrl, true));
+	if (imageEntries.every(function (entry) { return entry.result !== null; })) {
+		paginateAndRenderInvoiceNow();
+		invoicePaginationPending = Promise.resolve();
+		return;
+	}
+	invoicePaginationPending = Promise.all(imageEntries.map(function (entry) { return entry.promise; })).then(function () {
+		if (requestId === invoicePaginationRequestSequence) paginateAndRenderInvoiceNow();
+	}).catch(function () {
+		if (requestId === invoicePaginationRequestSequence) paginateAndRenderInvoiceNow();
+	});
+}
+
+function waitForInvoicePagination() {
+	return invoicePaginationPending;
+}
+
+function paginateAndRenderInvoiceNow() {
 	const totals = computeTotals();
 	const lines = buildInvoiceLines();
 	const paperFrame = document.getElementById(`paper-frame`);

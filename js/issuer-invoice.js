@@ -43,6 +43,16 @@ function syncIssuerInvoiceSelectors() {
 			? (issuers.length ? `先に発行者を選択してください。` : `発行者マスター未登録です。振込先欄へ直接入力できます。`)
 			: accounts.length ? `口座は自動選択されません。振込先欄へコピーする口座を選択してください。` : `登録口座なし。振込先欄へ直接入力できます。`;
 	}
+	if (typeof refreshInvoiceIssuerSealStatus === `function`) refreshInvoiceIssuerSealStatus();
+}
+
+function copyIssuerImageToInvoice(image) {
+	if (!image || !image.dataUrl) return null;
+	return {
+		dataUrl: String(image.dataUrl),
+		sourceDataUrl: String(image.sourceDataUrl || ``),
+		name: String(image.name || ``)
+	};
 }
 
 function applyInvoiceIssuerSelection(value) {
@@ -59,6 +69,11 @@ function applyInvoiceIssuerSelection(value) {
 	}
 
 	appState.meta.issuerSourceId = issuer.id;
+	appState.meta.issuerLogo = copyIssuerImageToInvoice(issuer.logo);
+	appState.meta.issuerSeal = copyIssuerImageToInvoice(issuer.seal);
+	appState.meta.issuerSealDisplayWidth = Number.isFinite(Number(issuer.sealDisplayWidth))
+		? Math.max(16, Math.min(96, Number(issuer.sealDisplayWidth)))
+		: 32;
 	appState.meta.issuerName = String(issuer.name || ``);
 	appState.meta.representative = String(issuer.representative || ``);
 	appState.meta.postalCode = String(issuer.postalCode || ``);

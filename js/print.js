@@ -7,7 +7,7 @@
  * - Webブラウザ環境: ブラウザ標準の印刷画面（リアルタイムプレビュー付き）を起動
  * - Electron環境: OS標準の印刷ダイアログを起動（Chromiumエラー画面の発生を回避）
  */
-function printInvoice() {
+function dispatchInvoicePrint() {
   // Electron環境（メインプロセス / プリロード経由）かどうかを判定
   const isElectron = typeof process !== 'undefined' && process.versions && !!process.versions.electron 
                      || /electron/i.test(navigator.userAgent);
@@ -25,4 +25,28 @@ function printInvoice() {
     // 通常のWebブラウザ環境時: ブラウザ標準の印刷を実行
     window.print();
   }
+}
+
+function printInvoice() {
+  const meta = typeof appState !== `undefined` ? appState.meta : null;
+  const hasInvoiceImages = Boolean(meta && ((meta.issuerLogo && meta.issuerLogo.dataUrl) || (meta.issuerSeal && meta.issuerSeal.dataUrl)));
+  if (!hasInvoiceImages || typeof prepareInvoicePreviewImages !== `function`) return dispatchInvoicePrint();
+
+  return prepareInvoicePreviewImages(meta)
+    .then(function () {
+      return typeof waitForInvoicePagination === `function` ? waitForInvoicePagination() : undefined;
+    })
+    .then(function () {
+      return typeof waitForRenderedInvoiceImages === `function` ? waitForRenderedInvoiceImages(5000) : undefined;
+    })
+    .then(function () {
+      return new Promise(function (resolve) {
+        if (typeof window.requestAnimationFrame === `function`) {
+          window.requestAnimationFrame(function () { window.requestAnimationFrame(resolve); });
+        } else {
+          window.setTimeout(resolve, 50);
+        }
+      });
+    })
+    .then(dispatchInvoicePrint, dispatchInvoicePrint);
 }

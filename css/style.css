@@ -523,6 +523,37 @@ button, input, select, textarea {
 	gap: 16px;
 	align-items: start;
 }
+.doc-issuer-area {
+	min-width: 0;
+}
+.doc-issuer-logo {
+	display: block;
+	max-width: 120px;
+	max-height: 56px;
+	width: auto;
+	height: auto;
+	object-fit: contain;
+	margin: 0 0 4px auto;
+}
+.doc-representative-wrap {
+	position: relative;
+	display: inline-block;
+	min-height: 1em;
+}
+.doc-issuer-seal {
+	position: absolute;
+	left: calc(100% - 8px);
+	top: 50%;
+	transform: translateY(-50%);
+	width: var(--issuer-seal-width, 32px);
+	max-width: 96px;
+	max-height: 96px;
+	height: auto;
+	object-fit: contain;
+	opacity: 0.78;
+	z-index: 1;
+	pointer-events: none;
+}
 .doc-client-name {
 	display: flex;
 	align-items: baseline;
