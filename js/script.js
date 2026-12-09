@@ -46,7 +46,6 @@ const PAPER_DIMENSIONS = {
 ================================ */
 let appState = createFreshState();
 const selectedIds = new Set();
-let saveTimer = null;
 let resetArmTimer = null;
 let bundlesAccordionOpen = false;
 let totalRenderedPages = 1;
@@ -1246,15 +1245,20 @@ function handleResetClick(btn) {
 	btn.classList.remove(`btn-danger-armed`);
 	if (labelSpan) labelSpan.textContent = `初期データに戻す`;
 
-	selectedIds.clear();
-	appState = createFreshState();
-	syncFormControlsFromState();
-	renderAll();
-	saveStateNow();
+	if (typeof requestInvoiceTransition === `function` && typeof applyInvoiceState === `function`) {
+		requestInvoiceTransition(function () {
+			applyInvoiceState(createFreshState(), null);
+		});
+	} else {
+		selectedIds.clear();
+		appState = createFreshState();
+		syncFormControlsFromState();
+		renderAll();
+	}
 }
 
 /* ================================
-		State Persistence (notebookAppApi)
+		In-Memory Invoice Status
 ================================ */
 function setSaveStatus(text, isSaved, isSaving) {
 	const pill = document.getElementById(`save-status-pill`);
@@ -1265,22 +1269,13 @@ function setSaveStatus(text, isSaved, isSaving) {
 }
 
 function scheduleSave() {
-	setSaveStatus(`編集中…`, false, true);
-	clearTimeout(saveTimer);
-	saveTimer = setTimeout(saveStateNow, 350);
+	if (typeof noteInvoiceStateChanged === "function") noteInvoiceStateChanged();
+	else setSaveStatus("メモリ内・未保存の変更あり", false, false);
 }
 
 async function saveStateNow() {
-	if (window.notebookAppApi && typeof window.notebookAppApi.setAppState === `function`) {
-		try {
-			await window.notebookAppApi.setAppState(appState);
-			setSaveStatus(`保存済み`, true, false);
-		} catch (err) {
-			setSaveStatus(`一時保存（ローカル）`, false, false);
-		}
-	} else {
-		setSaveStatus(`準備完了`, true, false);
-	}
+	if (typeof noteInvoiceStateChanged === "function") noteInvoiceStateChanged();
+	return false;
 }
 
 function syncFormControlsFromState() {
@@ -1338,22 +1333,7 @@ function renderAll() {
 		Orchestration & Initialization
 ================================ */
 async function initApp() {
-	if (window.notebookAppApi && typeof window.notebookAppApi.getAppState === `function`) {
-		try {
-			const saved = await window.notebookAppApi.getAppState();
-			if (saved) {
-				appState = hydrateSavedState(saved);
-				setSaveStatus(`前回のデータを復元`, true, false);
-			} else {
-				setSaveStatus(`初期データ読込済`, true, false);
-			}
-		} catch (err) {
-			setSaveStatus(`準備完了`, true, false);
-		}
-	} else {
-		setSaveStatus(`準備完了`, true, false);
-	}
-
+	setSaveStatus("メモリ内・サンプル請求書", false, false);
 	syncFormControlsFromState();
 	renderAll();
 

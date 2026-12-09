@@ -26,6 +26,14 @@
           </p>
         </div>
         <div class="header-actions">
+          <button type="button" class="btn btn-secondary" onclick="openInvoiceManager()" aria-haspopup="dialog">
+            <i data-lucide="files" aria-hidden="true"></i>
+            <span>請求書一覧</span>
+          </button>
+          <button type="button" id="save-invoice-btn" class="btn btn-primary" onclick="saveCurrentInvoice()">
+            <i data-lucide="save" aria-hidden="true"></i>
+            <span>メモリに保存</span>
+          </button>
           <button type="button" class="btn btn-secondary" onclick="openSettingsModal()" aria-haspopup="dialog">
             <i data-lucide="settings" aria-hidden="true"></i>
             <span>設定</span>
@@ -544,6 +552,53 @@
     </article>
   </div>
 
+  <div id="invoice-manager-backdrop" class="modal-backdrop no-print" hidden onclick="handleInvoiceManagerBackdropClick(event)">
+    <section class="modal-dialog invoice-manager-dialog" role="dialog" aria-modal="true" aria-labelledby="invoice-manager-title">
+      <div class="modal-header">
+        <div class="modal-title-wrap">
+          <h2 id="invoice-manager-title" class="modal-title">請求書一覧</h2>
+          <p class="modal-subtitle">請求書を作成・保存・読み込みできます</p>
+        </div>
+        <button type="button" class="modal-close-btn" aria-label="一覧を閉じる" onclick="closeInvoiceManager()">
+          <i data-lucide="x" aria-hidden="true"></i>
+        </button>
+      </div>
+      <div class="modal-body invoice-manager-body">
+        <div class="invoice-memory-notice" role="note">
+          <strong>この一覧はメモリ内のみです。</strong>
+          <span>ページを再読み込み・終了すると、請求書と画面上の変更は消去されます。ここでは永続保存しません。</span>
+        </div>
+        <div class="invoice-manager-toolbar">
+          <span>保存済み請求書 <strong id="invoice-list-count">0件</strong></span>
+          <div class="invoice-manager-toolbar-actions">
+            <button type="button" class="btn btn-secondary btn-sm" onclick="saveCurrentInvoice()">現在の請求書を保存</button>
+            <button type="button" id="invoice-new-btn" class="btn btn-primary btn-sm" onclick="createNewInvoice()">新規作成</button>
+          </div>
+        </div>
+        <div id="invoice-list" class="invoice-list" aria-live="polite"></div>
+      </div>
+    </section>
+  </div>
+
+  <div id="invoice-transition-backdrop" class="modal-backdrop no-print invoice-transition-backdrop" hidden>
+    <section class="modal-dialog invoice-transition-dialog" role="dialog" aria-modal="true" aria-labelledby="invoice-transition-title">
+      <div class="modal-header">
+        <div class="modal-title-wrap">
+          <h2 id="invoice-transition-title" class="modal-title">未保存の変更があります</h2>
+          <p class="modal-subtitle">現在の編集内容をどうしますか？</p>
+        </div>
+      </div>
+      <div class="modal-body">
+        <p>保存すると、この画面内の請求書一覧に追加または更新されます。端末への永続保存ではありません。</p>
+      </div>
+      <div class="modal-footer invoice-transition-actions">
+        <button type="button" class="btn btn-ghost" onclick="cancelInvoiceTransition()">キャンセル</button>
+        <button type="button" class="btn btn-secondary" onclick="discardAndContinueInvoiceTransition()">変更を破棄して続行</button>
+        <button type="button" id="invoice-transition-save-btn" class="btn btn-primary" onclick="saveAndContinueInvoiceTransition()">保存して続行</button>
+      </div>
+    </section>
+  </div>
+
   <api-shim></api-shim>
 	<script src="js/calc.js"></script>
   <script src="js/table.js"></script>
@@ -552,6 +607,8 @@
   <script src="js/print.js"></script>
   <script src="js/script.js"></script>
   <script src="js/invoice-state.js"></script>
+  <script src="js/invoice-manager.js"></script>
+  <script src="js/invoice-ui.js"></script>
   <script src="js/settings.js"></script>
   <script src="js/issuer.js"></script>
   <script src="js/issuer-image.js"></script>

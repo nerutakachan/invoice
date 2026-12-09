@@ -19,6 +19,9 @@ document.addEventListener('DOMContentLoaded', function () {
       if (typeof paginateAndRenderInvoice === 'function') {
         paginateAndRenderInvoice();
       }
+      if (typeof scheduleSave === 'function') {
+        scheduleSave();
+      }
     });
   }
 
@@ -35,6 +38,9 @@ document.addEventListener('DOMContentLoaded', function () {
       // 既存のプレビュー描画関数が存在する場合は呼び出して連動
       if (typeof paginateAndRenderInvoice === 'function') {
         paginateAndRenderInvoice();
+      }
+      if (typeof scheduleSave === 'function') {
+        scheduleSave();
       }
     });
   }
