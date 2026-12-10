@@ -556,9 +556,6 @@
           <button type="button" class="settings-menu-item is-active" id="settings-tab-invoice" role="tab" aria-selected="true" aria-controls="settings-panel-invoice" data-settings-section="invoice">請求書設定</button>
           <button type="button" class="settings-menu-item" id="settings-tab-company" role="tab" aria-selected="false" aria-controls="settings-panel-company" data-settings-section="company">自社情報</button>
           <button type="button" class="settings-menu-item" id="settings-tab-clients" role="tab" aria-selected="false" aria-controls="settings-panel-clients" data-settings-section="clients">取引先管理</button>
-          <button type="button" class="settings-menu-item" id="settings-tab-display" role="tab" aria-selected="false" aria-controls="settings-panel-display" data-settings-section="display">画面表示設定</button>
-          <button type="button" class="settings-menu-item" id="settings-tab-print" role="tab" aria-selected="false" aria-controls="settings-panel-print" data-settings-section="print">印刷設定</button>
-          <button type="button" class="settings-menu-item" id="settings-tab-cloud" role="tab" aria-selected="false" aria-controls="settings-panel-cloud" data-settings-section="cloud">クラウド・保存設定</button>
         </nav>
         <div class="settings-panel-wrap">
           <section class="settings-panel" id="settings-panel-invoice" role="tabpanel" aria-labelledby="settings-tab-invoice"><h3>請求書設定</h3><p>請求書に関する設定項目をここに追加できます。</p></section>
@@ -626,9 +623,69 @@
               </form>
             </div>
           </section>
-          <section class="settings-panel" id="settings-panel-display" role="tabpanel" aria-labelledby="settings-tab-display" hidden><h3>画面表示設定</h3><p>画面表示に関する設定項目をここに追加できます。</p></section>
-          <section class="settings-panel" id="settings-panel-print" role="tabpanel" aria-labelledby="settings-tab-print" hidden><h3>印刷設定</h3><p>印刷に関する設定項目をここに追加できます。</p></section>
-          <section class="settings-panel" id="settings-panel-cloud" role="tabpanel" aria-labelledby="settings-tab-cloud" hidden><h3>クラウド・保存設定</h3><p>クラウド・保存に関する設定項目をここに追加できます。</p></section>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Electron-only Environment Settings Screen (opened through the application menu) -->
+  <div id="environment-settings-backdrop" class="modal-backdrop settings-modal-backdrop no-print" hidden>
+    <section id="environment-settings-dialog" class="modal-dialog settings-modal-dialog" role="dialog" aria-modal="true" aria-labelledby="environment-settings-title">
+      <header class="modal-header">
+        <div class="modal-title-wrap">
+          <h2 id="environment-settings-title" class="modal-title">環境設定</h2>
+          <p class="modal-subtitle">端末やアプリの動作に関する設定分類</p>
+        </div>
+        <button type="button" class="modal-close-btn" data-environment-settings-close aria-label="環境設定を閉じる">
+          <i data-lucide="x" aria-hidden="true"></i>
+        </button>
+      </header>
+      <div class="settings-modal-content">
+        <nav class="settings-menu" aria-label="環境設定の分類" role="tablist" aria-orientation="vertical">
+          <button type="button" class="settings-menu-item is-active" id="environment-tab-general" role="tab" aria-selected="true" aria-controls="environment-panel-general" data-environment-section="general">一般</button>
+          <button type="button" class="settings-menu-item" id="environment-tab-display" role="tab" aria-selected="false" aria-controls="environment-panel-display" data-environment-section="display">画面表示</button>
+          <button type="button" class="settings-menu-item" id="environment-tab-operation" role="tab" aria-selected="false" aria-controls="environment-panel-operation" data-environment-section="operation">操作</button>
+          <button type="button" class="settings-menu-item" id="environment-tab-print" role="tab" aria-selected="false" aria-controls="environment-panel-print" data-environment-section="print">印刷</button>
+          <button type="button" class="settings-menu-item" id="environment-tab-storage" role="tab" aria-selected="false" aria-controls="environment-panel-storage" data-environment-section="storage">保存・管理</button>
+          <button type="button" class="settings-menu-item" id="environment-tab-backup" role="tab" aria-selected="false" aria-controls="environment-panel-backup" data-environment-section="backup">バックアップ</button>
+          <button type="button" class="settings-menu-item" id="environment-tab-notifications" role="tab" aria-selected="false" aria-controls="environment-panel-notifications" data-environment-section="notifications">通知</button>
+        </nav>
+        <div class="settings-panel-wrap">
+          <section class="settings-panel" id="environment-panel-general" role="tabpanel" aria-labelledby="environment-tab-general">
+            <h3>一般</h3>
+            <p>アプリ全体に関係する基本的な動作設定をまとめる分類です。</p>
+            <p>この画面は分類と画面遷移の枠組みです。個別の設定項目や保存機能はまだありません。</p>
+          </section>
+          <section class="settings-panel" id="environment-panel-display" role="tabpanel" aria-labelledby="environment-tab-display" hidden>
+            <h3>画面表示</h3>
+            <p>画面の見え方やプレビュー表示に関する設定をまとめる分類です。請求書に印字するレイアウト設定とは分けて管理します。</p>
+            <p>個別の設定項目や保存機能はまだありません。</p>
+          </section>
+          <section class="settings-panel" id="environment-panel-operation" role="tabpanel" aria-labelledby="environment-tab-operation" hidden>
+            <h3>操作</h3>
+            <p>入力時の操作や確認動作など、アプリの使い方に関する設定をまとめる分類です。</p>
+            <p>個別の設定項目や保存機能はまだありません。</p>
+          </section>
+          <section class="settings-panel" id="environment-panel-print" role="tabpanel" aria-labelledby="environment-tab-print" hidden>
+            <h3>印刷</h3>
+            <p>プリンターや印刷先など、端末ごとの印刷環境に関する設定をまとめる分類です。</p>
+            <p>請求書の用紙サイズや書式など、請求書自体のレイアウト設定はここでは扱いません。個別の設定機能はまだありません。</p>
+          </section>
+          <section class="settings-panel" id="environment-panel-storage" role="tabpanel" aria-labelledby="environment-tab-storage" hidden>
+            <h3>保存・管理</h3>
+            <p>端末上の保存先や管理データの扱いに関する設定をまとめる分類です。</p>
+            <p>個別の設定項目や保存機能はまだありません。</p>
+          </section>
+          <section class="settings-panel" id="environment-panel-backup" role="tabpanel" aria-labelledby="environment-tab-backup" hidden>
+            <h3>バックアップ</h3>
+            <p>バックアップの作成や復元に関する設定をまとめる分類です。</p>
+            <p>個別の設定項目やバックアップ機能はまだありません。</p>
+          </section>
+          <section class="settings-panel" id="environment-panel-notifications" role="tabpanel" aria-labelledby="environment-tab-notifications" hidden>
+            <h3>通知</h3>
+            <p>アプリからの通知や案内の表示に関する設定をまとめる分類です。</p>
+            <p>個別の設定項目や通知機能はまだありません。</p>
+          </section>
         </div>
       </div>
     </section>
@@ -757,6 +814,7 @@
   <script src="js/customer-manager.js"></script>
   <script src="js/customer-ui.js"></script>
   <script src="js/settings.js"></script>
+  <script src="js/environment-settings.js"></script>
   <script src="js/issuer.js"></script>
   <script src="js/issuer-image.js"></script>
   <script src="js/issuer-invoice.js"></script>

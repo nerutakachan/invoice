@@ -1,5 +1,6 @@
 /* Settings UI and in-memory settings data. Nothing here is persisted or applied to invoices. */
 let settingsModalReturnFocus = null;
+const SETTINGS_SECTIONS = new Set([`invoice`, `company`, `clients`]);
 
 function openSettingsModal() {
 	const backdrop = document.getElementById(`settings-modal-backdrop`);
@@ -21,20 +22,23 @@ function closeSettingsModal() {
 }
 
 function selectSettingsSection(sectionId) {
-	const tabs = document.querySelectorAll(`[data-settings-section]`);
+	if (!SETTINGS_SECTIONS.has(sectionId)) return;
+	const modal = document.getElementById(`settings-modal-backdrop`);
+	if (!modal) return;
+	const tabs = modal.querySelectorAll(`[data-settings-section]`);
 	for (const tab of tabs) {
 		const isActive = tab.dataset.settingsSection === sectionId;
 		tab.classList.toggle(`is-active`, isActive);
 		tab.setAttribute(`aria-selected`, isActive ? `true` : `false`);
 		tab.tabIndex = isActive ? 0 : -1;
 	}
-	for (const panel of document.querySelectorAll(`.settings-panel`)) panel.hidden = panel.id !== `settings-panel-${sectionId}`;
+	for (const panel of modal.querySelectorAll(`.settings-panel`)) panel.hidden = panel.id !== `settings-panel-${sectionId}`;
 	if (sectionId === `company`) renderCompanySettings();
 }
 
 document.addEventListener(`DOMContentLoaded`, function () {
 	const backdrop = document.getElementById(`settings-modal-backdrop`);
-	const menu = document.querySelector(`.settings-menu`);
+	const menu = document.querySelector(`#settings-modal-backdrop .settings-menu`);
 	const companyRoot = document.getElementById(`company-settings-root`);
 	if (backdrop) backdrop.addEventListener(`click`, event => { if (event.target === backdrop) closeSettingsModal(); });
 	if (menu) menu.addEventListener(`click`, event => {

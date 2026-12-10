@@ -20,6 +20,17 @@ function createWindow() {
 				{ role: 'reload', label: '再読み込み (Ctrl+R)' },
 				{ role: 'toggleDevTools', label: '検証モード (Ctrl+Shift+I)' }
 			]
+		},
+		{
+			label: 'ツール',
+			submenu: [
+				{
+					label: '環境設定…',
+					click: () => {
+						if (!win.isDestroyed()) win.webContents.send('open-environment-settings');
+					}
+				}
+			]
 		}
 	];
 	Menu.setApplicationMenu(Menu.buildFromTemplate(template));
