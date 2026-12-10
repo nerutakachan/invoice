@@ -4,15 +4,6 @@
 let resetArmTimer = null;
 let totalRenderedPages = 1;
 
-function escapeHtml(str) {
-	return String(str == null ? `` : str)
-		.replace(/&/g, `&amp;`)
-		.replace(/</g, `&lt;`)
-		.replace(/>/g, `&gt;`)
-		.replace(/"/g, `&quot;`)
-		.replace(/'/g, `&#39;`);
-}
-
 /* ================================
 		Inline Reset
 ================================ */
@@ -106,12 +97,6 @@ function syncFormControlsFromState() {
 	const printPageStyle = document.getElementById(`print-page-style`);
 	if (printLabel) printLabel.textContent = `${appState.paperSize}印刷 / PDF保存`;
 	if (printPageStyle) printPageStyle.textContent = `@page { size: ${appState.paperSize} portrait; margin: 0; }`;
-}
-
-function refreshIcons() {
-	if (window.lucide && typeof window.lucide.createIcons === `function`) {
-		window.lucide.createIcons();
-	}
 }
 
 function renderAll() {
