@@ -1,6 +1,7 @@
 
 
 
+let totalRenderedPages = 1;
 const invoicePreviewImageCache = new Map();
 let invoicePaginationRequestSequence = 0;
 let invoicePaginationPending = Promise.resolve();

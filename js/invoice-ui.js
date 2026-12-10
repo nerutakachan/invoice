@@ -3,6 +3,7 @@ let currentInvoiceBaseline = null;
 let invoiceSaveInProgress = false;
 let pendingInvoiceTransition = null;
 let invoiceModalReturnFocus = null;
+let resetArmTimer = null;
 const invoiceUserSettings = { showBundleBadgePreview: false };
 
 function initializeInvoiceUI() {
@@ -25,6 +26,27 @@ function setInvoiceBaseline(state) {
 
 function getInvoiceIsDirty() {
 	return currentInvoiceBaseline !== null && getInvoiceSnapshotKey(appState) !== getInvoiceSnapshotKey(currentInvoiceBaseline);
+}
+
+/* ================================
+		In-Memory Invoice Status
+================================ */
+function setSaveStatus(text, isSaved, isSaving) {
+	const pill = document.getElementById(`save-status-pill`);
+	if (!pill) return;
+	pill.textContent = text;
+	pill.classList.toggle(`is-saved`, Boolean(isSaved));
+	pill.classList.toggle(`is-saving`, Boolean(isSaving));
+}
+
+function scheduleSave() {
+	if (typeof noteInvoiceStateChanged === "function") noteInvoiceStateChanged();
+	else setSaveStatus("メモリ内・未保存の変更あり", false, false);
+}
+
+async function saveStateNow() {
+	if (typeof noteInvoiceStateChanged === "function") noteInvoiceStateChanged();
+	return false;
 }
 
 function refreshInvoiceStatus(isSaving) {
@@ -72,6 +94,42 @@ function applyInvoiceState(state, invoiceId) {
 	syncInvoiceHeaderSelects();
 	renderAll();
 	refreshInvoiceStatus();
+}
+
+/* ================================
+		Inline Reset
+================================ */
+function handleResetClick(btn) {
+	if (!btn) return;
+	const labelSpan = btn.querySelector(`span`);
+	if (btn.dataset.armed !== `true`) {
+		btn.dataset.armed = `true`;
+		btn.classList.add(`btn-danger-armed`);
+		if (labelSpan) labelSpan.textContent = `もう一度押して確定`;
+		clearTimeout(resetArmTimer);
+		resetArmTimer = setTimeout(function () {
+			btn.dataset.armed = `false`;
+			btn.classList.remove(`btn-danger-armed`);
+			if (labelSpan) labelSpan.textContent = `初期データに戻す`;
+		}, 3500);
+		return;
+	}
+
+	clearTimeout(resetArmTimer);
+	btn.dataset.armed = `false`;
+	btn.classList.remove(`btn-danger-armed`);
+	if (labelSpan) labelSpan.textContent = `初期データに戻す`;
+
+	if (typeof requestInvoiceTransition === `function` && typeof applyInvoiceState === `function`) {
+		requestInvoiceTransition(function () {
+			applyInvoiceState(createFreshState(), null);
+		});
+	} else {
+		selectedIds.clear();
+		appState = createFreshState();
+		syncFormControlsFromState();
+		renderAll();
+	}
 }
 
 function openInvoiceManager() {
