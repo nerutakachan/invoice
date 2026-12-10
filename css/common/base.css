@@ -1,0 +1,111 @@
+:root {
+	color-scheme: light;
+
+	/* 1. Carbon Style Tokens */
+	--background: #ffffff;
+	--surface-container-low: #f4f4f4;
+	--surface-container: #f4f4f4;
+	--surface-container-high: #e0e0e0;
+
+	--on-surface: #161616;
+	--on-surface-variant: #525252;
+
+	--outline: #8d8d8d;
+	--outline-variant: #e0e0e0;
+
+	--primary: #0f62fe;
+	--on-primary: #ffffff;
+	--primary-container: #d0e2ff;
+	--on-primary-container: #161616;
+	--primary-hover: #0353e9;
+	--secondary: #6f6f6f;
+	--tertiary: #198038;
+	--error: #da1e28;
+	--on-error: #ffffff;
+	--error-hover: #b81921;
+
+	--data-1: #0f62fe;
+	--data-2: #6929c4;
+	--data-3: #005d5d;
+	--data-4: #9f1853;
+	--data-context: #8d8d8d;
+
+	--font-headline: 'IBM Plex Sans', 'Noto Sans JP', sans-serif;
+	--font-body: 'IBM Plex Sans', 'Noto Sans JP', sans-serif;
+	--font-label: 'IBM Plex Mono', 'Noto Sans JP', monospace;
+
+	--rounded: 0.125rem;
+	--rounded-lg: 0.25rem;
+	--rounded-full: 0.75rem;
+
+	--shadow-1: 0 2px 6px rgb(0 0 0 / 0.1);
+	--shadow-2: 0 4px 12px rgb(0 0 0 / 0.12);
+	--shadow-modal: 0 12px 32px rgb(22 22 22 / 0.24);
+	--shadow-paper: 0 4px 16px rgb(22 22 22 / 0.14);
+	--scrim-bg: rgb(22 22 22 / 0.52);
+
+	--rule: 1px solid var(--outline-variant);
+	--field-rule: 1px solid var(--outline);
+	--indicator: 2px solid var(--primary);
+
+	/* 2. Document / Invoice Paper Tokens */
+	--doc-bg: #ffffff;
+	--doc-ink: #161616;
+	--doc-muted: #525252;
+	--doc-border: #393939;
+	--doc-border-light: #c6c6c6;
+	--doc-header-bg: #f4f4f4;
+	--doc-accent-bg: #edf5ff;
+	--doc-zebra: #fafafa;
+
+	/* 3. Shared Tokens */
+	--positive: #198038;
+	--warning: #b28600;
+	--focus: #0f62fe;
+
+	--display-size: clamp(1.75rem, 1.4rem + 1.2vw, 2.25rem);
+	--headline-size: clamp(1.125rem, 1rem + 0.45vw, 1.375rem);
+	--subhead-size: clamp(1rem, 0.95rem + 0.2vw, 1.125rem);
+	--body-size: clamp(0.875rem, 0.85rem + 0.15vw, 0.9375rem);
+	--label-size: 0.75rem;
+
+	--space-xs: 0.25rem;
+	--space-sm: 0.5rem;
+	--space-md: 1rem;
+	--space-lg: 1.5rem;
+	--space-xl: 2.5rem;
+	--space-2xl: 4rem;
+	--space-3xl: 6rem;
+
+	--ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+	--ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+	--dur-micro: 120ms;
+	--dur-short: 220ms;
+	--dur-long: 420ms;
+}
+
+/* Base Reset */
+*, *::before, *::after { box-sizing: border-box; }
+html, body {
+	overflow-x: clip;
+	margin: 0;
+	padding: 0;
+	background-color: var(--background);
+	color: var(--on-surface);
+	font-family: var(--font-body);
+	font-size: var(--body-size);
+	line-height: 1.5;
+	-webkit-font-smoothing: antialiased;
+}
+header { position: static !important; }
+button, input, select, textarea {
+	font-family: inherit;
+	font-size: inherit;
+}
+[hidden] { display: none !important; }
+
+:focus-visible {
+	outline: 2px solid var(--focus);
+	outline-offset: 2px;
+}
+

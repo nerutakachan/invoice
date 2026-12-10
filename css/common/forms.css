@@ -1,0 +1,49 @@
+.field-block {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-xs);
+	min-width: 180px;
+	flex: 1;
+}
+.field-block label {
+	font-size: var(--label-size);
+	font-weight: 500;
+	color: var(--on-surface-variant);
+}
+.carbon-input,
+.carbon-select,
+.carbon-textarea {
+	width: 100%;
+	border: 0;
+	border-bottom: var(--field-rule);
+	background-color: var(--surface-container-low);
+	color: var(--on-surface);
+	padding: 0 var(--space-md);
+	border-radius: 0;
+	transition: background-color var(--dur-micro) var(--ease-out);
+}
+.carbon-input,
+.carbon-select {
+	height: 40px;
+}
+.carbon-select {
+	padding-right: var(--space-lg);
+	cursor: pointer;
+}
+.carbon-textarea {
+	min-height: 68px;
+	padding: var(--space-sm) var(--space-md);
+	resize: vertical;
+	line-height: 1.5;
+}
+.bundle-creator-panel .carbon-input,
+.bundle-creator-panel .carbon-select {
+	background-color: var(--background);
+}
+.inline-feedback {
+	margin-top: var(--space-xs);
+	font-size: 0.75rem;
+	color: var(--error);
+	min-height: 1em;
+}
+

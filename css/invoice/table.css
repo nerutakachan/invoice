@@ -1,0 +1,274 @@
+/* Scrollable Excel-style Detail Table */
+.excel-table-wrap {
+	flex: 1;
+	min-height: 260px;
+	overflow: auto;
+	background-color: var(--background);
+}
+.excel-table {
+	width: 100%;
+	min-width: 660px;
+	border-collapse: collapse;
+	table-layout: fixed;
+	font-size: 0.8125rem;
+}
+.excel-table col.col-drag-w { width: 32px; }
+.excel-table col.col-check-w { width: 32px; }
+.excel-table col.col-no-w { width: 36px; }
+.excel-table col.col-name-w { width: auto; }
+.excel-table col.col-qty-w { width: 58px; }
+.excel-table col.col-cost-w { width: 88px; }
+.excel-table col.col-margin-w { width: 72px; }
+.excel-table col.col-selling-w { width: 88px; }
+.excel-table col.col-labor-w { width: 88px; }
+.excel-table col.col-actions-w { width: 38px; }
+
+.excel-table thead th {
+	position: sticky;
+	top: 0;
+	z-index: 2;
+	background-color: var(--surface-container-high);
+	color: var(--on-surface);
+	font-family: var(--font-label);
+	font-size: 0.6875rem;
+	font-weight: 500;
+	padding: var(--space-sm) var(--space-xs);
+	border-bottom: var(--rule);
+	text-align: left;
+	white-space: nowrap;
+}
+.excel-table thead th.is-center,
+.excel-table td.is-center {
+	text-align: center;
+}
+.excel-table thead th.is-num,
+.excel-table td.is-num {
+	text-align: right;
+}
+
+/* Item Group (Main Row + Sub Row) */
+tbody.item-group {
+	border-bottom: var(--rule);
+	transition: background-color var(--dur-micro) var(--ease-out);
+}
+tbody.item-group:nth-of-type(even) {
+	background-color: var(--surface-container-low);
+}
+tbody.item-group.is-selected {
+	background-color: var(--primary-container);
+}
+tbody.item-group.is-dragging {
+	opacity: 0.45;
+}
+tbody.item-group.is-drop-before tr.item-main-row td {
+	box-shadow: inset 0 2px 0 var(--primary);
+}
+tbody.item-group.is-drop-after tr.item-sub-row td {
+	box-shadow: inset 0 -2px 0 var(--primary);
+}
+
+tr.item-main-row td {
+	padding: 4px 4px 2px 4px;
+	vertical-align: middle;
+}
+tr.item-sub-row td {
+	padding: 2px 8px 6px 8px;
+	vertical-align: middle;
+}
+
+.cell-drag {
+	text-align: center;
+}
+.drag-handle-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 24px;
+	height: 28px;
+	border: 0;
+	background-color: transparent;
+	color: var(--secondary);
+	cursor: grab;
+	padding: 0;
+}
+.drag-handle-btn:hover {
+	color: var(--on-surface);
+	background-color: var(--surface-container-high);
+}
+.drag-handle-btn svg {
+	width: 15px;
+	height: 15px;
+}
+
+.cell-check {
+	text-align: center;
+}
+.cell-check input[type="checkbox"] {
+	width: 15px;
+	height: 15px;
+	margin: 0;
+	accent-color: var(--primary);
+	cursor: pointer;
+}
+.cell-no {
+	text-align: center;
+	font-family: var(--font-label);
+	font-size: 0.75rem;
+	color: var(--on-surface-variant);
+}
+
+.cell-input,
+.cell-textarea {
+	width: 100%;
+	border: 0;
+	border-bottom: 1px solid transparent;
+	background-color: transparent;
+	color: var(--on-surface);
+	padding: 4px 6px;
+	line-height: 1.4;
+	border-radius: 0;
+}
+.cell-input:hover,
+.cell-textarea:hover {
+	border-bottom-color: var(--outline-variant);
+}
+.cell-input:focus,
+.cell-textarea:focus {
+	background-color: var(--background);
+	border-bottom-color: var(--primary);
+	outline: none;
+}
+.cell-input.is-center {
+	text-align: center;
+}
+.cell-input.is-num {
+	text-align: right;
+	font-family: var(--font-label);
+	font-variant-numeric: tabular-nums;
+}
+.cell-textarea {
+	resize: none;
+	overflow: hidden;
+	min-height: 28px;
+	display: block;
+}
+.cell-selling-readonly {
+	text-align: right;
+	font-family: var(--font-label);
+	font-variant-numeric: tabular-nums;
+	color: var(--on-surface);
+	padding: 4px 6px;
+	white-space: nowrap;
+}
+.cell-delete-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 28px;
+	height: 28px;
+	border: 0;
+	background-color: transparent;
+	color: var(--secondary);
+	cursor: pointer;
+}
+.cell-delete-btn:hover {
+	color: var(--error);
+	background-color: var(--surface-container-high);
+}
+.cell-delete-btn svg {
+	width: 15px;
+	height: 15px;
+}
+
+/* Sub-row Bundle Badge & Note Input Spacing */
+.subrow-bundle-cell {
+	padding-left: 10px !important;
+	white-space: nowrap;
+}
+.row-bundle-badge {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-xs);
+	height: 24px;
+	max-width: 100%;
+	padding: 0 var(--space-sm);
+	border-radius: var(--rounded-full);
+	background-color: var(--primary-container);
+	color: var(--on-primary-container);
+	font-size: 0.75rem;
+}
+.row-bundle-name {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	max-width: 90px;
+}
+.bundle-unassign-btn {
+	border: 0;
+	background-color: transparent;
+	color: var(--on-primary-container);
+	font-size: 0.6875rem;
+	font-weight: 600;
+	cursor: pointer;
+	padding: 0 2px;
+	text-decoration: underline;
+}
+
+.subrow-note-cell.is-unbundled {
+	padding-left: 36px !important;
+}
+.subrow-note-wrap {
+	display: flex;
+	align-items: center;
+	gap: var(--space-sm);
+	padding: 2px var(--space-xs);
+}
+.subrow-note-label {
+	font-family: var(--font-label);
+	font-size: 0.75rem;
+	color: var(--on-surface-variant);
+	white-space: nowrap;
+	flex-shrink: 0;
+	padding-right: var(--space-xs);
+}
+.subrow-note-input {
+	flex: 1;
+	font-size: 0.75rem;
+	color: var(--on-surface);
+	background-color: var(--background);
+	border-bottom: 1px solid var(--outline-variant);
+	padding: 4px var(--space-sm);
+}
+
+/* Table Footer */
+.excel-table tfoot td {
+	position: sticky;
+	bottom: 0;
+	z-index: 2;
+	background-color: var(--surface-container-high);
+	border-top: 1px solid var(--outline);
+	padding: var(--space-sm) var(--space-xs);
+	font-family: var(--font-label);
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+	color: var(--on-surface);
+}
+.excel-table tfoot td.foot-label {
+	text-align: right;
+	padding-right: var(--space-sm);
+}
+
+.editor-footnote {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-sm);
+	padding: var(--space-xs) var(--space-md);
+	background-color: var(--surface-container);
+	border-top: var(--rule);
+	font-size: 0.6875rem;
+	color: var(--on-surface-variant);
+	flex-shrink: 0;
+}
+
