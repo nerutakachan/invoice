@@ -5,11 +5,13 @@ const { createHash } = require('node:crypto');
 const { dirname, isAbsolute, join, relative, resolve, sep } = require('node:path');
 const { backup, DatabaseSync } = require('node:sqlite');
 const { createSqliteStorage } = require('./sqlite-storage');
+const { isStorageImagePath } = require('./image-storage');
 const { verifySqliteSchema, sqliteStorageError } = require('./sqlite-schema');
 const { validateStorageData } = require('../../js/storage/storage-validator');
 
 const BACKUP_FORMAT_VERSION = 1;
 const DATABASE_FILE = 'invoice.sqlite';
+const MAX_MANIFEST_BYTES = 8 * 1024 * 1024;
 
 function regularDirectory(path) {
   const absolute = resolve(path);
@@ -20,15 +22,14 @@ function regularDirectory(path) {
   return canonical;
 }
 
-async function describeDatabase(directory) {
-  const filename = join(directory, DATABASE_FILE);
+async function describeFile(filename, path) {
   const hash = createHash('sha256');
   let size = 0;
   for await (const bytes of fs.createReadStream(filename)) {
     size += bytes.length;
     hash.update(bytes);
   }
-  return { path: DATABASE_FILE, size, sha256: hash.digest('hex') };
+  return { path, size, sha256: hash.digest('hex') };
 }
 
 function checkBackupDatabase(directory) {
@@ -42,6 +43,108 @@ function checkBackupDatabase(directory) {
   } finally {
     db.close();
   }
+}
+
+function getBackupFile(directory, path) {
+  const segments = path.split('/');
+  let current = directory;
+  for (const [index, segment] of segments.entries()) {
+    current = join(current, segment);
+    const entry = fs.lstatSync(current, { throwIfNoEntry: false });
+    if (!entry) throw sqliteStorageError('BACKUP_FILE_MISSING', `バックアップのファイルが見つかりません：${path}`);
+    if (index === segments.length - 1 ? !entry.isFile() : !entry.isDirectory()) {
+      throw sqliteStorageError('INVALID_BACKUP_PATH', `リンクまたは不正なファイル・フォルダが含まれています：${path}`);
+    }
+    if (index === segments.length - 1) return { filename: current, size: entry.size };
+  }
+}
+
+function readBackupManifest(directory) {
+  let file;
+  try {
+    file = getBackupFile(directory, 'manifest.json');
+  } catch (error) {
+    if (error.code !== 'BACKUP_FILE_MISSING') throw error;
+    throw sqliteStorageError('BACKUP_INCOMPLETE', 'manifest.json がありません。未完成のバックアップか、バックアップ用のフォルダではありません。');
+  }
+  if (file.size > MAX_MANIFEST_BYTES) {
+    throw sqliteStorageError('INVALID_BACKUP_MANIFEST', 'manifest.json が大きすぎます。');
+  }
+  let manifest;
+  try { manifest = JSON.parse(fs.readFileSync(file.filename, 'utf8')); } catch (cause) {
+    throw sqliteStorageError('INVALID_BACKUP_MANIFEST', 'manifest.json を読み取れませんでした。', { cause });
+  }
+  if (!manifest || !Number.isSafeInteger(manifest.backupFormatVersion)) {
+    throw sqliteStorageError('INVALID_BACKUP_MANIFEST', 'manifest.json の形式バージョンが不正です。');
+  }
+  if (manifest.backupFormatVersion !== BACKUP_FORMAT_VERSION) {
+    throw sqliteStorageError('UNSUPPORTED_BACKUP_FORMAT', 'このバックアップの形式バージョンには対応していません。');
+  }
+  const createdAt = typeof manifest.createdAt === 'string' ? new Date(manifest.createdAt) : null;
+  if (!createdAt || !Number.isFinite(createdAt.getTime()) || manifest.createdAt !== createdAt.toISOString() ||
+      !Number.isSafeInteger(manifest.schemaVersion) || manifest.schemaVersion < 1 || !Array.isArray(manifest.files)) {
+    throw sqliteStorageError('INVALID_BACKUP_MANIFEST', 'manifest.json の作成日時、データ形式またはファイル一覧が不正です。');
+  }
+
+  const files = new Map();
+  for (const file of manifest.files) {
+    if (!file || (file.path !== DATABASE_FILE && !isStorageImagePath(file.path))) {
+      throw sqliteStorageError('INVALID_BACKUP_PATH', 'manifest.json に許可されていないファイルパスがあります。');
+    }
+    if (files.has(file.path)) throw sqliteStorageError('INVALID_BACKUP_MANIFEST', `ファイルパスが重複しています：${file.path}`);
+    if (!Number.isSafeInteger(file.size) || file.size <= 0 || typeof file.sha256 !== 'string' ||
+        file.sha256.length !== 64 || !/^[a-f0-9]{64}$/.test(file.sha256)) {
+      throw sqliteStorageError('INVALID_BACKUP_MANIFEST', `ファイルサイズまたはSHA-256の記録が不正です：${file.path}`);
+    }
+    files.set(file.path, file);
+  }
+  if (!files.has(DATABASE_FILE)) throw sqliteStorageError('INVALID_BACKUP_MANIFEST', 'manifest.json に invoice.sqlite の記録がありません。');
+  return { createdAt: manifest.createdAt, schemaVersion: manifest.schemaVersion, files };
+}
+
+async function validateStorageBackup(selectedDirectory, inspectDatabaseFile) {
+  const directory = regularDirectory(selectedDirectory);
+  const manifest = readBackupManifest(directory);
+  for (const [path, entry] of manifest.files) {
+    const { filename, size } = getBackupFile(directory, path);
+    if (size !== entry.size) throw sqliteStorageError('BACKUP_SIZE_MISMATCH', `ファイルサイズが一致しません：${path}`);
+    const actual = await describeFile(filename, path);
+    if (actual.size !== entry.size || actual.sha256 !== entry.sha256) {
+      throw sqliteStorageError('BACKUP_HASH_MISMATCH', `ファイルのSHA-256が一致しません：${path}`);
+    }
+  }
+
+  if (!inspectDatabaseFile(directory)) throw sqliteStorageError('BACKUP_FILE_MISSING', 'invoice.sqlite が見つかりません。');
+  const referencedImages = new Set();
+  let result;
+  try {
+    checkBackupDatabase(directory);
+    result = createSqliteStorage(directory, { validateStorageData }).load({ onImage: path => referencedImages.add(path) });
+  } catch (error) {
+    if (error.code === 'ERR_SQLITE_ERROR') {
+      throw sqliteStorageError('BACKUP_DATABASE_UNREADABLE', 'バックアップのSQLite DBを読み取れません。破損やアクセス権を確認してください。', { cause: error });
+    }
+    throw error;
+  }
+  if (result.status !== 'ok') throw sqliteStorageError('NO_BACKUP_DATA', 'このバックアップには保存済みデータがありません。');
+  if (result.data.schemaVersion !== manifest.schemaVersion) {
+    throw sqliteStorageError('BACKUP_SCHEMA_MISMATCH', 'manifest.json とDBのデータ形式バージョンが一致しません。');
+  }
+  for (const path of referencedImages) {
+    if (!manifest.files.has(path)) throw sqliteStorageError('BACKUP_IMAGES_MISMATCH', `参照画像がファイル一覧にありません：${path}`);
+  }
+  for (const path of manifest.files.keys()) {
+    if (path !== DATABASE_FILE && !referencedImages.has(path)) {
+      throw sqliteStorageError('BACKUP_IMAGES_MISMATCH', `DBが参照していない画像がファイル一覧にあります：${path}`);
+    }
+  }
+
+  return {
+    createdAt: manifest.createdAt,
+    invoiceCount: result.data.invoices.length,
+    customerCount: result.data.customers.length,
+    issuerCount: result.data.issuers.length
+  };
 }
 
 async function createStorageBackup(sourceDirectory, destinationDirectory) {
@@ -92,7 +195,7 @@ async function createStorageBackup(sourceDirectory, destinationDirectory) {
     copy.load(); // Verify the completed copy against its own images, not the source directory.
 
     files.sort((a, b) => a.path.localeCompare(b.path));
-    files.unshift(await describeDatabase(directory));
+    files.unshift(await describeFile(join(directory, DATABASE_FILE), DATABASE_FILE));
     const manifest = { backupFormatVersion: BACKUP_FORMAT_VERSION, createdAt, schemaVersion: result.data.schemaVersion, files };
     const temporary = join(directory, 'manifest.json.tmp');
     fs.writeFileSync(temporary, JSON.stringify(manifest, null, 2) + '\n', { flag: 'wx' });
@@ -110,4 +213,4 @@ async function createStorageBackup(sourceDirectory, destinationDirectory) {
   }
 }
 
-module.exports = { createStorageBackup };
+module.exports = { createStorageBackup, validateStorageBackup };

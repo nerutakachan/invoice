@@ -4,7 +4,7 @@ const { lstatSync, realpathSync, statSync } = require('node:fs');
 const { randomUUID } = require('node:crypto');
 const { isAbsolute, join, relative, sep } = require('node:path');
 const { createSqliteStorage } = require('./sqlite-storage');
-const { createStorageBackup } = require('./storage-backup');
+const { createStorageBackup, validateStorageBackup } = require('./storage-backup');
 const { validateStorageData } = require('../../js/storage/storage-validator');
 
 const MAX_PAYLOAD_BYTES = 16 * 1024 * 1024;
@@ -244,6 +244,26 @@ function registerStorageIpc(ipcMain, { getWindow, pageUrl, testDirectory, tempDi
       const message = messages[error.code] || (known.includes(error.code) ? error.message :
         'バックアップを作成できませんでした。元のデータと保存先の空き容量・アクセス権を確認してください。');
       return failure('BACKUP_FAILED', message);
+    }
+  });
+
+  handle('invoice-storage:backup-validate', 0, async ({ window, isCurrent }) => {
+    try {
+      const selected = await dialog.showOpenDialog(window, { title: '検証するバックアップフォルダを選択', properties: ['openDirectory'] });
+      if (selected.canceled) return { status: 'canceled' };
+      if (!isCurrent()) return failure('UNTRUSTED_SENDER', 'バックアップの呼び出し元を確認できません。');
+      return { status: 'ok', ...await validateStorageBackup(selected.filePaths[0], inspectDatabaseFile) };
+    } catch (error) {
+      const readable = ['INVALID_BACKUP_DIRECTORY', 'INVALID_BACKUP_PATH', 'BACKUP_FILE_MISSING', 'BACKUP_INCOMPLETE',
+        'INVALID_BACKUP_MANIFEST', 'UNSUPPORTED_BACKUP_FORMAT', 'BACKUP_SIZE_MISMATCH', 'BACKUP_HASH_MISMATCH',
+        'BACKUP_SCHEMA_MISMATCH', 'BACKUP_IMAGES_MISMATCH', 'INVALID_DATABASE_FILE', 'UNSUPPORTED_DATABASE',
+        'DATABASE_IN_USE', 'BACKUP_DATABASE_UNREADABLE', 'SQLITE_CORRUPT_STORAGE', 'SQLITE_UNSUPPORTED_SCHEMA', 'SQLITE_UNSUPPORTED_COMMON_VERSION',
+        'SQLITE_UNRECOGNIZED_DATABASE', 'SQLITE_IMAGE_READ_FAILED', 'NO_BACKUP_DATA'];
+      if (readable.includes(error.code)) return failure(error.code, error.message);
+      if (error.code === 'SQLITE_INVALID_COMMON_DATA') {
+        return failure(error.code, 'バックアップDB内の共通保存データが不正か、未対応の形式です。');
+      }
+      return failure('BACKUP_VALIDATION_FAILED', 'バックアップを読み取れませんでした。フォルダのアクセス権とDBの状態を確認してください。');
     }
   });
 

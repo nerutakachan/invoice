@@ -8,6 +8,10 @@ const { sqliteStorageError } = require('./sqlite-schema');
 const IMAGE_HEADER = /^data:image\/[a-z0-9.+-]+(?:;[^,;]+)*;base64,$/i;
 const IMAGE_PATH = /^images\/(originals|cropped)\/([0-9a-f]{64})\.(png|jpg|gif|webp|bmp|ico|img)$/;
 
+function isStorageImagePath(path) {
+  return typeof path === 'string' && IMAGE_PATH.exec(path)?.[0] === path;
+}
+
 function digest(bytes) {
   return createHash('sha256').update(bytes).digest('hex');
 }
@@ -177,4 +181,4 @@ function createImageStore(directory) {
   return { hydrate, prepare };
 }
 
-module.exports = { createImageStore };
+module.exports = { createImageStore, isStorageImagePath };
