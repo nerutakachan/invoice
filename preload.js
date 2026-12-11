@@ -7,5 +7,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
     const listener = () => callback();
     ipcRenderer.on('open-environment-settings', listener);
     return () => ipcRenderer.removeListener('open-environment-settings', listener);
+  },
+  storage: {
+    save: (data) => ipcRenderer.invoke('invoice-storage:save', data),
+    load: () => ipcRenderer.invoke('invoice-storage:load')
   }
 });

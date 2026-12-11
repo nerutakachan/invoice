@@ -1,5 +1,10 @@
 const { app, BrowserWindow, Menu, ipcMain } = require('electron');
 const path = require('path');
+const { pathToFileURL } = require('url');
+const { registerStorageIpc } = require('./electron/storage/storage-ipc');
+
+const invoicePage = path.join(__dirname, 'index.html');
+let mainWindow;
 
 function createWindow() {
 	const win = new BrowserWindow({
@@ -12,6 +17,7 @@ function createWindow() {
 			contextIsolation: true
 		}
 	});
+	mainWindow = win;
 	// 上部のアプリケーションメニュー
 	const template = [
 		{
@@ -51,10 +57,16 @@ function createWindow() {
 		]).popup(win);
 	});
 
-	win.loadFile('index.html');
+	win.loadFile(invoicePage);
 }
 
 app.whenReady().then(() => {
+	registerStorageIpc(ipcMain, {
+		getWindow: () => mainWindow,
+		pageUrl: pathToFileURL(invoicePage).href,
+		testDirectory: process.env.INVOICE_STORAGE_TEST_DIRECTORY,
+		tempDirectory: app.getPath('temp')
+	});
 	createWindow();
 
 	app.on('activate', () => {
