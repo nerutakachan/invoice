@@ -16,6 +16,7 @@ function openSettingsModal() {
 function closeSettingsModal() {
 	const backdrop = document.getElementById(`settings-modal-backdrop`);
 	if (!backdrop || backdrop.hidden) return;
+	if (!canLeaveIssuerSettings()) return;
 	backdrop.hidden = true;
 	if (settingsModalReturnFocus && typeof settingsModalReturnFocus.focus === `function`) settingsModalReturnFocus.focus();
 	settingsModalReturnFocus = null;
@@ -23,6 +24,7 @@ function closeSettingsModal() {
 
 function selectSettingsSection(sectionId) {
 	if (!SETTINGS_SECTIONS.has(sectionId)) return;
+	if (sectionId !== `company` && !canLeaveIssuerSettings()) return;
 	const modal = document.getElementById(`settings-modal-backdrop`);
 	if (!modal) return;
 	const tabs = modal.querySelectorAll(`[data-settings-section]`);

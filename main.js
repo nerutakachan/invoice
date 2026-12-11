@@ -19,6 +19,13 @@ function createWindow(resetStorageStartup) {
 		}
 	});
 	mainWindow = win;
+	win.webContents.on('will-prevent-unload', () => {
+		dialog.showMessageBoxSync(win, {
+			type: 'info',
+			message: '保存中、または発行者情報に未保存の変更があります。保存・破棄を完了してから再読み込み・終了してください。',
+			buttons: ['OK']
+		});
+	});
 	win.webContents.on('did-start-navigation', details => {
 		if (details.isMainFrame && !details.isSameDocument) resetStorageStartup();
 	});

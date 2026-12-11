@@ -17,7 +17,7 @@
 			const result = await (selecting ? api.choose() : api.get());
 			if (result.status === `ok`) {
 				directory.textContent = result.directory;
-				status.textContent = selecting ? `管理用フォルダを記憶しました。` : ``;
+				status.textContent = selecting ? `管理用フォルダを記憶しました。次回起動時から適用されます。` : ``;
 			} else if (result.status === `unconfigured`) {
 				directory.textContent = `未設定`;
 				status.textContent = ``;

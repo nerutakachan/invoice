@@ -16,9 +16,10 @@ async function restoreOnElectronStartup() {
 			return;
 		}
 		if (loaded.status === `unconfigured`) {
-			show(`管理用フォルダは未設定です。`);
+			show(`管理用フォルダは未設定です。データはメモリ内のみです。`);
 			return;
 		}
+		setStoragePersistenceMode(`blocked`);
 		if (loaded.status === `error`) {
 			show(`${loaded.message} SQLiteへの保存はできません。`);
 			return;
@@ -33,13 +34,17 @@ async function restoreOnElectronStartup() {
 		} else if (confirmation.status !== `ok`) {
 			show(`起動時の復元完了を確認できませんでした。SQLiteへの保存はできません。`);
 		} else if (loaded.status === `ok`) {
+			setStoragePersistenceMode(`ready`);
 			show(`保存済みデータを復元しました。`);
 		} else if (loaded.status === `missing`) {
+			setStoragePersistenceMode(`ready`);
 			show(`管理用フォルダにはデータベースがまだありません。`);
 		} else {
+			setStoragePersistenceMode(`ready`);
 			show(`データベースに保存済みデータはありません。`);
 		}
 	} catch {
+		setStoragePersistenceMode(`blocked`);
 		show(`起動時の読み込みを完了できませんでした。SQLiteへの保存はできません。`);
 	} finally {
 		document.body.inert = false;

@@ -113,8 +113,9 @@ function cancelCustomerEdit() {
 	renderCustomerManager();
 }
 
-function saveCustomerFromForm(event) {
+async function saveCustomerFromForm(event) {
 	event.preventDefault();
+	if (storageSaveInProgress || issuerStorageHasChanges()) return;
 	const data = {
 		name: document.getElementById(`customer-name`).value,
 		honorific: document.getElementById(`customer-honorific`).value,
@@ -129,11 +130,21 @@ function saveCustomerFromForm(event) {
 		document.getElementById(`customer-name`).focus();
 		return;
 	}
+	const previous = cloneStateValue(customerRecords);
 	const customer = editingCustomerId ? updateCustomer(editingCustomerId, data) : createCustomer(data);
 	if (!customer) {
 		const error = document.getElementById(`customer-form-error`);
 		if (error) error.textContent = `顧客を保存できませんでした。もう一度お試しください。`;
 		return;
+	}
+	if (storagePersistenceMode !== `memory`) {
+		const result = await persistStorageSnapshot();
+		if (result.status !== `ok`) {
+			restoreStorageCollection(customerRecords, previous);
+			const error = document.getElementById(`customer-form-error`);
+			if (error) error.textContent = storageFailureMessage(result);
+			return;
+		}
 	}
 	selectedCustomerId = customer.id;
 	editingCustomerId = null;
@@ -141,16 +152,26 @@ function saveCustomerFromForm(event) {
 	if (form) form.hidden = true;
 	setCustomerFormValues(null);
 	renderCustomerManager();
-	setSaveStatus(`顧客マスターをメモリ内で更新しました`, false, false);
+	setSaveStatus(storagePersistenceMode === `memory` ? `顧客マスターをメモリ内で更新しました` : `顧客マスターを保存しました`, false, false);
 }
 
-function deleteCustomerFromManager(id) {
+async function deleteCustomerFromManager(id) {
+	if (storageSaveInProgress || issuerStorageHasChanges()) return;
 	const customer = getCustomerById(id);
 	if (!customer || !window.confirm(`「${customer.name}」を顧客マスターから削除しますか？\n保存済み請求書の宛先コピーは変更されません。`)) return;
-	deleteCustomer(id);
+	const previous = cloneStateValue(customerRecords);
+	if (!deleteCustomer(id)) return;
+	if (storagePersistenceMode !== `memory`) {
+		const result = await persistStorageSnapshot();
+		if (result.status !== `ok`) {
+			restoreStorageCollection(customerRecords, previous);
+			window.alert(storageFailureMessage(result));
+			return;
+		}
+	}
 	if (selectedCustomerId === id) selectedCustomerId = null;
 	renderCustomerManager();
-	setSaveStatus(`顧客をメモリ内のマスターから削除しました`, false, false);
+	setSaveStatus(storagePersistenceMode === `memory` ? `顧客をメモリ内のマスターから削除しました` : `顧客マスターから削除しました`, false, false);
 }
 
 function openCustomerPicker() {

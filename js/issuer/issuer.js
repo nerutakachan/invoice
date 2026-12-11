@@ -1,5 +1,55 @@
 let companyIssuers = [];
 let selectedIssuerId = null;
+let issuerStorageBaseline = null;
+let issuerStoragePreviousSelection = null;
+let issuerStorageMessage = ``;
+
+function issuerStorageHasChanges() {
+	return issuerStorageBaseline !== null && JSON.stringify(issuerStorageBaseline) !== JSON.stringify(companyIssuers);
+}
+
+function beginIssuerStorageEdit() {
+	if (storagePersistenceMode !== `memory` && issuerStorageBaseline === null) {
+		issuerStorageBaseline = cloneStateValue(companyIssuers);
+		issuerStoragePreviousSelection = selectedIssuerId;
+	}
+	issuerStorageMessage = ``;
+}
+
+function updateIssuerStorageNotice() {
+	const status = document.querySelector(`[data-issuer-storage-status]`);
+	if (status) status.textContent = issuerStorageMessage || (issuerStorageHasChanges() ? `未保存の変更があります。` : `未保存の変更はありません。`);
+	for (const button of document.querySelectorAll(`[data-issuer-save], [data-issuer-discard]`)) {
+		button.disabled = !issuerStorageHasChanges();
+	}
+}
+
+async function saveIssuerStorageChanges() {
+	if (!issuerStorageHasChanges() || storageSaveInProgress) return;
+	const result = await persistStorageSnapshot();
+	if (result.status === `ok`) {
+		issuerStorageBaseline = null;
+		issuerStorageMessage = `発行者情報を保存しました。`;
+	} else {
+		issuerStorageMessage = storageFailureMessage(result);
+	}
+	updateIssuerStorageNotice();
+}
+
+function discardIssuerStorageChanges() {
+	if (!issuerStorageHasChanges() || !window.confirm(`発行者情報の未保存の変更を破棄しますか？`)) return;
+	companyIssuers = issuerStorageBaseline;
+	selectedIssuerId = issuerStoragePreviousSelection;
+	issuerStorageBaseline = null;
+	issuerStorageMessage = `未保存の変更を破棄しました。`;
+	renderCompanySettings();
+}
+
+function canLeaveIssuerSettings() {
+	if (!issuerStorageHasChanges()) return true;
+	window.alert(`発行者情報の未保存の変更があります。「変更を保存」または「変更を破棄」を選択してください。`);
+	return false;
+}
 
 const issuerTextFields = [
 	[`name`, `発行者名`], [`type`, `発行者の種類`], [`representative`, `代表者名`],
@@ -29,13 +79,15 @@ function renderCompanySettings() {
 			<span>${escapeHtml(issuer.name.trim() || `名称未設定`)}</span><small>${escapeHtml(issuer.type || `発行者`)}</small>
 		</button>`).join(``);
 	root.innerHTML = `
-		<div class="company-settings-heading"><div><h3>自社情報</h3><p>発行者ごとに情報、振込先、ロゴ、印影を管理します。変更内容はこの画面を開いている間だけ保持されます。</p></div>
+		<div class="company-settings-heading"><div><h3>自社情報</h3><p>発行者ごとに情報、振込先、ロゴ、印影を管理します。${storagePersistenceMode === `memory` ? `変更内容はメモリ内で保持されます。` : `変更後は「変更を保存」を押してください。`}</p></div>
 			<button type="button" class="btn btn-primary btn-sm" data-issuer-add>発行者を追加</button></div>
+		${storagePersistenceMode === `memory` ? `` : `<div class="company-settings-heading"><span data-issuer-storage-status role="status"></span><div><button type="button" class="btn btn-secondary btn-sm" data-issuer-discard>変更を破棄</button> <button type="button" class="btn btn-primary btn-sm" data-issuer-save>変更を保存</button></div></div>`}
 		<div class="company-settings-layout">
 			<aside class="issuer-list" aria-label="発行者一覧">${issuerList || `<p class="settings-empty">発行者はまだ登録されていません。</p>`}</aside>
 			<div class="issuer-editor">${selected ? renderIssuerEditor(selected) : `<div class="settings-empty issuer-empty">発行者を追加するか、一覧から選択してください。</div>`}</div>
 		</div>`;
 	if (window.lucide && typeof window.lucide.createIcons === `function`) window.lucide.createIcons();
+	updateIssuerStorageNotice();
 }
 
 function renderIssuerEditor(issuer) {
@@ -59,7 +111,10 @@ function renderIssuerEditor(issuer) {
 
 function handleCompanyClick(event) {
 	const target = event.target.closest(`button`);
-	if (!target) return;
+	if (!target || storageSaveInProgress) return;
+	if (target.hasAttribute(`data-issuer-save`)) { void saveIssuerStorageChanges(); return; }
+	if (target.hasAttribute(`data-issuer-discard`)) { discardIssuerStorageChanges(); return; }
+	if (target.matches(`[data-issuer-add], [data-issuer-delete], [data-bank-add], [data-bank-delete], [data-image-remove]`)) beginIssuerStorageEdit();
 	if (target.hasAttribute(`data-issuer-add`)) {
 		const issuer = createIssuerRecord();
 		companyIssuers.push(issuer);
@@ -102,7 +157,8 @@ function handleCompanyClick(event) {
 function handleCompanyInput(event) {
 	const target = event.target;
 	const issuer = getSelectedIssuer();
-	if (!issuer) return;
+	if (!issuer || storageSaveInProgress) return;
+	if (target.matches(`[data-issuer-field], [data-bank-field], [data-seal-width]`)) beginIssuerStorageEdit();
 	if (target.dataset.issuerField) {
 		issuer[target.dataset.issuerField] = target.value;
 		const heading = document.querySelector(`.issuer-editor-heading h3`);
@@ -120,4 +176,5 @@ function handleCompanyInput(event) {
 		const output = document.querySelector(`[data-seal-width-output]`);
 		if (output) output.value = `${issuer.sealDisplayWidth}px`;
 	}
+	updateIssuerStorageNotice();
 }

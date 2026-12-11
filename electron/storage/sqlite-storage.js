@@ -177,14 +177,17 @@ function createSqliteStorage(directory, { validateStorageData } = {}) {
     }));
   }
 
-  function save(data) {
+  function save(data, expectedPrevious = undefined) {
     checkCommonData(data, validateStorageData);
     const snapshot = encodeData(data);
     if (isMissing(filename)) initialize();
     withDatabase(filename, false, db => inTransaction(db, 'BEGIN IMMEDIATE', () => {
       verifySqliteSchema(db);
       // Validate the previous contents before doing anything that could replace them.
-      readSnapshot(db, validateStorageData);
+      const previous = readSnapshot(db, validateStorageData);
+      if (expectedPrevious !== undefined && !isDeepStrictEqual(previous, expectedPrevious, { skipPrototype: true })) {
+        throw sqliteStorageError('SQLITE_STALE_SNAPSHOT', '別の操作で保存データが変更されています。');
+      }
       writeSnapshot(db, snapshot);
     }));
   }

@@ -87,6 +87,7 @@ function registerStorageIpc(ipcMain, { getWindow, pageUrl, testDirectory, tempDi
   let startupToken;
   let documentGeneration = 0;
   let databaseExpected = false;
+  let expectedPrevious;
 
   function handle(channel, argumentCount, operation) {
     ipcMain.handle(channel, (event, ...args) => {
@@ -153,6 +154,7 @@ function registerStorageIpc(ipcMain, { getWindow, pageUrl, testDirectory, tempDi
     if (startupState !== 'pending') return failure('STARTUP_ALREADY_REQUESTED', '起動時の読み込みはすでに開始されています。');
     try {
       const result = loadStorage();
+      expectedPrevious = result.data;
       startupToken = randomUUID();
       startupState = 'awaiting_confirmation';
       return { ...result, startupToken };
@@ -193,10 +195,16 @@ function registerStorageIpc(ipcMain, { getWindow, pageUrl, testDirectory, tempDi
       const invalid = checkSavePayload(data);
       if (invalid) return failure(invalid, invalid === 'PAYLOAD_LIMIT' ? '保存データがサイズまたは構造の上限を超えています。' : '保存データの形式が不正です。');
       openStorage();
-      storage.save(data);
-      if (!testDirectory) databaseExpected = true;
+      storage.save(data, testDirectory ? undefined : expectedPrevious);
+      if (!testDirectory) {
+        databaseExpected = true;
+        expectedPrevious = data;
+      }
       return { status: 'ok' };
     } catch (error) {
+      if (error.code === 'SQLITE_STALE_SNAPSHOT') {
+        return failure('STORAGE_CONFLICT', '別のアプリや操作で保存データが変更されました。上書きを中止しました。アプリを再起動して最新のデータを読み込んでください。');
+      }
       if (error.code === 'SQLITE_INVALID_COMMON_DATA' || error.code === 'SQLITE_LOSSY_VALUE') {
         return failure('INVALID_DATA', '保存データの検証に失敗しました。', error.details);
       }
@@ -208,6 +216,7 @@ function registerStorageIpc(ipcMain, { getWindow, pageUrl, testDirectory, tempDi
     documentGeneration++;
     startupState = 'pending';
     startupToken = undefined;
+    expectedPrevious = undefined;
   };
 }
 

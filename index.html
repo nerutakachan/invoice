@@ -34,7 +34,7 @@
           </button>
           <button type="button" id="save-invoice-btn" class="btn btn-primary" onclick="saveCurrentInvoice()">
             <i data-lucide="save" aria-hidden="true"></i>
-            <span>メモリに保存</span>
+            <span id="storage-save-label">メモリに保存</span>
           </button>
           <button type="button" class="btn btn-secondary" onclick="openSettingsModal()" aria-haspopup="dialog">
             <i data-lucide="settings" aria-hidden="true"></i>
@@ -568,7 +568,7 @@
                 <h3>顧客マスター</h3>
                 <p>全請求書で共通利用する顧客情報です。マスターの変更は、作成済み請求書の宛先には反映されません。</p>
               </div>
-              <span class="customer-memory-note">メモリ内のみ・再読み込みで消去</span>
+              <span class="customer-memory-note" id="customer-storage-label">メモリ内のみ・再読み込みで消去</span>
             </div>
             <div class="customer-manager-toolbar">
               <label class="customer-search-field" for="customer-search">
@@ -742,8 +742,8 @@
       </div>
       <div class="modal-body invoice-manager-body">
         <div class="invoice-memory-notice" role="note">
-          <strong>この一覧はメモリ内のみです。</strong>
-          <span>ページを再読み込み・終了すると、請求書と画面上の変更は消去されます。ここでは永続保存しません。</span>
+          <strong id="invoice-storage-note">この一覧はメモリ内のみです。</strong>
+          <span id="invoice-storage-detail">ページを再読み込み・終了すると、請求書と画面上の変更は消去されます。ここでは永続保存しません。</span>
         </div>
         <div class="invoice-manager-toolbar">
           <span>保存済み請求書 <strong id="invoice-list-count">0件</strong></span>
@@ -766,7 +766,7 @@
         </div>
       </div>
       <div class="modal-body">
-        <p>保存すると、この画面内の請求書一覧に追加または更新されます。端末への永続保存ではありません。</p>
+        <p id="invoice-transition-storage-note">保存すると、この画面内の請求書一覧に追加または更新されます。端末への永続保存ではありません。</p>
       </div>
       <div class="modal-footer invoice-transition-actions">
         <button type="button" class="btn btn-ghost" onclick="cancelInvoiceTransition()">キャンセル</button>
@@ -789,7 +789,7 @@
       </div>
       <div class="modal-body customer-picker-body">
         <div class="invoice-memory-notice" role="note">
-          <strong>顧客マスターはメモリ内のみです。</strong>
+          <strong id="customer-storage-note">顧客マスターはメモリ内のみです。</strong>
           <span>登録・変更は設定画面の「取引先管理」で行います。</span>
         </div>
         <label class="customer-search-field" for="customer-picker-search">
@@ -839,6 +839,7 @@
   <script src="js/issuer/issuer-image.js"></script>
   <script src="js/issuer/issuer-invoice.js"></script>
   <script src="js/storage/storage-data.js"></script>
+  <script src="js/storage/storage-persistence.js"></script>
   <script src="js/storage/storage-restore.js"></script>
 </body>
 </html>

@@ -50,16 +50,17 @@ async function saveStateNow() {
 }
 
 function refreshInvoiceStatus(isSaving) {
+	const destination = storagePersistenceMode === `memory` ? `メモリ内` : `ローカル`;
 	if (isSaving) {
-		setSaveStatus(`メモリ内に保存中…`, false, true);
+		setSaveStatus(`${destination}に保存中…`, false, true);
 		return;
 	}
 	if (getInvoiceIsDirty()) {
-		setSaveStatus(`メモリ内・未保存の変更あり`, false, false);
+		setSaveStatus(`${destination}・未保存の変更あり`, false, false);
 	} else if (currentInvoiceId) {
-		setSaveStatus(`メモリ内に保存済み`, true, false);
+		setSaveStatus(`${destination}に保存済み`, true, false);
 	} else {
-		setSaveStatus(`メモリ内・新規（未保存）`, false, false);
+		setSaveStatus(`${destination}・新規（未保存）`, false, false);
 	}
 }
 
@@ -166,7 +167,7 @@ function renderInvoiceList() {
 	const records = listInvoiceRecords();
 	if (count) count.textContent = `${records.length}件`;
 	if (!records.length) {
-		list.innerHTML = `<div class="invoice-list-empty">保存済みの請求書はありません。<br>「新規作成」から作成し、「保存」でこの画面内に登録できます。</div>`;
+		list.innerHTML = `<div class="invoice-list-empty">保存済みの請求書はありません。<br>「新規作成」から作成し、「保存」で${storagePersistenceMode === `memory` ? `この画面内に登録` : `登録`}できます。</div>`;
 		return;
 	}
 	list.innerHTML = records.map(function (record) {
@@ -191,26 +192,34 @@ function renderInvoiceList() {
 }
 
 async function saveCurrentInvoice() {
-	if (invoiceSaveInProgress) return false;
+	if (invoiceSaveInProgress || storageSaveInProgress || issuerStorageHasChanges()) return false;
 	invoiceSaveInProgress = true;
 	const targetId = currentInvoiceId;
 	const stateSnapshot = cloneInvoiceState(appState);
 	refreshInvoiceStatus(true);
 	await Promise.resolve();
+	const previous = cloneStateValue(invoiceRecords);
+	let record;
 	try {
-		const record = saveInvoiceRecord(targetId, stateSnapshot);
+		record = saveInvoiceRecord(targetId, stateSnapshot);
 		if (!record) throw new Error(`Invoice record no longer exists.`);
-		currentInvoiceId = record.id;
-		setInvoiceBaseline(stateSnapshot);
-		invoiceSaveInProgress = false;
-		renderInvoiceList();
-		refreshInvoiceStatus();
-		return true;
+		if (storagePersistenceMode !== `memory`) {
+			const result = await persistStorageSnapshot();
+			if (result.status !== `ok`) throw new Error(storageFailureMessage(result));
+		}
 	} catch (error) {
+		restoreStorageCollection(invoiceRecords, previous);
 		invoiceSaveInProgress = false;
-		setSaveStatus(`メモリ内保存に失敗しました`, false, false);
+		setSaveStatus(`保存に失敗しました`, false, false);
+		if (storagePersistenceMode !== `memory`) window.alert(error.message);
 		return false;
 	}
+	currentInvoiceId = record.id;
+	setInvoiceBaseline(stateSnapshot);
+	invoiceSaveInProgress = false;
+	renderInvoiceList();
+	refreshInvoiceStatus();
+	return true;
 }
 
 function requestInvoiceTransition(transition) {
@@ -280,9 +289,19 @@ function deleteInvoiceRecordFromList(id) {
 	if (!record) return;
 	const meta = record.appState.meta || {};
 	const label = meta.invoiceNo || meta.clientName || `この請求書`;
-	if (!window.confirm(`「${label}」をこの画面内の一覧から削除しますか？`)) return;
-	const remove = function () {
+	if (!window.confirm(`「${label}」を請求書一覧から削除しますか？`)) return;
+	const remove = async function () {
+		if (storageSaveInProgress || issuerStorageHasChanges()) return;
+		const previous = cloneStateValue(invoiceRecords);
 		if (!removeInvoiceRecord(id)) return;
+		if (storagePersistenceMode !== `memory`) {
+			const result = await persistStorageSnapshot();
+			if (result.status !== `ok`) {
+				restoreStorageCollection(invoiceRecords, previous);
+				window.alert(storageFailureMessage(result));
+				return;
+			}
+		}
 		if (id === currentInvoiceId) {
 			applyInvoiceState(createNewInvoiceState(), null);
 		}

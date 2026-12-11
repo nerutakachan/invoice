@@ -40,6 +40,7 @@
 		const settingsBackdrop = document.getElementById(`settings-modal-backdrop`);
 		if (settingsBackdrop && !settingsBackdrop.hidden && typeof window.closeSettingsModal === `function`) {
 			window.closeSettingsModal();
+			if (!settingsBackdrop.hidden) return;
 		}
 		returnFocus = document.activeElement;
 		selectSection(`general`);
@@ -73,6 +74,6 @@
 	const electronAPI = window.electronAPI;
 	if (electronAPI && typeof electronAPI.onOpenEnvironmentSettings === `function`) {
 		const unsubscribe = electronAPI.onOpenEnvironmentSettings(openEnvironmentSettings);
-		if (typeof unsubscribe === `function`) window.addEventListener(`beforeunload`, unsubscribe, { once: true });
+		if (typeof unsubscribe === `function`) window.addEventListener(`unload`, unsubscribe, { once: true });
 	}
 })();

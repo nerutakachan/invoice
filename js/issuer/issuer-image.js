@@ -163,7 +163,10 @@ function createCropDialog(image, sourceDataUrl, property, fileName) {
 		out.height = Math.max(1, Math.round(crop.height));
 		out.getContext(`2d`).drawImage(image, crop.x, crop.y, crop.width, crop.height, 0, 0, out.width, out.height);
 		const issuer = getSelectedIssuer();
-		if (issuer) issuer[property] = { dataUrl: out.toDataURL(`image/png`), sourceDataUrl, name: fileName };
+		if (issuer) {
+			beginIssuerStorageEdit();
+			issuer[property] = { dataUrl: out.toDataURL(`image/png`), sourceDataUrl, name: fileName };
+		}
 		closeCropDialog(true);
 		renderCompanySettings();
 	});
