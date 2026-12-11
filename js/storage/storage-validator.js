@@ -1,3 +1,7 @@
+const storageValidatorInvoiceData = typeof module !== `undefined` && module.exports
+	? require(`../common/invoice-data`)
+	: { EMPTY_INVOICE_META, isInvoiceEntryId, hydrateSavedState };
+
 function isStorageObject(value) {
 	if (value === null || typeof value !== `object`) return false;
 	const prototype = Object.getPrototypeOf(value);
@@ -20,6 +24,7 @@ function validateStorageData(data) {
 }
 
 function validateStorageDataV1(data) {
+	const { EMPTY_INVOICE_META, isInvoiceEntryId, hydrateSavedState } = storageValidatorInvoiceData;
 	const errors = [];
 	const ids = new Set();
 	const ancestors = new Set();
@@ -117,7 +122,7 @@ function validateStorageDataV1(data) {
 		const metaPath = `${path}.meta`;
 		const referenceFields = [`customerId`, `issuerSourceId`, `issuerBankAccountId`];
 		const imageFields = [`issuerLogo`, `issuerSeal`];
-		const textFields = Object.keys(DEFAULT_META).filter(key => !referenceFields.includes(key) && !imageFields.includes(key) && key !== `issuerSealDisplayWidth`);
+		const textFields = Object.keys(EMPTY_INVOICE_META).filter(key => !referenceFields.includes(key) && !imageFields.includes(key) && key !== `issuerSealDisplayWidth`);
 		checkFields(snapshot.meta, metaPath, textFields, text, `文字列`);
 		// Historical source IDs do not need a live master record.
 		checkFields(snapshot.meta, metaPath, referenceFields, reference, `参照元ID（文字列または旧数値ID）`);
@@ -161,4 +166,8 @@ function validateStorageDataV1(data) {
 	checkFields(data, `$`, [`businessSettings`, `userEnvironmentSettings`], isStorageObject, `設定のオブジェクト`, true);
 	if (Object.hasOwn(data, `deviceSettings`)) addError(`deviceSettings`, `端末固有の設定は共通保存データとは別に管理してください。`);
 	return { valid: errors.length === 0, errors };
+}
+
+if (typeof module !== `undefined` && module.exports) {
+	module.exports = { validateStorageData };
 }

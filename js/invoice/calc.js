@@ -1,11 +1,6 @@
 /* ================================
 		Calculations & Formatting
 ================================ */
-function toSafeNumber(val) {
-	const n = Number(val);
-	return Number.isFinite(n) ? n : 0;
-}
-
 function getEffectiveMargin(item) {
 	if (item.marginOverride !== `` && item.marginOverride !== null && item.marginOverride !== undefined) {
 		const parsed = Number(item.marginOverride);
