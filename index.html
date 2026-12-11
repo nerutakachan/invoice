@@ -673,8 +673,13 @@
           </section>
           <section class="settings-panel" id="environment-panel-storage" role="tabpanel" aria-labelledby="environment-tab-storage" hidden>
             <h3>保存・管理</h3>
-            <p>端末上の保存先や管理データの扱いに関する設定をまとめる分類です。</p>
-            <p>個別の設定項目や保存機能はまだありません。</p>
+            <div id="storage-location-settings" hidden>
+              <h4>管理用フォルダ</h4>
+              <p id="storage-location-directory" style="overflow-wrap: anywhere;">未設定</p>
+              <button type="button" class="btn btn-secondary" id="storage-location-choose">フォルダを選択…</button>
+              <p id="storage-location-status" role="status"></p>
+              <p>選択内容は次回起動用に記憶されます。保存・読み込みへの適用は今後の対応です。</p>
+            </div>
           </section>
           <section class="settings-panel" id="environment-panel-backup" role="tabpanel" aria-labelledby="environment-tab-backup" hidden>
             <h3>バックアップ</h3>
@@ -827,6 +832,7 @@
   <script src="js/customer/customer-ui.js"></script>
   <script src="js/settings/settings.js"></script>
   <script src="js/settings/environment-settings.js"></script>
+  <script src="js/settings/storage-settings.js"></script>
   <script src="js/issuer/issuer.js"></script>
   <script src="js/issuer/issuer-image.js"></script>
   <script src="js/issuer/issuer-invoice.js"></script>

@@ -70,27 +70,27 @@ function resolveTestDirectory(directory, tempDirectory) {
   return resolved;
 }
 
+function getTrustedStorageWindow(event, getWindow, pageUrl) {
+  const win = getWindow();
+  if (!win || win.isDestroyed() || event.sender !== win.webContents) return null;
+  const frame = event.senderFrame;
+  return frame && frame === win.webContents.mainFrame && frame.url === pageUrl ? win : null;
+}
+
 function registerStorageIpc(ipcMain, { getWindow, pageUrl, testDirectory, tempDirectory }) {
   let queue = Promise.resolve();
   let storage;
   let directory;
   let readFailed = false;
 
-  function isTrustedSender(event) {
-    const win = getWindow();
-    if (!win || win.isDestroyed() || event.sender !== win.webContents) return false;
-    const frame = event.senderFrame;
-    return Boolean(frame && frame === win.webContents.mainFrame && frame.url === pageUrl);
-  }
-
   function handle(channel, argumentCount, operation) {
     ipcMain.handle(channel, (event, ...args) => {
-      if (!isTrustedSender(event)) return failure('UNTRUSTED_SENDER', '保存APIの呼び出し元を確認できません。');
+      if (!getTrustedStorageWindow(event, getWindow, pageUrl)) return failure('UNTRUSTED_SENDER', '保存APIの呼び出し元を確認できません。');
       if (args.length !== argumentCount) return failure('INVALID_ARGUMENTS', '保存APIの引数が不正です。');
       if (!testDirectory) return { status: 'unconfigured' };
 
       const request = queue.then(() => {
-        if (!isTrustedSender(event)) return failure('UNTRUSTED_SENDER', '保存APIの呼び出し元を確認できません。');
+        if (!getTrustedStorageWindow(event, getWindow, pageUrl)) return failure('UNTRUSTED_SENDER', '保存APIの呼び出し元を確認できません。');
         try {
           if (!directory) directory = resolveTestDirectory(testDirectory, tempDirectory);
           if (realpathSync(testDirectory) !== directory) throw new Error('The test directory changed.');
@@ -134,4 +134,4 @@ function registerStorageIpc(ipcMain, { getWindow, pageUrl, testDirectory, tempDi
   });
 }
 
-module.exports = { registerStorageIpc };
+module.exports = { registerStorageIpc, getTrustedStorageWindow };

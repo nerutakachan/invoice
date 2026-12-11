@@ -1,7 +1,8 @@
-const { app, BrowserWindow, Menu, ipcMain } = require('electron');
+const { app, BrowserWindow, Menu, ipcMain, dialog } = require('electron');
 const path = require('path');
 const { pathToFileURL } = require('url');
 const { registerStorageIpc } = require('./electron/storage/storage-ipc');
+const { registerStorageLocationIpc } = require('./electron/storage/storage-location');
 
 const invoicePage = path.join(__dirname, 'index.html');
 let mainWindow;
@@ -61,11 +62,20 @@ function createWindow() {
 }
 
 app.whenReady().then(() => {
-	registerStorageIpc(ipcMain, {
+	const storageSender = {
 		getWindow: () => mainWindow,
-		pageUrl: pathToFileURL(invoicePage).href,
+		pageUrl: pathToFileURL(invoicePage).href
+	};
+	registerStorageIpc(ipcMain, {
+		...storageSender,
 		testDirectory: process.env.INVOICE_STORAGE_TEST_DIRECTORY,
 		tempDirectory: app.getPath('temp')
+	});
+	registerStorageLocationIpc(ipcMain, {
+		...storageSender,
+		dialog,
+		userData: app.getPath('userData'),
+		applicationRoot: __dirname
 	});
 	createWindow();
 
