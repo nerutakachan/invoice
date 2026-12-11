@@ -84,7 +84,7 @@ function getTrustedStorageWindow(event, getWindow, pageUrl) {
 
 function registerStorageIpc(ipcMain, {
   getWindow, pageUrl, testDirectory, tempDirectory, startupLocation, inspectDatabaseFile, dialog,
-  restoreLocations, restoreJournal, activity, recoveryPending, recoveryFailure
+  restoreLocations, restoreJournal, activity, recoveryPending, recoveryFailure, onRestoreCompleted
 }) {
   let queue = Promise.resolve();
   let storage;
@@ -307,6 +307,7 @@ function registerStorageIpc(ipcMain, {
   }
 
   handle('invoice-storage:backup-validate', 0, async ({ window, isCurrent }) => {
+    if (restoreCompleted) return restartRequired();
     selectedBackup = undefined;
     try {
       const selected = await dialog.showOpenDialog(window, { title: '検証するバックアップフォルダを選択', properties: ['openDirectory'] });
@@ -332,6 +333,7 @@ function registerStorageIpc(ipcMain, {
       return failure('UNSUPPORTED_RESTORE_SCOPE', '復元にはオーナーと管理領域がそれぞれ1件必要です。');
     }
     activity.restoring = true;
+    let completed;
     try {
       if (restoreJournal.hasJob()) return failure('RESTORE_PENDING', '前回の復元の確認が残っています。アプリを再起動してください。');
       const checkEditor = () => window.webContents.executeJavaScript('getBackupRestoreBlockReason()');
@@ -383,13 +385,15 @@ function registerStorageIpc(ipcMain, {
         }
       });
       restoreCompleted = true;
-      return { status: 'ok', directory: target.directory, previousDirectory, overwrite: target.overwrite };
+      completed = { status: 'ok', directory: target.directory, previousDirectory, overwrite: target.overwrite };
     } catch (error) {
       if (error.code === 'RESTORE_RECOVERY_REQUIRED') return stopAfterRecoveryError(error);
       return backupValidationFailure(error, 'バックアップを復元できませんでした。空き容量やアクセス権を確認してください。');
     } finally {
       activity.restoring = false;
     }
+    await onRestoreCompleted(window, completed.directory);
+    return completed;
   });
 
   return () => {

@@ -4,9 +4,11 @@ const { pathToFileURL } = require('url');
 const { registerStorageIpc } = require('./electron/storage/storage-ipc');
 const { registerStorageLocationIpc, getStartupStorageLocation, inspectDatabaseFile, createRestoreLocationSettings } = require('./electron/storage/storage-location');
 const { createRestoreJournal } = require('./electron/storage/storage-restore');
+const { finishRestore } = require('./electron/restore-completion');
 
 const invoicePage = path.join(__dirname, 'index.html');
 let mainWindow;
+let finishingRestore = false;
 
 function createWindow(resetStorageStartup) {
 	const win = new BrowserWindow({
@@ -20,6 +22,12 @@ function createWindow(resetStorageStartup) {
 		}
 	});
 	mainWindow = win;
+	win.webContents.on('before-input-event', event => {
+		if (finishingRestore) event.preventDefault();
+	});
+	win.webContents.on('will-navigate', event => {
+		if (finishingRestore) event.preventDefault();
+	});
 	win.webContents.on('will-prevent-unload', () => {
 		dialog.showMessageBoxSync(win, {
 			type: 'info',
@@ -55,6 +63,7 @@ function createWindow(resetStorageStartup) {
 
 	// 💡 右クリックメニュー（コンテキストメニュー）の設定
 	win.webContents.on('context-menu', (e, props) => {
+		if (finishingRestore) return;
 		Menu.buildFromTemplate([
 			{ role: 'cut', label: '切り取り' },
 			{ role: 'copy', label: 'コピー' },
@@ -99,7 +108,12 @@ else app.whenReady().then(async () => {
 		startupLocation: testDirectory ? null : getStartupStorageLocation(userData, __dirname),
 		inspectDatabaseFile,
 		dialog,
-		restoreLocations, restoreJournal, activity, recoveryPending, recoveryFailure
+		restoreLocations, restoreJournal, activity, recoveryPending, recoveryFailure,
+		onRestoreCompleted: (window, directory) => {
+			finishingRestore = true;
+			Menu.setApplicationMenu(null);
+			return finishRestore(app, dialog, window, directory);
+		}
 	});
 	registerStorageLocationIpc(ipcMain, {
 		...storageSender,
@@ -115,7 +129,7 @@ else app.whenReady().then(async () => {
 	createWindow(resetStorageStartup);
 
 	app.on('activate', () => {
-		if (BrowserWindow.getAllWindows().length === 0) createWindow(resetStorageStartup);
+		if (!finishingRestore && BrowserWindow.getAllWindows().length === 0) createWindow(resetStorageStartup);
 	});
 });
 
@@ -124,6 +138,7 @@ app.on('window-all-closed', () => {
 });
 
 ipcMain.on('print-invoice', (event) => {
+	if (finishingRestore) return;
 	const targetWin = BrowserWindow.fromWebContents(event.sender) || win;
 	if (targetWin) {
 		targetWin.webContents.print({

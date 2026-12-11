@@ -74,10 +74,11 @@ function getBackupRestoreBlockReason() {
 		} catch {
 			notice.textContent = `バックアップを復元できませんでした。`;
 		} finally {
-			document.body.inert = wasInert;
-			create.disabled = restore.disabled = restartRequired;
-			select.disabled = false;
-			if (!restartRequired) restore.focus();
+			if (!restartRequired) {
+				document.body.inert = wasInert;
+				create.disabled = select.disabled = restore.disabled = false;
+				restore.focus();
+			}
 		}
 	});
 })();

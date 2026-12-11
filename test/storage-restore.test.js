@@ -127,7 +127,7 @@ async function interruptedRestore(root, backup, phase) {
   await journal.restore(checked, planStorageRestore(destination, current, backup), location.read(), () => {});
 }
 
-function connectIpc({ profile, current }, dialog, recoveryPending = false) {
+function connectIpc({ profile, current }, dialog, recoveryPending = false, onRestoreCompleted = async () => {}) {
   const handlers = new Map();
   const ipcMain = { handle: (name, callback) => handlers.set(name, callback) };
   const pageUrl = 'file:///invoice-test.html';
@@ -141,7 +141,7 @@ function connectIpc({ profile, current }, dialog, recoveryPending = false) {
   const sender = { getWindow: () => window, pageUrl, dialog, activity };
   registerStorageIpc(ipcMain, {
     ...sender, startupLocation: current ? { status: 'ok', directory: current } : { status: 'unconfigured' },
-    restoreJournal, restoreLocations, recoveryPending, inspectDatabaseFile
+    restoreJournal, restoreLocations, recoveryPending, inspectDatabaseFile, onRestoreCompleted
   });
   registerStorageLocationIpc(ipcMain, {
     ...sender, userData: profile, applicationRoot, isRestorePending: restoreJournal.blocksLocationChange
@@ -276,6 +276,7 @@ if (process.argv[2] === '--interrupt') {
     let allowOverwrite = false;
     let duringConfirm;
     let queuedSave;
+    let completionCalls = 0;
     const dialog = {
       showOpenDialog: async (_, options) => {
         if (selectedFolder === backups) assert.match(options.title, /管理用フォルダの外/);
@@ -292,13 +293,19 @@ if (process.argv[2] === '--interrupt') {
         return { response: Number(allowOverwrite) };
       }
     };
-    const invoke = connectIpc(paths, dialog);
+    const invoke = connectIpc(paths, dialog, false, async (_, directory) => {
+      completionCalls++;
+      assert.equal(directory, current);
+      assert.equal(storage(current).load().data.issuers[0].name, 'restored');
+      assert.equal((await invoke('-location:choose')).code, 'RESTORE_PENDING');
+    });
     const initial = await invoke(':startup-load');
     await invoke(':startup-confirm', initial.startupToken, true);
     assert.equal((await invoke(':backup')).status, 'ok');
     selectedFolder = backup;
     assert.equal((await invoke(':backup-validate')).status, 'ok');
     assert.equal((await invoke(':backup-restore')).status, 'canceled');
+    assert.equal(completionCalls, 0);
     assert.equal(confirmation.defaultId, 0);
     assert.equal(confirmation.cancelId, 0);
     assert.equal(confirmation.buttons[1], '上書きして復元');
@@ -309,6 +316,7 @@ if (process.argv[2] === '--interrupt') {
       queuedSave = invoke(':save', data('queued', originalImage));
     };
     assert.equal((await invoke(':backup-restore')).overwrite, true);
+    assert.equal(completionCalls, 1);
     assert.equal((await queuedSave).code, 'RESTART_REQUIRED');
     assert.equal((await invoke(':save', data('blocked', originalImage))).code, 'RESTART_REQUIRED');
     assert.equal((await invoke('-location:choose')).code, 'RESTORE_PENDING');
