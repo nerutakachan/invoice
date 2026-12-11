@@ -4,6 +4,7 @@ function renderImageControl(issuer, property, label) {
 	const image = issuer[property];
 	return `<div class="company-image-card"><div class="company-image-heading"><strong>${label}</strong>${image ? `<button type="button" class="btn btn-ghost btn-sm" data-image-remove="${property}">画像を削除</button>` : ``}</div>
 		<div class="company-image-preview">${image ? `<img src="${image.dataUrl}" alt="${label}のプレビュー">` : `<span>画像は登録されていません</span>`}</div>
+		${property === `seal` && image ? `<small data-crop-seal-notice role="status"></small>` : ``}
 		<label class="btn btn-secondary btn-sm image-upload-button">${image ? `画像を差し替え` : `画像を登録`}<input type="file" accept="image/*" data-image-upload="${property}"></label>
 		${image ? `<button type="button" class="btn btn-ghost btn-sm" data-image-recrop="${property}">切り抜き直す</button>` : ``}</div>`;
 }
@@ -163,15 +164,27 @@ function createCropDialog(image, sourceDataUrl, property, fileName) {
 		out.height = Math.max(1, Math.round(crop.height));
 		out.getContext(`2d`).drawImage(image, crop.x, crop.y, crop.width, crop.height, 0, 0, out.width, out.height);
 		const issuer = getSelectedIssuer();
+		const cropped = issuer ? { dataUrl: out.toDataURL(`image/png`), sourceDataUrl, name: fileName } : null;
 		if (issuer) {
 			beginIssuerStorageEdit();
-			issuer[property] = { dataUrl: out.toDataURL(`image/png`), sourceDataUrl, name: fileName };
+			issuer[property] = cropped;
 		}
 		closeCropDialog(true);
 		renderCompanySettings();
+		if (property === `seal` && cropped) showCroppedSealNotice(cropped);
 	});
 	paint();
 	overlay.querySelector(`[data-crop-cancel]`).focus();
+}
+
+function showCroppedSealNotice(cropped) {
+	const notice = document.querySelector(`[data-crop-seal-notice]`);
+	if (!notice) return;
+	inspectInvoicePreviewImage(cropped.dataUrl, true).promise.then(result => {
+		if (notice.isConnected && result.loaded && !result.inspectionFailed && !result.transparent) {
+			notice.textContent = `この切り抜き画像には透過部分がないため、請求書には表示されません。画像は登録できます。`;
+		}
+	});
 }
 
 function closeCropDialog(confirmed) {
