@@ -2,12 +2,12 @@ const { app, BrowserWindow, Menu, ipcMain, dialog } = require('electron');
 const path = require('path');
 const { pathToFileURL } = require('url');
 const { registerStorageIpc } = require('./electron/storage/storage-ipc');
-const { registerStorageLocationIpc } = require('./electron/storage/storage-location');
+const { registerStorageLocationIpc, getStartupStorageLocation, inspectDatabaseFile } = require('./electron/storage/storage-location');
 
 const invoicePage = path.join(__dirname, 'index.html');
 let mainWindow;
 
-function createWindow() {
+function createWindow(resetStorageStartup) {
 	const win = new BrowserWindow({
 		width: 1400,
 		height: 900,
@@ -19,6 +19,9 @@ function createWindow() {
 		}
 	});
 	mainWindow = win;
+	win.webContents.on('did-start-navigation', details => {
+		if (details.isMainFrame && !details.isSameDocument) resetStorageStartup();
+	});
 	// 上部のアプリケーションメニュー
 	const template = [
 		{
@@ -66,21 +69,25 @@ app.whenReady().then(() => {
 		getWindow: () => mainWindow,
 		pageUrl: pathToFileURL(invoicePage).href
 	};
-	registerStorageIpc(ipcMain, {
+	const userData = app.getPath('userData');
+	const testDirectory = process.env.INVOICE_STORAGE_TEST_DIRECTORY;
+	const resetStorageStartup = registerStorageIpc(ipcMain, {
 		...storageSender,
-		testDirectory: process.env.INVOICE_STORAGE_TEST_DIRECTORY,
-		tempDirectory: app.getPath('temp')
+		testDirectory,
+		tempDirectory: app.getPath('temp'),
+		startupLocation: testDirectory ? null : getStartupStorageLocation(userData, __dirname),
+		inspectDatabaseFile
 	});
 	registerStorageLocationIpc(ipcMain, {
 		...storageSender,
 		dialog,
-		userData: app.getPath('userData'),
+		userData,
 		applicationRoot: __dirname
 	});
-	createWindow();
+	createWindow(resetStorageStartup);
 
 	app.on('activate', () => {
-		if (BrowserWindow.getAllWindows().length === 0) createWindow();
+		if (BrowserWindow.getAllWindows().length === 0) createWindow(resetStorageStartup);
 	});
 });
 

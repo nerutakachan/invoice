@@ -56,10 +56,10 @@ function writeLocation(filename, directory) {
   }
 }
 
-function checkDatabase(directory) {
+function inspectDatabaseFile(directory) {
   const filename = join(directory, 'invoice.sqlite');
   const entry = fs.lstatSync(filename, { throwIfNoEntry: false });
-  if (!entry) return;
+  if (!entry) return false;
   if (!entry.isFile() || entry.nlink !== 1) {
     throw locationError('INVALID_DATABASE_FILE', 'invoice.sqlite が通常のファイルではありません。');
   }
@@ -75,7 +75,11 @@ function checkDatabase(directory) {
   if (['-journal', '-wal', '-shm'].some(suffix => fs.lstatSync(filename + suffix, { throwIfNoEntry: false }))) {
     throw locationError('DATABASE_IN_USE', 'invoice.sqlite に付随ファイルがあります。使用中のアプリを閉じてから確認してください。');
   }
+  return true;
+}
 
+function checkDatabase(directory) {
+  if (!inspectDatabaseFile(directory)) return;
   try {
     const result = createSqliteStorage(directory, { validateStorageData }).load();
     if (result.status === 'missing') throw new Error('The database disappeared.');
@@ -100,7 +104,6 @@ function validateDirectory(candidate, applicationRoot) {
       throw locationError('APPLICATION_DIRECTORY', 'アプリのソースやインストール先の中は管理用フォルダに指定できません。');
     }
     fs.accessSync(directory, fs.constants.R_OK | fs.constants.W_OK);
-    checkDatabase(directory);
     return directory;
   } catch (error) {
     if (error.code === 'ENOENT' || error.code === 'ENOTDIR') {
@@ -110,6 +113,16 @@ function validateDirectory(candidate, applicationRoot) {
       throw locationError('ACCESS_DENIED', '管理用フォルダまたは既存DBへのアクセス権がありません。');
     }
     throw error;
+  }
+}
+
+function getStartupStorageLocation(userData, applicationRoot) {
+  try {
+    const directory = readLocation(join(userData, SETTINGS_FILE));
+    if (!directory) return { status: 'unconfigured' };
+    return { status: 'ok', directory: validateDirectory(directory, fs.realpathSync(applicationRoot)) };
+  } catch (error) {
+    return failure(error.code || 'LOCATION_CHECK_FAILED', error.message);
   }
 }
 
@@ -132,7 +145,7 @@ function registerStorageLocationIpc(ipcMain, { getWindow, pageUrl, dialog, userD
     try {
       directory = readLocation(filename);
       if (!directory) return { status: 'unconfigured' };
-      validateDirectory(directory, root);
+      checkDatabase(validateDirectory(directory, root));
       return { status: 'ok', directory };
     } catch (error) {
       return failure(error.code || 'LOCATION_CHECK_FAILED', error.message, directory);
@@ -149,6 +162,7 @@ function registerStorageLocationIpc(ipcMain, { getWindow, pageUrl, dialog, userD
         return failure('UNTRUSTED_SENDER', '管理用フォルダ設定の呼び出し元を確認できません。');
       }
       const directory = validateDirectory(result.filePaths[0], root);
+      checkDatabase(directory);
       writeLocation(filename, directory);
       return { status: 'ok', directory };
     } catch (error) {
@@ -159,4 +173,4 @@ function registerStorageLocationIpc(ipcMain, { getWindow, pageUrl, dialog, userD
   });
 }
 
-module.exports = { registerStorageLocationIpc };
+module.exports = { registerStorageLocationIpc, getStartupStorageLocation, inspectDatabaseFile };

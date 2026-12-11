@@ -1,6 +1,7 @@
 'use strict';
 
 const { lstatSync, realpathSync, statSync } = require('node:fs');
+const { randomUUID } = require('node:crypto');
 const { isAbsolute, join, relative, sep } = require('node:path');
 const { createSqliteStorage } = require('./sqlite-storage');
 const { validateStorageData } = require('../../js/storage/storage-validator');
@@ -77,28 +78,24 @@ function getTrustedStorageWindow(event, getWindow, pageUrl) {
   return frame && frame === win.webContents.mainFrame && frame.url === pageUrl ? win : null;
 }
 
-function registerStorageIpc(ipcMain, { getWindow, pageUrl, testDirectory, tempDirectory }) {
+function registerStorageIpc(ipcMain, { getWindow, pageUrl, testDirectory, tempDirectory, startupLocation, inspectDatabaseFile }) {
   let queue = Promise.resolve();
   let storage;
   let directory;
   let readFailed = false;
+  let startupState = 'pending';
+  let startupToken;
+  let documentGeneration = 0;
+  let databaseExpected = false;
 
   function handle(channel, argumentCount, operation) {
     ipcMain.handle(channel, (event, ...args) => {
       if (!getTrustedStorageWindow(event, getWindow, pageUrl)) return failure('UNTRUSTED_SENDER', '保存APIの呼び出し元を確認できません。');
       if (args.length !== argumentCount) return failure('INVALID_ARGUMENTS', '保存APIの引数が不正です。');
-      if (!testDirectory) return { status: 'unconfigured' };
-
+      const generation = documentGeneration;
       const request = queue.then(() => {
-        if (!getTrustedStorageWindow(event, getWindow, pageUrl)) return failure('UNTRUSTED_SENDER', '保存APIの呼び出し元を確認できません。');
-        try {
-          if (!directory) directory = resolveTestDirectory(testDirectory, tempDirectory);
-          if (realpathSync(testDirectory) !== directory) throw new Error('The test directory changed.');
-          const file = lstatSync(join(directory, 'invoice.sqlite'), { throwIfNoEntry: false });
-          if (file && (!file.isFile() || file.nlink !== 1)) throw new Error('The database must be a regular test file.');
-          if (!storage) storage = createSqliteStorage(directory, { validateStorageData });
-        } catch {
-          return failure('INVALID_STORAGE_LOCATION', 'テスト用の保存先を利用できません。');
+        if (generation !== documentGeneration || !getTrustedStorageWindow(event, getWindow, pageUrl)) {
+          return failure('UNTRUSTED_SENDER', '保存APIの呼び出し元を確認できません。');
         }
         return operation(...args);
       });
@@ -107,23 +104,97 @@ function registerStorageIpc(ipcMain, { getWindow, pageUrl, testDirectory, tempDi
     });
   }
 
-  handle('invoice-storage:load', 0, () => {
+  function openStorage() {
+    if (testDirectory) {
+      if (!directory) directory = resolveTestDirectory(testDirectory, tempDirectory);
+      if (realpathSync(testDirectory) !== directory) throw new Error('The test directory changed.');
+      const file = lstatSync(join(directory, 'invoice.sqlite'), { throwIfNoEntry: false });
+      if (file && (!file.isFile() || file.nlink !== 1)) throw new Error('The database must be a regular test file.');
+    } else {
+      directory = startupLocation.directory;
+      if (realpathSync(directory) !== directory || !statSync(directory).isDirectory()) {
+        throw new Error('The storage directory changed.');
+      }
+      const exists = inspectDatabaseFile(directory);
+      if (!exists && databaseExpected) throw new Error('The database disappeared.');
+      if (exists) databaseExpected = true;
+    }
+    if (!storage) storage = createSqliteStorage(directory, { validateStorageData });
+  }
+
+  function loadStorage() {
+    openStorage();
+    const result = storage.load();
+    if (!testDirectory && result.status === 'missing' && databaseExpected) throw new Error('The database disappeared.');
+    return result;
+  }
+
+  function loadFailure(error) {
+    const unsupported = error.code === 'SQLITE_UNSUPPORTED_SCHEMA' || error.code === 'SQLITE_UNSUPPORTED_COMMON_VERSION' ||
+      error.details?.some(issue => issue.path === 'schemaVersion');
+    return failure('LOAD_FAILED', unsupported ? '保存済みデータの形式バージョンに対応していません。' :
+      '保存済みデータを読み込めませんでした。管理用フォルダとDBの状態を確認してください。', error.details);
+  }
+
+  function accessFailure() {
+    if (testDirectory) return null;
+    if (startupLocation.status === 'unconfigured') return { status: 'unconfigured' };
+    if (startupState === 'failed') return failure('LOAD_REQUIRED', '起動時の読み込みまたは復元に失敗したため、保存データを保護しています。');
+    if (startupState !== 'ready') return failure('STARTUP_PENDING', '起動時のデータ復元が完了していません。');
+    return null;
+  }
+
+  handle('invoice-storage:startup-load', 0, () => {
+    if (testDirectory) return { status: 'test_mode' };
+    if (startupLocation.status !== 'ok') {
+      if (startupLocation.status === 'error') startupState = 'failed';
+      return startupLocation;
+    }
+    if (startupState !== 'pending') return failure('STARTUP_ALREADY_REQUESTED', '起動時の読み込みはすでに開始されています。');
     try {
-      const result = storage.load();
+      const result = loadStorage();
+      startupToken = randomUUID();
+      startupState = 'awaiting_confirmation';
+      return { ...result, startupToken };
+    } catch (error) {
+      startupState = 'failed';
+      return loadFailure(error);
+    }
+  });
+
+  handle('invoice-storage:startup-confirm', 2, (token, restored) => {
+    if (startupState !== 'awaiting_confirmation' || token !== startupToken || typeof restored !== 'boolean') {
+      return failure('INVALID_STARTUP_CONFIRMATION', '起動時復元の確認情報が不正です。');
+    }
+    startupToken = undefined;
+    startupState = restored ? 'ready' : 'failed';
+    return { status: 'ok' };
+  });
+
+  handle('invoice-storage:load', 0, () => {
+    const blocked = accessFailure();
+    if (blocked) return blocked;
+    try {
+      const result = loadStorage();
       if (result.status !== 'missing') readFailed = false;
       return result;
     } catch (error) {
       readFailed = true;
-      return failure('LOAD_FAILED', '保存済みデータを読み込めませんでした。', error.details);
+      if (!testDirectory) startupState = 'failed';
+      return loadFailure(error);
     }
   });
 
   handle('invoice-storage:save', 1, data => {
+    const blocked = accessFailure();
+    if (blocked) return blocked;
     if (readFailed) return failure('LOAD_REQUIRED', '読み込みに失敗したため、読み込みが正常に完了するまで保存できません。');
     try {
       const invalid = checkSavePayload(data);
       if (invalid) return failure(invalid, invalid === 'PAYLOAD_LIMIT' ? '保存データがサイズまたは構造の上限を超えています。' : '保存データの形式が不正です。');
+      openStorage();
       storage.save(data);
+      if (!testDirectory) databaseExpected = true;
       return { status: 'ok' };
     } catch (error) {
       if (error.code === 'SQLITE_INVALID_COMMON_DATA' || error.code === 'SQLITE_LOSSY_VALUE') {
@@ -132,6 +203,12 @@ function registerStorageIpc(ipcMain, { getWindow, pageUrl, testDirectory, tempDi
       return failure('SAVE_FAILED', 'データを保存できませんでした。');
     }
   });
+
+  return () => {
+    documentGeneration++;
+    startupState = 'pending';
+    startupToken = undefined;
+  };
 }
 
 module.exports = { registerStorageIpc, getTrustedStorageWindow };

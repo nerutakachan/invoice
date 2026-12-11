@@ -14,6 +14,7 @@
   <style id="print-page-style">@page { size: A4 portrait; margin: 0; }</style>
 </head>
 <body>
+  <script src="js/storage/storage-startup.js"></script>
   <div class="app-shell">
     <!-- Top Header -->
     <header class="app-header no-print">
@@ -23,6 +24,7 @@
           <p class="app-subtitle">
             <span>左側：請求書プレビュー（顧客提出用） ／ 右側：仕入れ・作業入力パネル（原価・利益管理）</span>
             <span id="save-status-pill" class="status-pill">初期データ読込中</span>
+            <span id="storage-startup-status" role="status" hidden></span>
           </p>
         </div>
         <div class="header-actions">
@@ -678,7 +680,7 @@
               <p id="storage-location-directory" style="overflow-wrap: anywhere;">未設定</p>
               <button type="button" class="btn btn-secondary" id="storage-location-choose">フォルダを選択…</button>
               <p id="storage-location-status" role="status"></p>
-              <p>選択内容は次回起動用に記憶されます。保存・読み込みへの適用は今後の対応です。</p>
+              <p>変更したフォルダは次回起動時の読み込みから使われます。</p>
             </div>
           </section>
           <section class="settings-panel" id="environment-panel-backup" role="tabpanel" aria-labelledby="environment-tab-backup" hidden>

@@ -1,0 +1,47 @@
+// This script runs before the editor controls are parsed.
+if (window.electronAPI?.storage?.loadAtStartup) document.body.inert = true;
+
+async function restoreOnElectronStartup() {
+	const storage = window.electronAPI.storage;
+	const status = document.getElementById(`storage-startup-status`);
+	const show = message => {
+		status.textContent = message;
+		status.hidden = !message;
+	};
+	show(`保存済みデータを確認中…`);
+	try {
+		const loaded = await storage.loadAtStartup();
+		if (loaded.status === `test_mode`) {
+			show(``);
+			return;
+		}
+		if (loaded.status === `unconfigured`) {
+			show(`管理用フォルダは未設定です。`);
+			return;
+		}
+		if (loaded.status === `error`) {
+			show(`${loaded.message} SQLiteへの保存はできません。`);
+			return;
+		}
+
+		const restore = loaded.status === `ok` ? restoreStorageDataAtStartup(loaded.data) : null;
+		const restored = restore ? restore.valid : loaded.status === `missing` || loaded.status === `empty`;
+		const confirmation = await storage.confirmStartup(loaded.startupToken, restored);
+		if (!restored) {
+			const reason = restore?.errors[0]?.message || `保存データの状態を確認できません。`;
+			show(`保存済みデータを復元できませんでした。${reason} SQLiteへの保存はできません。`);
+		} else if (confirmation.status !== `ok`) {
+			show(`起動時の復元完了を確認できませんでした。SQLiteへの保存はできません。`);
+		} else if (loaded.status === `ok`) {
+			show(`保存済みデータを復元しました。`);
+		} else if (loaded.status === `missing`) {
+			show(`管理用フォルダにはデータベースがまだありません。`);
+		} else {
+			show(`データベースに保存済みデータはありません。`);
+		}
+	} catch {
+		show(`起動時の読み込みを完了できませんでした。SQLiteへの保存はできません。`);
+	} finally {
+		document.body.inert = false;
+	}
+}
