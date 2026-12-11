@@ -2,9 +2,10 @@
 
 const { DatabaseSync } = require('node:sqlite');
 const { closeSync, openSync, statSync } = require('node:fs');
-const { resolve } = require('node:path');
+const { dirname, resolve } = require('node:path');
 const { isDeepStrictEqual } = require('node:util');
 const { initializeSqliteSchema, verifySqliteSchema, sqliteStorageError } = require('./sqlite-schema');
+const { createImageStore } = require('./image-storage');
 
 // SQL identifiers come only from this fixed list, never from the data.
 const COLLECTIONS = [
@@ -92,7 +93,7 @@ function encodeData(data) {
   };
 }
 
-function readSnapshot(db, validateStorageData) {
+function readSnapshot(db, validateStorageData, images) {
   const metadata = db.prepare('SELECT common_version, extra_json FROM storage_metadata WHERE singleton = 1').get();
   const settings = db.prepare('SELECT scope, payload_json FROM settings').all();
   const data = metadata ? {
@@ -119,8 +120,9 @@ function readSnapshot(db, validateStorageData) {
     if (!SETTINGS.includes(scope)) throw sqliteStorageError('SQLITE_CORRUPT_STORAGE', '不明な設定区分があります。');
     data[scope] = decodeObject(payload_json, scope);
   }
-  checkCommonData(data, validateStorageData);
-  return data;
+  const snapshot = images.hydrate(data);
+  checkCommonData(snapshot, validateStorageData);
+  return snapshot;
 }
 
 function writeSnapshot(db, snapshot) {
@@ -155,6 +157,7 @@ function createSqliteStorage(directory, { validateStorageData } = {}) {
   if (typeof directory !== 'string' || !directory.trim()) throw new TypeError('管理用フォルダの指定が必要です。');
   if (typeof validateStorageData !== 'function') throw new TypeError('共通保存データの検証関数が必要です。');
   const filename = resolve(directory, 'invoice.sqlite');
+  const images = createImageStore(dirname(filename));
 
   function initialize() {
     let created = false;
@@ -172,23 +175,35 @@ function createSqliteStorage(directory, { validateStorageData } = {}) {
     if (isMissing(filename)) return { status: 'missing', data: null };
     return withDatabase(filename, true, db => inTransaction(db, 'BEGIN', () => {
       verifySqliteSchema(db);
-      const data = readSnapshot(db, validateStorageData);
+      const data = readSnapshot(db, validateStorageData, images);
       return data === null ? { status: 'empty', data: null } : { status: 'ok', data };
     }));
   }
 
   function save(data, expectedPrevious = undefined) {
     checkCommonData(data, validateStorageData);
-    const snapshot = encodeData(data);
-    if (isMissing(filename)) initialize();
+    function prepareSnapshot() {
+      const prepared = images.prepare(data);
+      const snapshot = encodeData(prepared.snapshot);
+      prepared.publish();
+      return snapshot;
+    }
+    let snapshot;
+    if (isMissing(filename)) {
+      if (expectedPrevious !== undefined && expectedPrevious !== null) {
+        throw sqliteStorageError('SQLITE_STALE_SNAPSHOT', '別の操作で保存データが変更されています。');
+      }
+      snapshot = prepareSnapshot();
+      initialize();
+    }
     withDatabase(filename, false, db => inTransaction(db, 'BEGIN IMMEDIATE', () => {
       verifySqliteSchema(db);
       // Validate the previous contents before doing anything that could replace them.
-      const previous = readSnapshot(db, validateStorageData);
+      const previous = readSnapshot(db, validateStorageData, images);
       if (expectedPrevious !== undefined && !isDeepStrictEqual(previous, expectedPrevious, { skipPrototype: true })) {
         throw sqliteStorageError('SQLITE_STALE_SNAPSHOT', '別の操作で保存データが変更されています。');
       }
-      writeSnapshot(db, snapshot);
+      writeSnapshot(db, snapshot ?? prepareSnapshot());
     }));
   }
 

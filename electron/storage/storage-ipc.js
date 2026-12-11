@@ -131,6 +131,7 @@ function registerStorageIpc(ipcMain, { getWindow, pageUrl, testDirectory, tempDi
   }
 
   function loadFailure(error) {
+    if (error.code === 'SQLITE_IMAGE_READ_FAILED') return failure('LOAD_FAILED', error.message);
     const unsupported = error.code === 'SQLITE_UNSUPPORTED_SCHEMA' || error.code === 'SQLITE_UNSUPPORTED_COMMON_VERSION' ||
       error.details?.some(issue => issue.path === 'schemaVersion');
     return failure('LOAD_FAILED', unsupported ? '保存済みデータの形式バージョンに対応していません。' :
@@ -207,6 +208,9 @@ function registerStorageIpc(ipcMain, { getWindow, pageUrl, testDirectory, tempDi
       }
       if (error.code === 'SQLITE_INVALID_COMMON_DATA' || error.code === 'SQLITE_LOSSY_VALUE') {
         return failure('INVALID_DATA', '保存データの検証に失敗しました。', error.details);
+      }
+      if (['SQLITE_IMAGE_READ_FAILED', 'SQLITE_IMAGE_WRITE_FAILED', 'SQLITE_INVALID_IMAGE_DATA'].includes(error.code)) {
+        return failure(error.code, error.message);
       }
       return failure('SAVE_FAILED', 'データを保存できませんでした。');
     }
