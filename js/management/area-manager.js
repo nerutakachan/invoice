@@ -1,5 +1,5 @@
-// The initial area is created once when the application scripts load.
-let initialManagementArea = Object.freeze({
+// Sessions start with one area. Storage keeps the complete collection.
+let managementAreas = [Object.freeze({
 	id: createManagementId(`area`),
 	ownerId: sessionOwner.id
-});
+})];

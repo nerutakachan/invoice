@@ -60,7 +60,7 @@ const issuerTextFields = [
 function createIssuerRecord() {
 	return {
 		id: createManagementId(`issuer`, id => companyIssuers.some(issuer => issuer.id === id)),
-		areaId: initialManagementArea.id,
+		areaId: managementAreas[0].id,
 		name: ``, type: ``, representative: ``, postalCode: ``, address: ``, phone: ``, email: ``, invoiceNumber: ``,
 		bankAccounts: [], logo: null, seal: null, sealDisplayWidth: 32
 	};

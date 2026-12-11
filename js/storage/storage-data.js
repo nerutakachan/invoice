@@ -12,7 +12,7 @@ function prepareStorageData(data) {
 function buildStorageDataForSave() {
 	const data = createStorageData();
 	data.owners = [sessionOwner];
-	data.areas = [initialManagementArea];
+	data.areas = managementAreas;
 	data.customers = customerRecords;
 	data.issuers = companyIssuers;
 	// These records already exclude the editor draft and preview state.

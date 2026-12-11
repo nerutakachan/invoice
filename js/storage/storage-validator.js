@@ -137,10 +137,12 @@ function validateStorageDataV1(data) {
 	if (errors.length) return { valid: false, errors };
 
 	const ownerIds = checkRecords(data.owners, `owners`, `owner`);
+	if (Array.isArray(data.owners) && data.owners.length !== 1) addError(`owners`, `オーナーは1件必要です。`);
 	const ownerExists = id => ownerIds.has(id);
 	const areaIds = checkRecords(data.areas, `areas`, `area`, (area, path) => {
 		checkFields(area, path, [`ownerId`], ownerExists, `登録済みオーナーのID`, true);
 	});
+	if (Array.isArray(data.areas) && !data.areas.length) addError(`areas`, `管理領域は1件以上必要です。`);
 	const areaExists = id => areaIds.has(id);
 	checkRecords(data.customers, `customers`, `customer`, (customer, path) => {
 		checkFields(customer, path, [`ownerId`], ownerExists, `登録済みオーナーのID`, true);

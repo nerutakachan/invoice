@@ -1,30 +1,11 @@
 const storageStartupInvoiceKey = getInvoiceSnapshotKey(appState);
 let storageRestoreApplied = false;
 
-function restoreStorageDataAtStartup(source) {
-	const failure = (path, message) => ({ valid: false, errors: [{ path, message }] });
+function prepareStorageRestore(source) {
 	const prepared = prepareStorageData(source);
-	if (!prepared.valid) return { valid: false, errors: prepared.errors };
+	if (!prepared.valid) return prepared;
 	const data = prepared.data;
-	if (data.owners.length !== 1) return failure(`owners`, `起動時に復元できるオーナーは1件です。`);
-	if (data.areas.length !== 1) return failure(`areas`, `起動時に復元できる管理領域は1件です。`);
-
-	if (storageRestoreApplied || customerRecords.length || companyIssuers.length || invoiceRecords.length) {
-		return failure(`$`, `復元済みまたは登録済みのデータがあるため、起動時の復元は実行できません。`);
-	}
-	if (currentInvoiceId !== null || invoiceSaveInProgress || pendingInvoiceTransition ||
-		getInvoiceIsDirty() || getInvoiceSnapshotKey(appState) !== storageStartupInvoiceKey ||
-		document.querySelector(`.modal-backdrop:not([hidden]), #customer-edit-form:not([hidden])`)) {
-		return failure(`$`, `請求書の編集または画面操作の途中に起動時の復元は実行できません。`);
-	}
-
-	const owner = Object.freeze(data.owners[0]);
-	const area = Object.freeze(data.areas[0]);
-	const settings = {
-		businessSettings: data.businessSettings,
-		userEnvironmentSettings: data.userEnvironmentSettings
-	};
-	const reservedIds = [owner.id, area.id];
+	const reservedIds = [data.owners[0].id, ...data.areas.map(area => area.id)];
 	for (const customer of data.customers) reservedIds.push(customer.id);
 	for (const issuer of data.issuers) {
 		reservedIds.push(issuer.id);
@@ -38,13 +19,35 @@ function restoreStorageDataAtStartup(source) {
 		}
 	}
 
+	return { ...prepared, reservedIds };
+}
+
+function restoreStorageDataAtStartup(source) {
+	const failure = (path, message) => ({ valid: false, errors: [{ path, message }] });
+	const prepared = prepareStorageRestore(source);
+	if (!prepared.valid) return { valid: false, errors: prepared.errors };
+	const { data, reservedIds } = prepared;
+	// Keep all records out of the editor until the UI can enforce area boundaries.
+	if (data.areas.length !== 1) return failure(`areas`, `複数の管理領域を含むデータは現在の画面では利用できません。`);
+	if (storageRestoreApplied || customerRecords.length || companyIssuers.length || invoiceRecords.length) {
+		return failure(`$`, `復元済みまたは登録済みのデータがあるため、起動時の復元は実行できません。`);
+	}
+	if (currentInvoiceId !== null || invoiceSaveInProgress || pendingInvoiceTransition ||
+		getInvoiceIsDirty() || getInvoiceSnapshotKey(appState) !== storageStartupInvoiceKey ||
+		document.querySelector(`.modal-backdrop:not([hidden]), #customer-edit-form:not([hidden])`)) {
+		return failure(`$`, `請求書の編集または画面操作の途中に起動時の復元は実行できません。`);
+	}
+
 	// Commit the prepared state together. The editor keeps its startup invoice.
-	sessionOwner = owner;
-	initialManagementArea = area;
+	sessionOwner = Object.freeze(data.owners[0]);
+	managementAreas = data.areas.map(area => Object.freeze(area));
 	for (const customer of data.customers) customerRecords.push(customer);
 	companyIssuers = data.issuers;
 	for (const invoice of data.invoices) invoiceRecords.push(invoice);
-	restoredStorageSettings = settings;
+	restoredStorageSettings = {
+		businessSettings: data.businessSettings,
+		userEnvironmentSettings: data.userEnvironmentSettings
+	};
 	for (const id of reservedIds) issuedManagementIds.add(id);
 	storageRestoreApplied = true;
 	if (currentInvoiceBaseline !== null) renderCustomerManager();
