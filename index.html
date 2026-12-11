@@ -28,9 +28,11 @@
           </p>
         </div>
         <div class="header-actions">
-          <label id="management-area-control" hidden>管理領域
+          <div id="management-area-control" hidden>
+            <label for="management-area-select">管理領域</label>
             <select id="management-area-select" class="carbon-input" onchange="handleManagementAreaSelection(this)"></select>
-          </label>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="openManagementAreaCreation()">新規作成</button>
+          </div>
           <button type="button" class="btn btn-secondary" onclick="openInvoiceManager()" aria-haspopup="dialog">
             <i data-lucide="files" aria-hidden="true"></i>
             <span>請求書一覧</span>
@@ -767,6 +769,22 @@
       </div>
     </section>
   </div>
+
+  <dialog id="management-area-create-dialog" class="modal-dialog invoice-transition-dialog no-print" aria-labelledby="management-area-create-title">
+    <form onsubmit="handleManagementAreaCreation(event)">
+      <div class="modal-header">
+        <h2 id="management-area-create-title" class="modal-title">管理領域の新規作成</h2>
+      </div>
+      <div class="modal-body">
+        <label for="management-area-name">管理領域名</label>
+        <input id="management-area-name" class="carbon-input" type="text" autocomplete="off" required autofocus oninput="this.setCustomValidity('')">
+      </div>
+      <div class="modal-footer invoice-transition-actions">
+        <button type="button" class="btn btn-secondary" onclick="this.closest('dialog').close()">キャンセル</button>
+        <button type="submit" class="btn btn-primary">作成</button>
+      </div>
+    </form>
+  </dialog>
 
   <div id="invoice-transition-backdrop" class="modal-backdrop no-print invoice-transition-backdrop" hidden>
     <section class="modal-dialog invoice-transition-dialog" role="dialog" aria-modal="true" aria-labelledby="invoice-transition-title">

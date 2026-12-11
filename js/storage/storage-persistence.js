@@ -23,7 +23,7 @@ function storageFailureMessage(result) {
 
 // Roll back the affected collection on failure; leave the editor/form untouched.
 // For Web and unconfigured Electron, keep the original synchronous memory behavior.
-async function persistStorageSnapshot() {
+async function persistStorageSnapshot(areaSelection) {
 	if (storagePersistenceMode === `memory`) return { status: `ok` };
 	if (storagePersistenceMode === `restart-required`) return { status: `error`, message: `復元後の保存にはアプリの再起動が必要です。` };
 	if (storagePersistenceMode !== `ready`) return { status: `error`, message: `起動時の読み込みに失敗したため、保存できません。` };
@@ -33,7 +33,7 @@ async function persistStorageSnapshot() {
 	const focus = document.activeElement;
 	document.body.inert = true;
 	try {
-		const prepared = buildStorageDataForSave();
+		const prepared = buildStorageDataForSave(areaSelection);
 		if (!prepared.valid) return { status: `error`, message: prepared.errors[0]?.message || `保存データが不正です。` };
 		const result = await window.electronAPI.storage.save(prepared.data);
 		if (result.status === `ok`) {

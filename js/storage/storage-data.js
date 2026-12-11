@@ -9,10 +9,10 @@ function prepareStorageData(data) {
 	};
 }
 
-function buildStorageDataForSave() {
+function buildStorageDataForSave({ areas = managementAreas, lastManagementAreaId = rememberedManagementAreaId } = {}) {
 	const data = createStorageData();
 	data.owners = [sessionOwner];
-	data.areas = managementAreas;
+	data.areas = areas;
 	data.customers = customerRecords;
 	data.issuers = companyIssuers;
 	// These records already exclude the editor draft and preview state.
@@ -20,6 +20,9 @@ function buildStorageDataForSave() {
 	if (restoredStorageSettings) {
 		data.businessSettings = restoredStorageSettings.businessSettings;
 		data.userEnvironmentSettings = restoredStorageSettings.userEnvironmentSettings;
+	}
+	if (lastManagementAreaId !== undefined) {
+		data.userEnvironmentSettings = { ...data.userEnvironmentSettings, lastManagementAreaId };
 	}
 	return prepareStorageData(data);
 }

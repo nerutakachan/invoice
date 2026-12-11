@@ -39,7 +39,9 @@ function restoreStorageDataAtStartup(source) {
 	// Commit the prepared state together. The editor keeps its startup invoice.
 	sessionOwner = Object.freeze(data.owners[0]);
 	managementAreas = data.areas.map(area => Object.freeze(area));
-	activeManagementAreaId = managementAreas[0].id;
+	const savedAreaId = data.userEnvironmentSettings.lastManagementAreaId;
+	activeManagementAreaId = managementAreas.find(area => area.id === savedAreaId)?.id ?? managementAreas[0].id;
+	rememberedManagementAreaId = Object.hasOwn(data.userEnvironmentSettings, `lastManagementAreaId`) ? activeManagementAreaId : undefined;
 	for (const customer of data.customers) customerRecords.push(customer);
 	companyIssuers = data.issuers;
 	for (const invoice of data.invoices) invoiceRecords.push(invoice);

@@ -245,7 +245,7 @@ function cancelInvoiceTransition() {
 function discardAndContinueInvoiceTransition() {
 	const transition = pendingInvoiceTransition;
 	cancelInvoiceTransition();
-	if (transition) transition();
+	return transition?.();
 }
 
 async function saveAndContinueInvoiceTransition() {
@@ -254,7 +254,7 @@ async function saveAndContinueInvoiceTransition() {
 	const saved = await saveCurrentInvoice();
 	if (!saved) return;
 	cancelInvoiceTransition();
-	if (transition) transition();
+	return transition?.();
 }
 
 function createNewInvoice() {
