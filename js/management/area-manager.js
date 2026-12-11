@@ -46,6 +46,7 @@ async function saveManagementAreaSelection(areas, id) {
 	applyInvoiceState(createNewInvoiceState(), null);
 	renderInvoiceList();
 	renderCompanySettings();
+	resetCustomerAccountView();
 	renderManagementAreaSelector();
 	return true;
 }

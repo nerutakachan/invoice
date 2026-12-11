@@ -1,5 +1,18 @@
 const customerRecords = [];
 
+function isLegacyCustomerScopeBlocked() {
+	return storageDataSchemaVersion === STORAGE_SCHEMA_VERSION && managementAreas.length !== 1;
+}
+
+function isCustomerInActiveAccount(customer) {
+	if (storageDataSchemaVersion === ACCOUNT_STORAGE_SCHEMA_VERSION) return customer.areaId === activeManagementAreaId;
+	return !isLegacyCustomerScopeBlocked() && managementAreas[0]?.id === activeManagementAreaId && customer.ownerId === sessionOwner.id;
+}
+
+function findActiveCustomerIndex(id) {
+	return customerRecords.findIndex(customer => customer.id === id && isCustomerInActiveAccount(customer));
+}
+
 function createCustomerRecordId() {
 	return createManagementId(`customer`, id => customerRecords.some(customer => customer.id === id));
 }
@@ -19,6 +32,7 @@ function listCustomers(query) {
 	const normalizedQuery = String(query || ``).trim().toLocaleLowerCase(`ja-JP`);
 	return customerRecords
 		.filter(function (customer) {
+			if (!isCustomerInActiveAccount(customer)) return false;
 			if (!normalizedQuery) return true;
 			return [customer.name, customer.honorific, customer.postalCode, customer.address, customer.phone, customer.contactPerson]
 				.some(function (value) { return String(value || ``).toLocaleLowerCase(`ja-JP`).includes(normalizedQuery); });
@@ -29,17 +43,19 @@ function listCustomers(query) {
 }
 
 function getCustomerById(id) {
-	const customer = customerRecords.find(function (item) { return item.id === id; });
+	const customer = customerRecords[findActiveCustomerIndex(id)];
 	return customer ? cloneStateValue(customer) : null;
 }
 
 function createCustomer(data) {
+	const area = managementAreas.find(item => item.id === activeManagementAreaId);
+	if (!area || isLegacyCustomerScopeBlocked()) return null;
 	const normalized = normalizeCustomerData(data || {});
 	if (!normalized.name) return null;
 	const now = new Date().toISOString();
 	const customer = Object.assign({
 		id: createCustomerRecordId(),
-		ownerId: sessionOwner.id,
+		...(storageDataSchemaVersion === ACCOUNT_STORAGE_SCHEMA_VERSION ? { areaId: area.id } : { ownerId: sessionOwner.id }),
 		createdAt: now,
 		updatedAt: now
 	}, normalized);
@@ -48,7 +64,7 @@ function createCustomer(data) {
 }
 
 function updateCustomer(id, data) {
-	const customer = customerRecords.find(function (item) { return item.id === id; });
+	const customer = customerRecords[findActiveCustomerIndex(id)];
 	if (!customer) return null;
 	const normalized = normalizeCustomerData(data || {});
 	if (!normalized.name) return null;
@@ -57,7 +73,7 @@ function updateCustomer(id, data) {
 }
 
 function deleteCustomer(id) {
-	const index = customerRecords.findIndex(function (customer) { return customer.id === id; });
+	const index = findActiveCustomerIndex(id);
 	if (index < 0) return false;
 	customerRecords.splice(index, 1);
 	return true;

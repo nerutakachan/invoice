@@ -17,13 +17,15 @@ function validateStorageData(data) {
 	}
 	switch (data.schemaVersion) {
 		case 1:
-			return validateStorageDataV1(data);
+		case 2:
+			return validateStorageRecords(data);
 		default:
 			return { valid: false, errors: [{ path: `schemaVersion`, message: `形式バージョン ${data.schemaVersion} には対応していません。` }] };
 	}
 }
 
-function validateStorageDataV1(data) {
+function validateStorageRecords(data) {
+	const accountScoped = data.schemaVersion === 2;
 	const { EMPTY_INVOICE_META, isInvoiceEntryId, hydrateSavedState } = storageValidatorInvoiceData;
 	const errors = [];
 	const ids = new Set();
@@ -145,7 +147,13 @@ function validateStorageDataV1(data) {
 	if (Array.isArray(data.areas) && !data.areas.length) addError(`areas`, `管理領域は1件以上必要です。`);
 	const areaExists = id => areaIds.has(id);
 	checkRecords(data.customers, `customers`, `customer`, (customer, path) => {
-		checkFields(customer, path, [`ownerId`], ownerExists, `登録済みオーナーのID`, true);
+		if (accountScoped) {
+			checkFields(customer, path, [`areaId`], areaExists, `登録済みアカウントのID`, true);
+			if (Object.hasOwn(customer, `ownerId`)) addError(`${path}.ownerId`, `旧形式の顧客所属は使用できません。`);
+		} else {
+			checkFields(customer, path, [`ownerId`], ownerExists, `登録済みオーナーのID`, true);
+			if (Object.hasOwn(customer, `areaId`)) addError(`${path}.areaId`, `旧形式にはアカウント別の顧客を保存できません。`);
+		}
 		checkFields(customer, path, [`name`, `createdAt`, `updatedAt`], text, `文字列`, true);
 		checkFields(customer, path, [`honorific`, `postalCode`, `address`, `phone`, `contactPerson`], text, `文字列`);
 	});
@@ -165,7 +173,21 @@ function validateStorageDataV1(data) {
 		checkFields(invoice, path, [`createdAt`, `updatedAt`], text, `文字列`, true);
 		checkSnapshot(invoice.appState, `${path}.appState`);
 	});
-	checkFields(data, `$`, [`businessSettings`, `userEnvironmentSettings`], isStorageObject, `設定のオブジェクト`, true);
+	checkFields(data, `$`, [`userEnvironmentSettings`], isStorageObject, `設定のオブジェクト`, true);
+	if (accountScoped) {
+		if (Object.hasOwn(data, `businessSettings`)) addError(`businessSettings`, `旧形式の共通業務設定は使用できません。`);
+		checkFields(data, `$`, [`businessSettingsByArea`], isStorageObject, `アカウント別設定のオブジェクト`, true);
+		if (isStorageObject(data.businessSettingsByArea)) {
+			for (const [areaId, settings] of Object.entries(data.businessSettingsByArea)) {
+				if (!areaExists(areaId) || !isStorageObject(settings)) {
+					addError(`businessSettingsByArea.${areaId}`, `登録済みアカウントの設定オブジェクトが必要です。`);
+				}
+			}
+		}
+	} else {
+		checkFields(data, `$`, [`businessSettings`], isStorageObject, `設定のオブジェクト`, true);
+		if (Object.hasOwn(data, `businessSettingsByArea`)) addError(`businessSettingsByArea`, `旧形式にはアカウント別の業務設定を保存できません。`);
+	}
 	if (Object.hasOwn(data, `deviceSettings`)) addError(`deviceSettings`, `端末固有の設定は共通保存データとは別に管理してください。`);
 	return { valid: errors.length === 0, errors };
 }

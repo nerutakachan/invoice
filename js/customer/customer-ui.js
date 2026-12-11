@@ -1,9 +1,23 @@
 let selectedCustomerId = null;
 let editingCustomerId = null;
 let customerPickerReturnFocus = null;
+const legacyCustomerScopeNotice = `旧形式の共通顧客は、アカウントへの移行が完了するまでこの画面で利用できません。`;
 
 function initializeCustomerUI() {
 	renderCustomerManager();
+}
+
+function resetCustomerAccountView() {
+	selectedCustomerId = editingCustomerId = customerPickerReturnFocus = null;
+	for (const id of [`customer-search`, `customer-picker-search`]) {
+		const search = document.getElementById(id);
+		if (search) search.value = ``;
+	}
+	const picker = document.getElementById(`customer-picker-backdrop`);
+	if (picker) picker.hidden = true;
+	setCustomerFormValues(null);
+	renderCustomerManager();
+	renderCustomerPicker();
 }
 
 function renderCustomerManager() {
@@ -16,7 +30,7 @@ function renderCustomerManager() {
 	const customers = listCustomers(search ? search.value : ``);
 	if (count) count.textContent = `${customers.length}件`;
 	if (!customers.length) {
-		list.innerHTML = `<div class="customer-list-empty">該当する顧客はありません。</div>`;
+		list.innerHTML = `<div class="customer-list-empty">${isLegacyCustomerScopeBlocked() ? legacyCustomerScopeNotice : `該当する顧客はありません。`}</div>`;
 	} else {
 		list.innerHTML = customers.map(function (customer) {
 			const activeClass = customer.id === selectedCustomerId ? ` is-active` : ``;
@@ -76,6 +90,10 @@ function setCustomerFormValues(customer) {
 }
 
 function startCustomerCreate() {
+	if (isLegacyCustomerScopeBlocked()) {
+		window.alert(legacyCustomerScopeNotice);
+		return;
+	}
 	editingCustomerId = null;
 	selectedCustomerId = null;
 	setCustomerFormValues(null);
@@ -204,7 +222,7 @@ function renderCustomerPicker() {
 	const customers = listCustomers(search ? search.value : ``);
 	if (count) count.textContent = `${customers.length}件`;
 	if (!customers.length) {
-		list.innerHTML = `<div class="customer-list-empty">該当する顧客はありません。設定画面の「取引先管理」で登録できます。</div>`;
+		list.innerHTML = `<div class="customer-list-empty">${isLegacyCustomerScopeBlocked() ? legacyCustomerScopeNotice : `該当する顧客はありません。設定画面の「取引先管理」で登録できます。`}</div>`;
 		return;
 	}
 	list.innerHTML = customers.map(function (customer) {

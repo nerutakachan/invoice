@@ -12,6 +12,7 @@ async function restoreOnElectronStartup() {
 	try {
 		const loaded = await storage.loadAtStartup();
 		if (loaded.status === `test_mode`) {
+			storageDataSchemaVersion = STORAGE_SCHEMA_VERSION;
 			show(``);
 			return;
 		}
@@ -41,9 +42,11 @@ async function restoreOnElectronStartup() {
 			setStoragePersistenceMode(`ready`);
 			show(`保存済みデータを復元しました。`);
 		} else if (loaded.status === `missing`) {
+			storageDataSchemaVersion = STORAGE_SCHEMA_VERSION;
 			setStoragePersistenceMode(`ready`);
 			show(`管理用フォルダにはデータベースがまだありません。`);
 		} else {
+			storageDataSchemaVersion = STORAGE_SCHEMA_VERSION;
 			setStoragePersistenceMode(`ready`);
 			show(`データベースに保存済みデータはありません。`);
 		}

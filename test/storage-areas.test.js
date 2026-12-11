@@ -4,6 +4,9 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const { tmpdir } = require('node:os');
 const { webcrypto } = require('node:crypto');
+const { createHash } = require('node:crypto');
+const { spawnSync } = require('node:child_process');
+const { DatabaseSync } = require('node:sqlite');
 const { join } = require('node:path');
 const { createContext, runInContext } = require('node:vm');
 const { test } = require('node:test');
@@ -13,6 +16,7 @@ const { createRestoreJournal, planStorageRestore } = require('../electron/storag
 const { createRestoreLocationSettings, inspectDatabaseFile } = require('../electron/storage/storage-location');
 const { registerStorageIpc } = require('../electron/storage/storage-ipc');
 const { validateStorageData } = require('../js/storage/storage-validator');
+const { diagnoseLegacyAccounts } = require('../js/storage/legacy-account-diagnostic');
 
 const project = join(__dirname, '..');
 const time = '2026-01-01T00:00:00.000Z';
@@ -57,7 +61,7 @@ function renderer(source, saveThrough) {
     'js/common/invoice-data.js', 'js/invoice/invoice-state.js', 'js/storage/storage-schema.js', 'js/storage/storage-validator.js',
     'js/common/id.js',
     'js/management/owner-manager.js', 'js/management/area-manager.js', 'js/invoice/invoice-manager.js', 'js/invoice/invoice-ui.js',
-    'js/customer/customer-manager.js', 'js/issuer/issuer.js', 'js/issuer/issuer-invoice.js', 'js/issuer/issuer-image.js', 'js/storage/storage-data.js',
+    'js/customer/customer-manager.js', 'js/customer/customer-ui.js', 'js/issuer/issuer.js', 'js/issuer/issuer-invoice.js', 'js/issuer/issuer-image.js', 'js/storage/storage-data.js',
     'js/storage/storage-persistence.js', 'js/storage/storage-restore.js'
   ];
   runInContext(`
@@ -67,7 +71,7 @@ function renderer(source, saveThrough) {
     });
     const elements = Object.fromEntries([
       'management-area-select', 'management-area-control', 'invoice-list', 'company-settings-root',
-      'meta-issuer-source', 'meta-issuer-bank-account', 'invoice-transition-backdrop'
+      'meta-issuer-source', 'meta-issuer-bank-account', 'invoice-transition-backdrop', 'customer-manager-list', 'customer-picker-list'
     ].map(id => [id, pane()]));
     let editorOpen = false;
     const document = { body: { inert: false }, addEventListener() {}, querySelector: () => editorOpen ? {} : null, querySelectorAll: () => [], getElementById: id => elements[id] };
@@ -160,7 +164,7 @@ test('複数領域のバックアップと復元ジャーナルでDBと画像を
   assert.equal(restarted.hasJob(), false);
 });
 
-test('複数領域の起動後は選択中の請求書と発行者のみ表示し、顧客と全領域の保存データを保持する', async t => {
+test('旧形式の複数領域では所属不明の顧客を操作せず、保存データ自体を保持する', async t => {
   const { current } = tempDirectories(t);
   const original = snapshot(2);
   storage(current).save(original);
@@ -180,7 +184,9 @@ test('複数領域の起動後は選択中の請求書と発行者のみ表示�
   assert.equal(render('requestManagementAreaSwitch(source.areas[1].id)'), true);
   assert.deepEqual(render('listInvoiceRecords().map(record => record.id)'), [original.invoices[1].id]);
   assert.deepEqual(render('listActiveIssuers().map(issuer => issuer.id)'), [original.issuers[1].id]);
-  assert.equal(render('listCustomers("")[0].id'), original.customers[0].id);
+  assert.deepEqual(render('listCustomers("")'), []);
+  assert.deepEqual(render(`[getCustomerById(source.customers[0].id), updateCustomer(source.customers[0].id, {name:'変更'}),
+    deleteCustomer(source.customers[0].id), createCustomer({name:'新規'})]`), [null, null, false, null]);
   assert.deepEqual(render('buildStorageDataForSave().data'), {
     ...original, userEnvironmentSettings: { lastManagementAreaId: original.areas[1].id }
   });
@@ -349,7 +355,7 @@ test('初回に入力を強制せず、空白名を拒否して固有IDの空の
   assert.equal(first.name, '法人');
   assert.equal(first.ownerId, original.owners[0].id);
   assert.equal(render('activeManagementAreaId'), first.id);
-  assert.deepEqual(render('[listInvoiceRecords().length, listActiveIssuers().length, listCustomers("").length]'), [0, 0, 1]);
+  assert.deepEqual(render('[listInvoiceRecords().length, listActiveIssuers().length, listCustomers("").length]'), [0, 0, 0]);
   assert.equal(render('requestManagementAreaCreation("個人")'), true);
   assert.equal(new Set(render('managementAreas.map(area => area.id)')).size, 3);
   assert.equal(render('savedSnapshots.length'), 0);
@@ -456,4 +462,105 @@ test('切り替えの記録に失敗すると、領域・選択欄・下書き�
   assert.deepEqual(render('[activeManagementAreaId, elements["management-area-select"].value, appState.meta.subject]'),
     [original.areas[0].id, original.areas[0].id, '未保存']);
   assert.deepEqual(render('buildStorageDataForSave().data'), original);
+});
+
+test('メモリ内では顧客の一覧・検索・取得・更新・削除・請求書への適用を所属で制限する', () => {
+  const render = renderer(snapshot(1));
+  const first = render(`(() => {
+    const customer = createCustomer({name:'甲の顧客'});
+    renderCustomerManager();
+    renderCustomerPicker();
+    return customer;
+  })()`);
+  assert.match(render('elements["customer-manager-list"].innerHTML'), /甲の顧客/);
+  assert.equal(render('requestManagementAreaCreation("別のアカウント")'), true);
+  assert.doesNotMatch(render('elements["customer-manager-list"].innerHTML'), /甲の顧客/);
+  assert.doesNotMatch(render('elements["customer-picker-list"].innerHTML'), /甲の顧客/);
+  render('const otherId = ' + JSON.stringify(first.id));
+  assert.deepEqual(render(`[listCustomers("甲"), getCustomerById(otherId),
+    updateCustomer(otherId, {name:'侵入'}), deleteCustomer(otherId)]`), [[], null, null, false]);
+  render('applyCustomerToInvoice(otherId)');
+  assert.equal(render('appState.meta.customerId'), '');
+  const second = render('createCustomer({name:"乙の顧客",areaId:managementAreas[0].id})');
+  assert.notEqual(second.areaId, first.areaId);
+  assert.equal(render('listCustomers("乙")[0].id'), second.id);
+  render('updateCustomer(listCustomers("乙")[0].id, {name:"乙の更新"}); applyCustomerToInvoice(listCustomers("乙")[0].id)');
+  assert.equal(render('appState.meta.clientName'), '乙の更新');
+  assert.equal(render('deleteCustomer(listCustomers("乙")[0].id)'), true);
+  assert.equal(render('customerRecords[0].name'), first.name);
+});
+
+test('新形式は領域別の業務設定を保持し、旧形式との混在を拒否する', () => {
+  const render = renderer(snapshot(1));
+  render(`businessSettingsByArea[activeManagementAreaId] = { rate: 10 };
+    requestManagementAreaCreation('別アカウント');
+    businessSettingsByArea[activeManagementAreaId] = { rate: 8 };
+    createCustomer({name:'テスト顧客'});`);
+  const { valid, data } = render('buildStorageDataForSave()');
+  assert.equal(valid, true);
+  assert.equal(data.schemaVersion, 2);
+  assert.deepEqual(data.areas.map(area => data.businessSettingsByArea[area.id].rate), [10, 8]);
+  const mixed = structuredClone(data);
+  mixed.customers[0].ownerId = mixed.owners[0].id;
+  mixed.businessSettings = {};
+  mixed.businessSettingsByArea[id('area', 99)] = {};
+  assert.equal(validateStorageData(mixed).valid, false);
+  const legacy = snapshot(1);
+  legacy.customers[0].areaId = legacy.areas[0].id;
+  assert.equal(validateStorageData(legacy).valid, false);
+});
+
+test('旧形式の診断は参照先・未割当・履歴のIDを報告し、元DBと画像を書き換えない', t => {
+  const { current } = tempDirectories(t);
+  const legacy = snapshot(3);
+  const [shared] = legacy.customers;
+  const single = { ...shared, id: id('customer', 2), name: '単一参照' };
+  const unused = { ...shared, id: id('customer', 3), name: '未参照' };
+  legacy.customers.push(single, unused);
+  legacy.invoices[2].appState.meta.customerId = single.id;
+  const removedCustomerId = id('customer', 9);
+  legacy.invoices.push({ ...legacy.invoices[0], id: id('inv', 9),
+    appState: { items: [], meta: { customerId: removedCustomerId } } });
+  storage(current).save(legacy);
+  const files = () => Object.fromEntries(fs.readdirSync(current, { recursive: true }).sort()
+    .filter(path => fs.lstatSync(join(current, path)).isFile())
+    .map(path => [path, createHash('sha256').update(fs.readFileSync(join(current, path))).digest('hex')]));
+  const before = files();
+  const command = spawnSync(process.execPath, [join(project, 'scripts/diagnose-legacy-accounts.js'), current], { encoding: 'utf8' });
+  assert.equal(command.status, 0, command.stderr);
+  const report = JSON.parse(command.stdout);
+  assert.deepEqual(report, diagnoseLegacyAccounts(legacy));
+  assert.deepEqual(report.customers.map(row => row.candidateAreaId), [null, legacy.areas[2].id, null]);
+  assert.ok(report.customers.every(row => row.requiresConfirmation));
+  assert.deepEqual(report.historicalCustomerReferences, [{ customerId: removedCustomerId, areaIds: [legacy.areas[0].id] }]);
+  assert.equal(report.businessSettings.candidateAreaId, null);
+  assert.deepEqual(files(), before);
+  assert.deepEqual(storage(current).load().data, legacy);
+});
+
+test('SQLiteへの新形式の保存と既存バックアップ経路からの読み込みを拒否する', async t => {
+  const { current, backups, source } = tempDirectories(t);
+  const legacy = snapshot(1);
+  const { businessSettings, ...data } = legacy;
+  const scoped = { ...data, schemaVersion: 2, customers: [], businessSettingsByArea: { [legacy.areas[0].id]: businessSettings } };
+  assert.equal(validateStorageData(scoped).valid, true);
+  assert.throws(() => storage(source).save(scoped), { code: 'SQLITE_UNSUPPORTED_COMMON_VERSION' });
+  assert.deepEqual(fs.readdirSync(source), []);
+  storage(current).save(legacy);
+  assert.throws(() => storage(current).save(scoped), { code: 'SQLITE_UNSUPPORTED_COMMON_VERSION' });
+  assert.deepEqual(storage(current).load().data, legacy);
+  const backup = (await createStorageBackup(current, backups)).directory;
+  const database = join(backup, 'invoice.sqlite');
+  const testDb = new DatabaseSync(database);
+  try { testDb.exec('UPDATE storage_metadata SET common_version = 2'); } finally { testDb.close(); }
+  const manifestPath = join(backup, 'manifest.json');
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+  const databaseEntry = manifest.files.find(entry => entry.path === 'invoice.sqlite');
+  const bytes = fs.readFileSync(database);
+  manifest.schemaVersion = 2;
+  databaseEntry.size = bytes.length;
+  databaseEntry.sha256 = createHash('sha256').update(bytes).digest('hex');
+  fs.writeFileSync(manifestPath, JSON.stringify(manifest));
+  await assert.rejects(inspectStorageBackup(backup, inspectDatabaseFile), { code: 'SQLITE_UNSUPPORTED_COMMON_VERSION' });
+  assert.deepEqual(storage(current).load().data, legacy);
 });

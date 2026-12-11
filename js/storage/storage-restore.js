@@ -27,6 +27,9 @@ function restoreStorageDataAtStartup(source) {
 	const prepared = prepareStorageRestore(source);
 	if (!prepared.valid) return { valid: false, errors: prepared.errors };
 	const { data, reservedIds } = prepared;
+	if (data.schemaVersion !== STORAGE_SCHEMA_VERSION) {
+		return failure(`schemaVersion`, `アカウント別の保存データは移行対応後に読み込めます。`);
+	}
 	if (storageRestoreApplied || customerRecords.length || companyIssuers.length || invoiceRecords.length) {
 		return failure(`$`, `復元済みまたは登録済みのデータがあるため、起動時の復元は実行できません。`);
 	}
@@ -38,6 +41,7 @@ function restoreStorageDataAtStartup(source) {
 
 	// Commit the prepared state together. The editor keeps its startup invoice.
 	sessionOwner = Object.freeze(data.owners[0]);
+	storageDataSchemaVersion = STORAGE_SCHEMA_VERSION;
 	managementAreas = data.areas.map(area => Object.freeze(area));
 	const savedAreaId = data.userEnvironmentSettings.lastManagementAreaId;
 	activeManagementAreaId = managementAreas.find(area => area.id === savedAreaId)?.id ?? managementAreas[0].id;

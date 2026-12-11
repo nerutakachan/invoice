@@ -64,6 +64,12 @@ function decodeObject(json, label, reserved = []) {
   return value;
 }
 
+function requireSupportedCommonVersion(version) {
+  if (version !== SUPPORTED_COMMON_VERSION) {
+    throw sqliteStorageError('SQLITE_UNSUPPORTED_COMMON_VERSION', `このSQLite保存処理は共通保存データの形式バージョン ${version} に対応していません。`);
+  }
+}
+
 function checkCommonData(data, validateStorageData) {
   const result = validateStorageData(data);
   if (!result.valid) {
@@ -71,9 +77,7 @@ function checkCommonData(data, validateStorageData) {
     error.details = result.errors;
     throw error;
   }
-  if (data.schemaVersion !== SUPPORTED_COMMON_VERSION) {
-    throw sqliteStorageError('SQLITE_UNSUPPORTED_COMMON_VERSION', `このSQLite保存処理は共通保存データの形式バージョン ${data.schemaVersion} に対応していません。`);
-  }
+  requireSupportedCommonVersion(data.schemaVersion);
 }
 
 function encodeData(data) {
@@ -95,6 +99,7 @@ function encodeData(data) {
 
 function readSnapshot(db, validateStorageData, images, onImage) {
   const metadata = db.prepare('SELECT common_version, extra_json FROM storage_metadata WHERE singleton = 1').get();
+  if (metadata) requireSupportedCommonVersion(metadata.common_version);
   const settings = db.prepare('SELECT scope, payload_json FROM settings').all();
   const data = metadata ? {
     ...decodeObject(metadata.extra_json, '共通保存データの追加項目', [...ROOT_FIELDS]),
