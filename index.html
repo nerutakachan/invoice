@@ -28,6 +28,9 @@
           </p>
         </div>
         <div class="header-actions">
+          <label id="management-area-control" hidden>管理領域
+            <select id="management-area-select" class="carbon-input" onchange="handleManagementAreaSelection(this)"></select>
+          </label>
           <button type="button" class="btn btn-secondary" onclick="openInvoiceManager()" aria-haspopup="dialog">
             <i data-lucide="files" aria-hidden="true"></i>
             <span>請求書一覧</span>

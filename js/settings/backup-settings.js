@@ -28,13 +28,9 @@ function getBackupRestoreBlockReason() {
 		try {
 			const result = await (validating ? api.validate() : api.create());
 			if (result.status === `ok` && validating) {
-				if (result.canRestore) {
-					const createdAt = new Date(result.createdAt).toLocaleString(`ja-JP`);
-					notice.textContent = `バックアップの検証が完了しました。作成日時：${createdAt} ／ 請求書：${result.invoiceCount}件 ／ 顧客：${result.customerCount}件 ／ 発行者：${result.issuerCount}件`;
-					restore.hidden = restartRequired;
-				} else {
-					notice.textContent = `バックアップの検証が完了しました。複数の管理領域を含むため、現在の画面では復元できません。`;
-				}
+				const createdAt = new Date(result.createdAt).toLocaleString(`ja-JP`);
+				notice.textContent = `バックアップ全体の検証が完了しました。作成日時：${createdAt} ／ 請求書：${result.invoiceCount}件 ／ 顧客：${result.customerCount}件 ／ 発行者：${result.issuerCount}件`;
+				restore.hidden = restartRequired;
 			} else if (result.status === `ok`) notice.textContent = `バックアップを作成しました。保存先：${result.directory}`;
 			else if (result.status === `canceled`) notice.textContent = `バックアップの${action}をキャンセルしました。`;
 			else if (result.status === `unconfigured`) notice.textContent = `管理用フォルダが未設定です。`;

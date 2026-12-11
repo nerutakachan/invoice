@@ -56,25 +56,38 @@ const issuerTextFields = [
 	[`postalCode`, `郵便番号`], [`address`, `住所`], [`phone`, `電話番号`],
 	[`email`, `メールアドレス`], [`invoiceNumber`, `インボイス登録番号`]
 ];
+const issuerBankFields = [
+	[`name`, `振込先名称`], [`bankName`, `金融機関名`], [`branchName`, `支店名`],
+	[`accountType`, `口座種別`], [`accountNumber`, `口座番号`], [`accountHolder`, `口座名義`]
+];
+const issuerImageFields = new Set([`logo`, `seal`]);
+
+function listActiveIssuers() {
+	return companyIssuers.filter(issuer => issuer.areaId === activeManagementAreaId);
+}
+
+function findActiveIssuer(id) {
+	return companyIssuers.find(issuer => issuer.areaId === activeManagementAreaId && issuer.id === id) || null;
+}
 
 function createIssuerRecord() {
 	return {
 		id: createManagementId(`issuer`, id => companyIssuers.some(issuer => issuer.id === id)),
-		areaId: managementAreas[0].id,
+		areaId: activeManagementAreaId,
 		name: ``, type: ``, representative: ``, postalCode: ``, address: ``, phone: ``, email: ``, invoiceNumber: ``,
 		bankAccounts: [], logo: null, seal: null, sealDisplayWidth: 32
 	};
 }
 
 function getSelectedIssuer() {
-	return companyIssuers.find(issuer => issuer.id === selectedIssuerId) || null;
+	return findActiveIssuer(selectedIssuerId);
 }
 
 function renderCompanySettings() {
 	const root = document.getElementById(`company-settings-root`);
 	if (!root) return;
 	const selected = getSelectedIssuer();
-	const issuerList = companyIssuers.map(issuer => `
+	const issuerList = listActiveIssuers().map(issuer => `
 		<button type="button" class="issuer-list-item${issuer.id === selectedIssuerId ? ` is-active` : ``}" data-issuer-select="${issuer.id}" aria-pressed="${issuer.id === selectedIssuerId}">
 			<span>${escapeHtml(issuer.name.trim() || `名称未設定`)}</span><small>${escapeHtml(issuer.type || `発行者`)}</small>
 		</button>`).join(``);
@@ -96,9 +109,7 @@ function renderIssuerEditor(issuer) {
 	const banks = issuer.bankAccounts.map(account => `
 		<div class="bank-account-card" data-bank-card="${account.id}">
 			<div class="bank-account-heading"><strong>${escapeHtml(account.name || account.bankName || `振込先`)}</strong><button type="button" class="btn btn-ghost btn-sm" data-bank-delete="${account.id}">削除</button></div>
-			<div class="bank-fields">${[
-				[`name`, `振込先名称`], [`bankName`, `金融機関名`], [`branchName`, `支店名`], [`accountType`, `口座種別`], [`accountNumber`, `口座番号`], [`accountHolder`, `口座名義`]
-			].map(([key, label]) => `<label class="company-field"><span>${label}</span><input class="carbon-input" type="text" data-bank-field="${key}" data-bank-id="${account.id}" value="${escapeHtml(account[key])}" autocomplete="off"></label>`).join(``)}</div>
+			<div class="bank-fields">${issuerBankFields.map(([key, label]) => `<label class="company-field"><span>${label}</span><input class="carbon-input" type="text" data-bank-field="${key}" data-bank-id="${account.id}" value="${escapeHtml(account[key])}" autocomplete="off"></label>`).join(``)}</div>
 		</div>`).join(``);
 	return `
 		<div class="issuer-editor-heading"><h3>${escapeHtml(issuer.name || `新しい発行者`)}</h3><button type="button" class="btn btn-ghost btn-sm" data-issuer-delete>この発行者を削除</button></div>
@@ -114,42 +125,47 @@ function handleCompanyClick(event) {
 	if (!target || storageSaveInProgress) return;
 	if (target.hasAttribute(`data-issuer-save`)) { void saveIssuerStorageChanges(); return; }
 	if (target.hasAttribute(`data-issuer-discard`)) { discardIssuerStorageChanges(); return; }
-	if (target.matches(`[data-issuer-add], [data-issuer-delete], [data-bank-add], [data-bank-delete], [data-image-remove]`)) beginIssuerStorageEdit();
 	if (target.hasAttribute(`data-issuer-add`)) {
+		beginIssuerStorageEdit();
 		const issuer = createIssuerRecord();
 		companyIssuers.push(issuer);
 		selectedIssuerId = issuer.id;
 		renderCompanySettings();
 		const firstField = document.querySelector(`[data-issuer-field="name"]`);
 		if (firstField) firstField.focus();
-	} else if (target.dataset.issuerSelect) {
+		return;
+	}
+	if (target.dataset.issuerSelect) {
+		if (!findActiveIssuer(target.dataset.issuerSelect)) return;
 		selectedIssuerId = target.dataset.issuerSelect;
 		renderCompanySettings();
-	} else if (target.hasAttribute(`data-issuer-delete`)) {
-		companyIssuers = companyIssuers.filter(issuer => issuer.id !== selectedIssuerId);
-		selectedIssuerId = companyIssuers.length ? companyIssuers[0].id : null;
+		return;
+	}
+	const issuer = getSelectedIssuer();
+	if (!issuer) return;
+	if (target.hasAttribute(`data-issuer-delete`)) {
+		beginIssuerStorageEdit();
+		companyIssuers = companyIssuers.filter(item => item !== issuer);
+		selectedIssuerId = listActiveIssuers()[0]?.id ?? null;
 		renderCompanySettings();
 	} else if (target.hasAttribute(`data-bank-add`)) {
-		const issuer = getSelectedIssuer();
-		if (!issuer) return;
+		beginIssuerStorageEdit();
 		const id = createManagementId(`bank`, id => companyIssuers.some(item => item.bankAccounts.some(account => account.id === id)));
 		issuer.bankAccounts.push({ id, name: ``, bankName: ``, branchName: ``, accountType: ``, accountNumber: ``, accountHolder: `` });
 		renderCompanySettings();
 		const field = document.querySelector(`[data-bank-id="${id}"]`);
 		if (field) field.focus();
 	} else if (target.dataset.bankDelete) {
-		const issuer = getSelectedIssuer();
-		if (!issuer) return;
+		if (!issuer.bankAccounts.some(account => account.id === target.dataset.bankDelete)) return;
+		beginIssuerStorageEdit();
 		issuer.bankAccounts = issuer.bankAccounts.filter(account => account.id !== target.dataset.bankDelete);
 		renderCompanySettings();
-	} else if (target.dataset.imageRemove) {
-		const issuer = getSelectedIssuer();
-		if (!issuer) return;
+	} else if (issuerImageFields.has(target.dataset.imageRemove)) {
+		beginIssuerStorageEdit();
 		issuer[target.dataset.imageRemove] = null;
 		renderCompanySettings();
-	} else if (target.dataset.imageRecrop) {
-		const issuer = getSelectedIssuer();
-		const image = issuer && issuer[target.dataset.imageRecrop];
+	} else if (issuerImageFields.has(target.dataset.imageRecrop)) {
+		const image = issuer[target.dataset.imageRecrop];
 		if (image) openImageCropper(image.sourceDataUrl, target.dataset.imageRecrop, image.name);
 	}
 }
@@ -158,20 +174,23 @@ function handleCompanyInput(event) {
 	const target = event.target;
 	const issuer = getSelectedIssuer();
 	if (!issuer || storageSaveInProgress) return;
-	if (target.matches(`[data-issuer-field], [data-bank-field], [data-seal-width]`)) beginIssuerStorageEdit();
-	if (target.dataset.issuerField) {
+	if (issuerTextFields.some(([key]) => key === target.dataset.issuerField)) {
+		beginIssuerStorageEdit();
 		issuer[target.dataset.issuerField] = target.value;
 		const heading = document.querySelector(`.issuer-editor-heading h3`);
 		if (heading) heading.textContent = issuer.name || `新しい発行者`;
 		const listItem = document.querySelector(`[data-issuer-select="${issuer.id}"] span`);
 		if (listItem) listItem.textContent = issuer.name.trim() || `名称未設定`;
-	} else if (target.dataset.bankField) {
+	} else if (issuerBankFields.some(([key]) => key === target.dataset.bankField)) {
 		const account = issuer.bankAccounts.find(item => item.id === target.dataset.bankId);
-		if (account) account[target.dataset.bankField] = target.value;
+		if (!account) return;
+		beginIssuerStorageEdit();
+		account[target.dataset.bankField] = target.value;
 		const card = target.closest(`[data-bank-card]`);
 		const heading = card && card.querySelector(`.bank-account-heading strong`);
-		if (heading && account) heading.textContent = account.name || account.bankName || `振込先`;
+		if (heading) heading.textContent = account.name || account.bankName || `振込先`;
 	} else if (target.hasAttribute(`data-seal-width`)) {
+		beginIssuerStorageEdit();
 		issuer.sealDisplayWidth = Number(target.value);
 		const output = document.querySelector(`[data-seal-width-output]`);
 		if (output) output.value = `${issuer.sealDisplayWidth}px`;

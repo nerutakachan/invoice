@@ -5,13 +5,17 @@ function createInvoiceRecordId() {
 }
 
 function listInvoiceRecords() {
-	return invoiceRecords.slice().sort(function (a, b) {
+	return invoiceRecords.filter(record => record.areaId === activeManagementAreaId).sort(function (a, b) {
 		return b.updatedAt.localeCompare(a.updatedAt);
 	});
 }
 
+function findActiveInvoiceRecordIndex(id) {
+	return invoiceRecords.findIndex(record => record.areaId === activeManagementAreaId && record.id === id);
+}
+
 function getInvoiceRecord(id) {
-	const record = invoiceRecords.find(function (item) { return item.id === id; });
+	const record = invoiceRecords[findActiveInvoiceRecordIndex(id)];
 	return record ? cloneStateValue(record) : null;
 }
 
@@ -19,7 +23,7 @@ function saveInvoiceRecord(targetId, stateSnapshot) {
 	const now = new Date().toISOString();
 	const snapshot = cloneInvoiceState(stateSnapshot);
 	if (targetId) {
-		const existing = invoiceRecords.find(function (record) { return record.id === targetId; });
+		const existing = invoiceRecords[findActiveInvoiceRecordIndex(targetId)];
 		if (!existing) return null;
 		existing.appState = snapshot;
 		existing.updatedAt = now;
@@ -28,7 +32,7 @@ function saveInvoiceRecord(targetId, stateSnapshot) {
 
 	const record = {
 		id: createInvoiceRecordId(),
-		areaId: managementAreas[0].id,
+		areaId: activeManagementAreaId,
 		createdAt: now,
 		updatedAt: now,
 		appState: snapshot
@@ -38,7 +42,7 @@ function saveInvoiceRecord(targetId, stateSnapshot) {
 }
 
 function removeInvoiceRecord(id) {
-	const index = invoiceRecords.findIndex(function (record) { return record.id === id; });
+	const index = findActiveInvoiceRecordIndex(id);
 	if (index < 0) return false;
 	invoiceRecords.splice(index, 1);
 	return true;

@@ -5,7 +5,7 @@ function syncIssuerInvoiceSelectors() {
 	const bankStatus = document.getElementById(`meta-issuer-bank-status`);
 	if (!issuerSelect || !bankSelect) return;
 
-	const issuers = typeof companyIssuers !== `undefined` ? companyIssuers : [];
+	const issuers = listActiveIssuers();
 	const selectedIssuerId = appState.meta.issuerSourceId;
 	issuerSelect.replaceChildren(new Option(`発行者を選択（手入力情報は保持）`, ``));
 	issuers.forEach(function (issuer) {
@@ -23,7 +23,7 @@ function syncIssuerInvoiceSelectors() {
 			: `発行者マスター未登録です。発行者欄へ直接入力できます。`;
 	}
 
-	const issuer = issuers.find(function (item) { return String(item.id) === String(appState.meta.issuerSourceId); }) || null;
+	const issuer = findActiveIssuer(String(selectedIssuerId));
 	const accounts = issuer && Array.isArray(issuer.bankAccounts) ? issuer.bankAccounts : [];
 	bankSelect.replaceChildren(new Option(`口座を選択（振込先欄は手入力できます）`, ``));
 	accounts.forEach(function (account) {
@@ -57,9 +57,8 @@ function copyIssuerImageToInvoice(image) {
 
 function applyInvoiceIssuerSelection(value) {
 	const selectedValue = String(value || ``);
-	const issuer = selectedValue && typeof companyIssuers !== `undefined`
-		? companyIssuers.find(function (item) { return String(item.id) === selectedValue; })
-		: null;
+	const issuer = findActiveIssuer(selectedValue);
+	if (selectedValue && !issuer) return;
 	if (!issuer) {
 		appState.meta.issuerSourceId = ``;
 		appState.meta.issuerBankAccountId = ``;
@@ -90,12 +89,11 @@ function applyInvoiceIssuerSelection(value) {
 
 function applyInvoiceIssuerBankAccount(value) {
 	const selectedValue = String(value || ``);
-	const issuer = typeof companyIssuers !== `undefined`
-		? companyIssuers.find(function (item) { return String(item.id) === String(appState.meta.issuerSourceId); })
-		: null;
+	const issuer = findActiveIssuer(String(appState.meta.issuerSourceId));
 	const account = selectedValue && issuer && Array.isArray(issuer.bankAccounts)
 		? issuer.bankAccounts.find(function (item) { return String(item.id) === selectedValue; })
 		: null;
+	if (selectedValue && !account) return;
 
 	if (!account) {
 		appState.meta.issuerBankAccountId = ``;

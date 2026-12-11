@@ -13,7 +13,6 @@ const { validateStorageData } = require('../../js/storage/storage-validator');
 const MAX_PAYLOAD_BYTES = 16 * 1024 * 1024;
 const MAX_PAYLOAD_DEPTH = 64;
 const MAX_PAYLOAD_VALUES = 100000;
-const MULTI_AREA_UNAVAILABLE_MESSAGE = '複数の管理領域を含むデータは現在の画面では利用できません。';
 
 function failure(code, message, errors) {
   return errors ? { status: 'error', code, message, errors } : { status: 'error', code, message };
@@ -157,14 +156,10 @@ function registerStorageIpc(ipcMain, {
     openStorage();
     const result = storage.load();
     if (!testDirectory && result.status === 'missing' && databaseExpected) throw new Error('The database disappeared.');
-    if (!testDirectory && result.status === 'ok' && result.data.areas.length > 1) {
-      throw sqliteStorageError('MULTI_AREA_UNAVAILABLE', MULTI_AREA_UNAVAILABLE_MESSAGE);
-    }
     return result;
   }
 
   function loadFailure(error) {
-    if (error.code === 'MULTI_AREA_UNAVAILABLE') return failure(error.code, error.message);
     if (error.code === 'SQLITE_IMAGE_READ_FAILED') return failure('LOAD_FAILED', error.message);
     const unsupported = error.code === 'SQLITE_UNSUPPORTED_SCHEMA' || error.code === 'SQLITE_UNSUPPORTED_COMMON_VERSION' ||
       error.details?.some(issue => issue.path === 'schemaVersion');
@@ -246,9 +241,6 @@ function registerStorageIpc(ipcMain, {
     try {
       const invalid = checkSavePayload(data);
       if (invalid) return failure(invalid, invalid === 'PAYLOAD_LIMIT' ? '保存データがサイズまたは構造の上限を超えています。' : '保存データの形式が不正です。');
-      if (!testDirectory && Array.isArray(data.areas) && data.areas.length > 1) {
-        return failure('MULTI_AREA_UNAVAILABLE', MULTI_AREA_UNAVAILABLE_MESSAGE);
-      }
       openStorage();
       storage.save(data, testDirectory ? undefined : expectedPrevious);
       if (!testDirectory) {
@@ -324,8 +316,7 @@ function registerStorageIpc(ipcMain, {
       const checked = await inspectStorageBackup(selected.filePaths[0], inspectDatabaseFile);
       if (!isCurrent()) return failure('UNTRUSTED_SENDER', 'バックアップの呼び出し元を確認できません。');
       selectedBackup = checked;
-      if (checked.areaCount > 1) return { status: 'ok', canRestore: false };
-      return { status: 'ok', ...checked.summary, canRestore: true };
+      return { status: 'ok', ...checked.summary };
     } catch (error) {
       return backupValidationFailure(error);
     }
@@ -338,9 +329,6 @@ function registerStorageIpc(ipcMain, {
     if (activity.choosingLocation) return failure('DIALOG_BUSY', '管理用フォルダの設定を閉じてから復元してください。');
     if (!selectedBackup) return failure('NO_SELECTED_BACKUP', '復元するバックアップを選択して検証してください。');
     const checked = selectedBackup;
-    if (checked.areaCount !== 1) {
-      return failure('UNSUPPORTED_RESTORE_SCOPE', '複数の管理領域を含むバックアップは現在の画面では復元できません。');
-    }
     activity.restoring = true;
     let completed;
     try {

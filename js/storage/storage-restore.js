@@ -27,8 +27,6 @@ function restoreStorageDataAtStartup(source) {
 	const prepared = prepareStorageRestore(source);
 	if (!prepared.valid) return { valid: false, errors: prepared.errors };
 	const { data, reservedIds } = prepared;
-	// Keep all records out of the editor until the UI can enforce area boundaries.
-	if (data.areas.length !== 1) return failure(`areas`, `複数の管理領域を含むデータは現在の画面では利用できません。`);
 	if (storageRestoreApplied || customerRecords.length || companyIssuers.length || invoiceRecords.length) {
 		return failure(`$`, `復元済みまたは登録済みのデータがあるため、起動時の復元は実行できません。`);
 	}
@@ -41,6 +39,7 @@ function restoreStorageDataAtStartup(source) {
 	// Commit the prepared state together. The editor keeps its startup invoice.
 	sessionOwner = Object.freeze(data.owners[0]);
 	managementAreas = data.areas.map(area => Object.freeze(area));
+	activeManagementAreaId = managementAreas[0].id;
 	for (const customer of data.customers) customerRecords.push(customer);
 	companyIssuers = data.issuers;
 	for (const invoice of data.invoices) invoiceRecords.push(invoice);

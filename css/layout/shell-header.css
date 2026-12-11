@@ -79,3 +79,16 @@
 	gap: var(--space-sm);
 }
 
+#management-area-control:not([hidden]) {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-xs);
+	font-size: var(--label-size);
+	white-space: nowrap;
+}
+
+#management-area-select {
+	width: auto;
+	max-width: 12rem;
+}
+

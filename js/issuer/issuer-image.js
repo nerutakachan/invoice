@@ -12,7 +12,8 @@ function renderImageControl(issuer, property, label) {
 function handleCompanyChange(event) {
 	const target = event.target;
 	const property = target.dataset.imageUpload;
-	if (!property || !target.files || !target.files[0]) return;
+	const issuer = getSelectedIssuer();
+	if (!issuer || !issuerImageFields.has(property) || !target.files || !target.files[0]) return;
 	const file = target.files[0];
 	if (!file.type.startsWith(`image/`)) {
 		target.value = ``;
@@ -20,19 +21,22 @@ function handleCompanyChange(event) {
 		return;
 	}
 	const reader = new FileReader();
-	reader.onload = () => openImageCropper(String(reader.result), property, file.name);
+	reader.onload = () => openImageCropper(String(reader.result), property, file.name, issuer);
 	reader.onerror = () => window.alert(`画像を読み込めませんでした。`);
 	reader.readAsDataURL(file);
 }
 
-function openImageCropper(dataUrl, property, fileName) {
+function openImageCropper(dataUrl, property, fileName, issuer = getSelectedIssuer()) {
+	if (!issuer || issuer !== getSelectedIssuer() || !issuerImageFields.has(property)) return;
 	const image = new Image();
-	image.onload = () => createCropDialog(image, dataUrl, property, fileName);
+	image.onload = () => {
+		if (issuer === getSelectedIssuer()) createCropDialog(image, dataUrl, property, fileName, issuer);
+	};
 	image.onerror = () => window.alert(`画像を開けませんでした。`);
 	image.src = dataUrl;
 }
 
-function createCropDialog(image, sourceDataUrl, property, fileName) {
+function createCropDialog(image, sourceDataUrl, property, fileName, issuer) {
 	closeCropDialog(false);
 	const overlay = document.createElement(`div`);
 	overlay.className = `crop-modal-backdrop no-print`;
@@ -159,16 +163,17 @@ function createCropDialog(image, sourceDataUrl, property, fileName) {
 	overlay.querySelectorAll(`[data-crop-cancel]`).forEach(button => button.addEventListener(`click`, () => closeCropDialog(false)));
 	overlay.addEventListener(`click`, event => { if (event.target === overlay) closeCropDialog(false); });
 	overlay.querySelector(`[data-crop-confirm]`).addEventListener(`click`, () => {
+		if (issuer !== getSelectedIssuer() || storageSaveInProgress) {
+			closeCropDialog(false);
+			return;
+		}
 		const out = document.createElement(`canvas`);
 		out.width = Math.max(1, Math.round(crop.width));
 		out.height = Math.max(1, Math.round(crop.height));
 		out.getContext(`2d`).drawImage(image, crop.x, crop.y, crop.width, crop.height, 0, 0, out.width, out.height);
-		const issuer = getSelectedIssuer();
-		const cropped = issuer ? { dataUrl: out.toDataURL(`image/png`), sourceDataUrl, name: fileName } : null;
-		if (issuer) {
-			beginIssuerStorageEdit();
-			issuer[property] = cropped;
-		}
+		const cropped = { dataUrl: out.toDataURL(`image/png`), sourceDataUrl, name: fileName };
+		beginIssuerStorageEdit();
+		issuer[property] = cropped;
 		closeCropDialog(true);
 		renderCompanySettings();
 		if (property === `seal` && cropped) showCroppedSealNotice(cropped);
