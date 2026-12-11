@@ -5,7 +5,9 @@ let storageSaveInProgress = false;
 function setStoragePersistenceMode(mode) {
 	storagePersistenceMode = mode;
 	const persistent = mode !== `memory`;
-	const notice = mode === `ready` ? `管理用フォルダに保存します。` : `保存先を読み込めなかったため、永続保存できません。`;
+	const notice = mode === `ready` ? `管理用フォルダに保存します。` : mode === `restart-required`
+		? `復元後の保存にはアプリの再起動が必要です。`
+		: `保存先を読み込めなかったため、永続保存できません。`;
 	if (persistent) {
 		for (const [id, message] of [[`storage-save-label`, `保存`], [`invoice-storage-note`, notice], [`invoice-storage-detail`, `未保存の編集内容は終了時に失われます。`], [`customer-storage-note`, notice], [`customer-storage-label`, notice], [`invoice-transition-storage-note`, notice]]) {
 			const el = document.getElementById(id);
@@ -23,6 +25,7 @@ function storageFailureMessage(result) {
 // For Web and unconfigured Electron, keep the original synchronous memory behavior.
 async function persistStorageSnapshot() {
 	if (storagePersistenceMode === `memory`) return { status: `ok` };
+	if (storagePersistenceMode === `restart-required`) return { status: `error`, message: `復元後の保存にはアプリの再起動が必要です。` };
 	if (storagePersistenceMode !== `ready`) return { status: `error`, message: `起動時の読み込みに失敗したため、保存できません。` };
 	if (storageSaveInProgress) return { status: `error`, message: `別の保存処理が進行中です。` };
 	storageSaveInProgress = true;

@@ -2,7 +2,7 @@ const { app, BrowserWindow, Menu, ipcMain, dialog } = require('electron');
 const path = require('path');
 const { pathToFileURL } = require('url');
 const { registerStorageIpc } = require('./electron/storage/storage-ipc');
-const { registerStorageLocationIpc, getStartupStorageLocation, inspectDatabaseFile } = require('./electron/storage/storage-location');
+const { registerStorageLocationIpc, getStartupStorageLocation, inspectDatabaseFile, createRestoreLocationSettings } = require('./electron/storage/storage-location');
 
 const invoicePage = path.join(__dirname, 'index.html');
 let mainWindow;
@@ -84,7 +84,8 @@ app.whenReady().then(() => {
 		tempDirectory: app.getPath('temp'),
 		startupLocation: testDirectory ? null : getStartupStorageLocation(userData, __dirname),
 		inspectDatabaseFile,
-		dialog
+		dialog,
+		restoreLocations: createRestoreLocationSettings(userData, __dirname)
 	});
 	registerStorageLocationIpc(ipcMain, {
 		...storageSender,

@@ -1,7 +1,8 @@
 'use strict';
 
 const fs = require('node:fs');
-const { createHash } = require('node:crypto');
+const { createHash, randomUUID } = require('node:crypto');
+const { isDeepStrictEqual } = require('node:util');
 const { dirname, isAbsolute, join, relative, resolve, sep } = require('node:path');
 const { backup, DatabaseSync } = require('node:sqlite');
 const { createSqliteStorage } = require('./sqlite-storage');
@@ -102,7 +103,7 @@ function readBackupManifest(directory) {
   return { createdAt: manifest.createdAt, schemaVersion: manifest.schemaVersion, files };
 }
 
-async function validateStorageBackup(selectedDirectory, inspectDatabaseFile) {
+async function inspectStorageBackup(selectedDirectory, inspectDatabaseFile) {
   const directory = regularDirectory(selectedDirectory);
   const manifest = readBackupManifest(directory);
   for (const [path, entry] of manifest.files) {
@@ -139,12 +140,57 @@ async function validateStorageBackup(selectedDirectory, inspectDatabaseFile) {
     }
   }
 
-  return {
+  return { directory, manifest, ownerCount: result.data.owners.length, areaCount: result.data.areas.length, summary: {
     createdAt: manifest.createdAt,
     invoiceCount: result.data.invoices.length,
     customerCount: result.data.customers.length,
     issuerCount: result.data.issuers.length
-  };
+  } };
+}
+
+function isInside(root, directory) {
+  const rel = relative(root, directory);
+  return !rel || (!isAbsolute(rel) && rel !== '..' && !rel.startsWith(`..${sep}`));
+}
+
+function planStorageRestore(parentDirectory, protectedDirectories) {
+  const parent = regularDirectory(parentDirectory);
+  for (const directory of protectedDirectories.filter(Boolean)) {
+    const canonical = fs.existsSync(directory) ? fs.realpathSync(directory) : resolve(directory);
+    if (isInside(canonical, parent)) {
+      throw sqliteStorageError('INVALID_RESTORE_DESTINATION', '現在の管理用フォルダやバックアップ元の外を復元先に指定してください。');
+    }
+  }
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  return { parent, directory: join(parent, `invoice-restored-${stamp}-${randomUUID()}`) };
+}
+
+async function restoreStorageBackup(checked, target, inspectDatabaseFile, commit) {
+  const source = await inspectStorageBackup(checked.directory, inspectDatabaseFile);
+  if (!isDeepStrictEqual(source.manifest, checked.manifest)) {
+    throw sqliteStorageError('BACKUP_CHANGED', 'バックアップが変更されました。選択し直してください。');
+  }
+  regularDirectory(target.parent);
+  fs.mkdirSync(target.directory); // Exclusive: never copy into an existing directory.
+  let completed = false;
+  try {
+    for (const path of source.manifest.files.keys()) {
+      const filename = join(target.directory, ...path.split('/'));
+      fs.mkdirSync(dirname(filename), { recursive: true });
+      fs.copyFileSync(getBackupFile(source.directory, path).filename, filename, fs.constants.COPYFILE_EXCL);
+    }
+    const manifestPath = join(target.directory, 'manifest.json');
+    const { createdAt, schemaVersion, files } = source.manifest;
+    fs.writeFileSync(manifestPath, JSON.stringify({ backupFormatVersion: BACKUP_FORMAT_VERSION, createdAt, schemaVersion, files: [...files.values()] }), { flag: 'wx' });
+    await inspectStorageBackup(target.directory, inspectDatabaseFile);
+    fs.unlinkSync(manifestPath); // The destination is a management folder, not a backup.
+    commit(target.directory);
+    completed = true;
+  } finally {
+    if (!completed) {
+      try { fs.rmSync(target.directory, { recursive: true, force: true }); } catch { /* Never remove anything outside this newly created folder. */ }
+    }
+  }
 }
 
 async function createStorageBackup(sourceDirectory, destinationDirectory) {
@@ -213,4 +259,4 @@ async function createStorageBackup(sourceDirectory, destinationDirectory) {
   }
 }
 
-module.exports = { createStorageBackup, validateStorageBackup };
+module.exports = { createStorageBackup, inspectStorageBackup, planStorageRestore, restoreStorageBackup };

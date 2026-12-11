@@ -17,7 +17,7 @@ function failure(code, message, directory) {
   return { status: 'error', code, message, ...(directory ? { directory } : {}) };
 }
 
-function readLocation(filename) {
+function readLocationSettings(filename) {
   let content;
   try {
     content = fs.readFileSync(filename, 'utf8');
@@ -30,17 +30,17 @@ function readLocation(filename) {
   if (typeof settings?.directory !== 'string' || !isAbsolute(settings.directory)) {
     throw locationError('INVALID_SETTINGS', '管理用フォルダの端末設定が不正です。フォルダを選び直してください。');
   }
-  return settings.directory;
+  return settings;
 }
 
-function writeLocation(filename, directory) {
+function writeLocation(filename, directory, previousDirectory) {
   const temporary = `${filename}.${randomUUID()}.tmp`;
   let created = false;
   try {
     const fd = fs.openSync(temporary, 'wx', 0o600);
     created = true;
     try {
-      fs.writeFileSync(fd, JSON.stringify({ directory }));
+      fs.writeFileSync(fd, JSON.stringify({ directory, ...(previousDirectory ? { previousDirectory } : {}) }));
       fs.fsyncSync(fd);
     } finally {
       fs.closeSync(fd);
@@ -118,12 +118,27 @@ function validateDirectory(candidate, applicationRoot) {
 
 function getStartupStorageLocation(userData, applicationRoot) {
   try {
-    const directory = readLocation(join(userData, SETTINGS_FILE));
+    const directory = readLocationSettings(join(userData, SETTINGS_FILE))?.directory;
     if (!directory) return { status: 'unconfigured' };
     return { status: 'ok', directory: validateDirectory(directory, fs.realpathSync(applicationRoot)) };
   } catch (error) {
     return failure(error.code || 'LOCATION_CHECK_FAILED', error.message);
   }
+}
+
+function createRestoreLocationSettings(userData, applicationRoot) {
+  const filename = join(userData, SETTINGS_FILE);
+  const root = fs.realpathSync(applicationRoot);
+  const read = () => readLocationSettings(filename)?.directory ?? null;
+  return {
+    read,
+    validateParent: candidate => validateDirectory(candidate, root),
+    commit(directory, expected, previousDirectory) {
+      if (read() !== expected) throw locationError('RESTORE_LOCATION_CHANGED', '管理用フォルダの設定が変更されたため、復元を中止しました。');
+      const checked = validateDirectory(directory, root);
+      writeLocation(filename, checked, previousDirectory);
+    }
+  };
 }
 
 function registerStorageLocationIpc(ipcMain, { getWindow, pageUrl, dialog, userData, applicationRoot }) {
@@ -142,13 +157,17 @@ function registerStorageLocationIpc(ipcMain, { getWindow, pageUrl, dialog, userD
 
   handle('invoice-storage-location:get', () => {
     let directory;
+    let previous;
     try {
-      directory = readLocation(filename);
+      const settings = readLocationSettings(filename);
+      directory = settings?.directory;
       if (!directory) return { status: 'unconfigured' };
+      previous = settings.previousDirectory;
+      if (typeof previous !== 'string' || !isAbsolute(previous)) previous = undefined;
       checkDatabase(validateDirectory(directory, root));
-      return { status: 'ok', directory };
+      return { status: 'ok', directory, ...(previous ? { previousDirectory: previous } : {}) };
     } catch (error) {
-      return failure(error.code || 'LOCATION_CHECK_FAILED', error.message, directory);
+      return { ...failure(error.code || 'LOCATION_CHECK_FAILED', error.message, directory), ...(previous ? { previousDirectory: previous } : {}) };
     }
   });
 
@@ -173,4 +192,4 @@ function registerStorageLocationIpc(ipcMain, { getWindow, pageUrl, dialog, userD
   });
 }
 
-module.exports = { registerStorageLocationIpc, getStartupStorageLocation, inspectDatabaseFile };
+module.exports = { registerStorageLocationIpc, getStartupStorageLocation, inspectDatabaseFile, createRestoreLocationSettings };

@@ -3,6 +3,7 @@
 	const panel = document.getElementById(`storage-location-settings`);
 	const tab = document.getElementById(`environment-tab-storage`);
 	const directory = document.getElementById(`storage-location-directory`);
+	const previous = document.getElementById(`storage-location-previous`);
 	const status = document.getElementById(`storage-location-status`);
 	const choose = document.getElementById(`storage-location-choose`);
 	if (!api || !panel || !tab || !directory || !status || !choose) return;
@@ -15,6 +16,10 @@
 		status.textContent = selecting ? `` : `管理用フォルダを確認中…`;
 		try {
 			const result = await (selecting ? api.choose() : api.get());
+			if (previous && (!selecting || result.status === `ok`)) {
+				previous.hidden = !result.previousDirectory;
+				previous.textContent = result.previousDirectory ? `復元前の管理用フォルダ：${result.previousDirectory}` : ``;
+			}
 			if (result.status === `ok`) {
 				directory.textContent = result.directory;
 				status.textContent = selecting ? `管理用フォルダを記憶しました。次回起動時から適用されます。` : ``;

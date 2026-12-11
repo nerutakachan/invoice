@@ -21,6 +21,7 @@ async function restoreOnElectronStartup() {
 		}
 		setStoragePersistenceMode(`blocked`);
 		if (loaded.status === `error`) {
+			if (loaded.code === `RESTART_REQUIRED`) setStoragePersistenceMode(`restart-required`);
 			show(`${loaded.message} SQLiteへの保存はできません。`);
 			return;
 		}

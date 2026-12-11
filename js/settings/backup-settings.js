@@ -1,14 +1,26 @@
+function getBackupRestoreBlockReason() {
+	if (storageSaveInProgress || invoiceSaveInProgress) return `保存が終わってから復元してください。`;
+	if (getInvoiceIsDirty() || issuerStorageHasChanges() || pendingInvoiceTransition || activeCropContext ||
+		document.querySelector(`#meta-modal-backdrop:not([hidden]), #customer-edit-form:not([hidden])`)) {
+		return `未保存の編集があります。先に変更を保存または破棄してください。`;
+	}
+	return null;
+}
+
 (function () {
 	const api = window.electronAPI?.backup;
 	const panel = document.getElementById(`backup-settings`);
 	const create = document.getElementById(`create-backup-btn`);
 	const select = document.getElementById(`select-backup-btn`);
+	const restore = document.getElementById(`restore-backup-btn`);
 	const notice = document.getElementById(`backup-settings-status`);
-	if (!api || !panel || !create || !select || !notice) return;
+	if (!api || !panel || !create || !select || !restore || !notice) return;
 	panel.hidden = false;
+	let restartRequired = false;
 	async function runBackupAction(validating) {
 		if (create.disabled || select.disabled) return;
-		create.disabled = select.disabled = true;
+		create.disabled = select.disabled = restore.disabled = true;
+		if (validating) restore.hidden = true;
 		notice.textContent = validating
 			? `検証するバックアップフォルダを選んでください。`
 			: `バックアップの保存先を選択してください。選択後にバックアップを作成します。`;
@@ -18,6 +30,7 @@
 			if (result.status === `ok` && validating) {
 				const createdAt = new Date(result.createdAt).toLocaleString(`ja-JP`);
 				notice.textContent = `バックアップの検証が完了しました。作成日時：${createdAt} ／ 請求書：${result.invoiceCount}件 ／ 顧客：${result.customerCount}件 ／ 発行者：${result.issuerCount}件`;
+				restore.hidden = restartRequired;
 			} else if (result.status === `ok`) notice.textContent = `バックアップを作成しました。保存先：${result.directory}`;
 			else if (result.status === `canceled`) notice.textContent = `バックアップの${action}をキャンセルしました。`;
 			else if (result.status === `unconfigured`) notice.textContent = `管理用フォルダが未設定です。`;
@@ -25,9 +38,44 @@
 		} catch {
 			notice.textContent = `バックアップを${action}できませんでした。`;
 		} finally {
-			create.disabled = select.disabled = false;
+			create.disabled = restore.disabled = restartRequired;
+			select.disabled = false;
 		}
 	}
 	create.addEventListener(`click`, () => runBackupAction(false));
 	select.addEventListener(`click`, () => runBackupAction(true));
+	restore.addEventListener(`click`, async () => {
+		if (restore.disabled || restore.hidden) return;
+		const blocked = getBackupRestoreBlockReason();
+		if (blocked) {
+			notice.textContent = blocked;
+			return;
+		}
+		create.disabled = select.disabled = restore.disabled = true;
+		const wasInert = document.body.inert;
+		document.body.inert = true;
+		notice.textContent = `復元先の親フォルダを選んでください。`;
+		try {
+			const result = await api.restore();
+			if (result.status === `ok`) {
+				restartRequired = true;
+				setStoragePersistenceMode(`restart-required`);
+				notice.textContent = `復元が完了しました。アプリを再起動してください。復元先：${result.directory} ／ 元の管理用フォルダ：${result.previousDirectory || `未設定`}`;
+				const startup = document.getElementById(`storage-startup-status`);
+				startup.hidden = false;
+				startup.textContent = `バックアップを復元しました。新しい保存先を使用するには、アプリを再起動してください。`;
+			} else if (result.status === `canceled`) {
+				notice.textContent = `復元をキャンセルしました。`;
+			} else {
+				notice.textContent = result.message || `バックアップを復元できませんでした。`;
+			}
+		} catch {
+			notice.textContent = `バックアップを復元できませんでした。`;
+		} finally {
+			document.body.inert = wasInert;
+			create.disabled = restore.disabled = restartRequired;
+			select.disabled = false;
+			if (!restartRequired) restore.focus();
+		}
+	});
 })();

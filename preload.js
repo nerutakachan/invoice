@@ -20,6 +20,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   },
   backup: {
     create: () => ipcRenderer.invoke('invoice-storage:backup'),
-    validate: () => ipcRenderer.invoke('invoice-storage:backup-validate')
+    validate: () => ipcRenderer.invoke('invoice-storage:backup-validate'),
+    restore: () => ipcRenderer.invoke('invoice-storage:backup-restore')
   }
 });

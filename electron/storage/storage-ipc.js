@@ -4,7 +4,7 @@ const { lstatSync, realpathSync, statSync } = require('node:fs');
 const { randomUUID } = require('node:crypto');
 const { isAbsolute, join, relative, sep } = require('node:path');
 const { createSqliteStorage } = require('./sqlite-storage');
-const { createStorageBackup, validateStorageBackup } = require('./storage-backup');
+const { createStorageBackup, inspectStorageBackup, planStorageRestore, restoreStorageBackup } = require('./storage-backup');
 const { validateStorageData } = require('../../js/storage/storage-validator');
 
 const MAX_PAYLOAD_BYTES = 16 * 1024 * 1024;
@@ -79,7 +79,7 @@ function getTrustedStorageWindow(event, getWindow, pageUrl) {
   return frame && frame === win.webContents.mainFrame && frame.url === pageUrl ? win : null;
 }
 
-function registerStorageIpc(ipcMain, { getWindow, pageUrl, testDirectory, tempDirectory, startupLocation, inspectDatabaseFile, dialog }) {
+function registerStorageIpc(ipcMain, { getWindow, pageUrl, testDirectory, tempDirectory, startupLocation, inspectDatabaseFile, dialog, restoreLocations }) {
   let queue = Promise.resolve();
   let storage;
   let directory;
@@ -89,6 +89,10 @@ function registerStorageIpc(ipcMain, { getWindow, pageUrl, testDirectory, tempDi
   let documentGeneration = 0;
   let databaseExpected = false;
   let expectedPrevious;
+  let selectedBackup;
+  let restoreCompleted = false;
+
+  const restartRequired = () => failure('RESTART_REQUIRED', '復元先を記憶しました。再起動するまで元の管理用フォルダには保存できません。');
 
   function handle(channel, argumentCount, operation) {
     ipcMain.handle(channel, (event, ...args) => {
@@ -142,6 +146,7 @@ function registerStorageIpc(ipcMain, { getWindow, pageUrl, testDirectory, tempDi
   }
 
   function accessFailure() {
+    if (restoreCompleted) return restartRequired();
     if (testDirectory) return null;
     if (startupLocation.status === 'unconfigured') return { status: 'unconfigured' };
     if (startupState === 'failed') return failure('LOAD_REQUIRED', '起動時の読み込みまたは復元に失敗したため、保存データを保護しています。');
@@ -150,6 +155,7 @@ function registerStorageIpc(ipcMain, { getWindow, pageUrl, testDirectory, tempDi
   }
 
   handle('invoice-storage:startup-load', 0, () => {
+    if (restoreCompleted) return restartRequired();
     if (testDirectory) return { status: 'test_mode' };
     if (startupLocation.status !== 'ok') {
       if (startupLocation.status === 'error') startupState = 'failed';
@@ -247,23 +253,75 @@ function registerStorageIpc(ipcMain, { getWindow, pageUrl, testDirectory, tempDi
     }
   });
 
+  function backupValidationFailure(error, fallback = 'バックアップを読み取れませんでした。フォルダのアクセス権とDBの状態を確認してください。') {
+    const readable = ['INVALID_BACKUP_DIRECTORY', 'INVALID_BACKUP_PATH', 'BACKUP_FILE_MISSING', 'BACKUP_INCOMPLETE',
+      'INVALID_BACKUP_MANIFEST', 'UNSUPPORTED_BACKUP_FORMAT', 'BACKUP_SIZE_MISMATCH', 'BACKUP_HASH_MISMATCH',
+      'BACKUP_SCHEMA_MISMATCH', 'BACKUP_IMAGES_MISMATCH', 'INVALID_DATABASE_FILE', 'UNSUPPORTED_DATABASE',
+      'DATABASE_IN_USE', 'BACKUP_DATABASE_UNREADABLE', 'SQLITE_CORRUPT_STORAGE', 'SQLITE_UNSUPPORTED_SCHEMA', 'SQLITE_UNSUPPORTED_COMMON_VERSION',
+      'SQLITE_UNRECOGNIZED_DATABASE', 'SQLITE_IMAGE_READ_FAILED', 'NO_BACKUP_DATA', 'BACKUP_CHANGED',
+      'INVALID_RESTORE_DESTINATION', 'RESTORE_LOCATION_CHANGED', 'SETTINGS_WRITE_FAILED', 'SETTINGS_READ_FAILED',
+      'INVALID_SETTINGS', 'APPLICATION_DIRECTORY', 'ACCESS_DENIED', 'DIRECTORY_MISSING', 'INVALID_DIRECTORY'];
+    if (readable.includes(error.code)) return failure(error.code, error.message);
+    if (error.code === 'SQLITE_INVALID_COMMON_DATA') {
+      return failure(error.code, 'バックアップDB内の共通保存データが不正か、未対応の形式です。');
+    }
+    return failure('BACKUP_VALIDATION_FAILED', fallback);
+  }
+
   handle('invoice-storage:backup-validate', 0, async ({ window, isCurrent }) => {
+    selectedBackup = undefined;
     try {
       const selected = await dialog.showOpenDialog(window, { title: '検証するバックアップフォルダを選択', properties: ['openDirectory'] });
       if (selected.canceled) return { status: 'canceled' };
       if (!isCurrent()) return failure('UNTRUSTED_SENDER', 'バックアップの呼び出し元を確認できません。');
-      return { status: 'ok', ...await validateStorageBackup(selected.filePaths[0], inspectDatabaseFile) };
+      const checked = await inspectStorageBackup(selected.filePaths[0], inspectDatabaseFile);
+      if (!isCurrent()) return failure('UNTRUSTED_SENDER', 'バックアップの呼び出し元を確認できません。');
+      selectedBackup = checked;
+      return { status: 'ok', ...checked.summary };
     } catch (error) {
-      const readable = ['INVALID_BACKUP_DIRECTORY', 'INVALID_BACKUP_PATH', 'BACKUP_FILE_MISSING', 'BACKUP_INCOMPLETE',
-        'INVALID_BACKUP_MANIFEST', 'UNSUPPORTED_BACKUP_FORMAT', 'BACKUP_SIZE_MISMATCH', 'BACKUP_HASH_MISMATCH',
-        'BACKUP_SCHEMA_MISMATCH', 'BACKUP_IMAGES_MISMATCH', 'INVALID_DATABASE_FILE', 'UNSUPPORTED_DATABASE',
-        'DATABASE_IN_USE', 'BACKUP_DATABASE_UNREADABLE', 'SQLITE_CORRUPT_STORAGE', 'SQLITE_UNSUPPORTED_SCHEMA', 'SQLITE_UNSUPPORTED_COMMON_VERSION',
-        'SQLITE_UNRECOGNIZED_DATABASE', 'SQLITE_IMAGE_READ_FAILED', 'NO_BACKUP_DATA'];
-      if (readable.includes(error.code)) return failure(error.code, error.message);
-      if (error.code === 'SQLITE_INVALID_COMMON_DATA') {
-        return failure(error.code, 'バックアップDB内の共通保存データが不正か、未対応の形式です。');
-      }
-      return failure('BACKUP_VALIDATION_FAILED', 'バックアップを読み取れませんでした。フォルダのアクセス権とDBの状態を確認してください。');
+      return backupValidationFailure(error);
+    }
+  });
+
+  handle('invoice-storage:backup-restore', 0, async ({ window, isCurrent }) => {
+    if (testDirectory) return failure('RESTORE_TEST_MODE', 'テスト用保存先の設定中は復元できません。');
+    if (restoreCompleted) return restartRequired();
+    if (!selectedBackup) return failure('NO_SELECTED_BACKUP', '復元するバックアップを選択して検証してください。');
+    const checked = selectedBackup;
+    if (checked.ownerCount !== 1 || checked.areaCount !== 1) {
+      return failure('UNSUPPORTED_RESTORE_SCOPE', '復元にはオーナーと管理領域がそれぞれ1件必要です。');
+    }
+    try {
+      const checkEditor = () => window.webContents.executeJavaScript('getBackupRestoreBlockReason()');
+      const blocked = await checkEditor();
+      if (blocked) return failure('RESTORE_UNSAVED', blocked);
+      if (!isCurrent()) return failure('UNTRUSTED_SENDER', '復元の呼び出し元を確認できません。');
+      const selected = await dialog.showOpenDialog(window, { title: '復元先の親フォルダを選択', properties: ['openDirectory'] });
+      if (selected.canceled) return { status: 'canceled' };
+      if (!isCurrent()) return failure('UNTRUSTED_SENDER', '復元の呼び出し元を確認できません。');
+      const pendingDirectory = restoreLocations.read();
+      const activeDirectory = startupLocation.directory;
+      const previousDirectory = activeDirectory || pendingDirectory;
+      const target = planStorageRestore(selected.filePaths[0], [checked.directory, activeDirectory, pendingDirectory]);
+      restoreLocations.validateParent(target.parent);
+      const { createdAt, invoiceCount, customerCount, issuerCount } = checked.summary;
+      const confirmation = await dialog.showMessageBox(window, {
+        type: 'warning', title: 'バックアップの復元', message: 'このバックアップを新しい管理用フォルダに復元しますか？',
+        detail: `作成日時：${new Date(createdAt).toLocaleString('ja-JP')}\n請求書：${invoiceCount}件 ／ 顧客：${customerCount}件 ／ 発行者：${issuerCount}件\n\n復元先：${target.directory}\n元の管理用フォルダ：${previousDirectory || '未設定'}\n\n復元先はアプリを再起動したときに使用します。`,
+        buttons: ['キャンセル', '復元する'], defaultId: 0, cancelId: 0, noLink: true
+      });
+      if (confirmation.response !== 1) return { status: 'canceled' };
+      if (!isCurrent()) return failure('UNTRUSTED_SENDER', '復元の呼び出し元を確認できません。');
+      const changed = await checkEditor();
+      if (changed) return failure('RESTORE_UNSAVED', changed);
+      await restoreStorageBackup(checked, target, inspectDatabaseFile, restored => {
+        if (!isCurrent()) throw new Error('The window changed during restore.');
+        restoreLocations.commit(restored, pendingDirectory, previousDirectory);
+        restoreCompleted = true;
+      });
+      return { status: 'ok', directory: target.directory, previousDirectory };
+    } catch (error) {
+      return backupValidationFailure(error, 'バックアップを復元できませんでした。保存先設定は変更していません。空き容量やアクセス権を確認してください。');
     }
   });
 
@@ -272,6 +330,7 @@ function registerStorageIpc(ipcMain, { getWindow, pageUrl, testDirectory, tempDi
     startupState = 'pending';
     startupToken = undefined;
     expectedPrevious = undefined;
+    selectedBackup = undefined;
   };
 }
 

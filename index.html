@@ -678,6 +678,7 @@
             <div id="storage-location-settings" hidden>
               <h4>管理用フォルダ</h4>
               <p id="storage-location-directory" style="overflow-wrap: anywhere;">未設定</p>
+              <p id="storage-location-previous" hidden style="overflow-wrap: anywhere;"></p>
               <button type="button" class="btn btn-secondary" id="storage-location-choose">フォルダを選択…</button>
               <p id="storage-location-status" role="status"></p>
               <p>変更したフォルダは次回起動時の読み込みから使われます。</p>
@@ -689,7 +690,8 @@
               <p>管理用フォルダの保存済みデータと参照画像をコピーします。編集中の未保存データは含まれません。</p>
               <button type="button" class="btn btn-secondary" id="create-backup-btn">バックアップを作成…</button>
               <button type="button" class="btn btn-secondary" id="select-backup-btn">バックアップを選択…</button>
-              <p>選択したバックアップは内容を検証します。現在のデータや保存先は変更されません。</p>
+              <button type="button" class="btn btn-secondary" id="restore-backup-btn" hidden>復元する…</button>
+              <p>バックアップを検証してから、新しい管理用フォルダに復元できます。復元先は再起動後に有効になります。</p>
               <p id="backup-settings-status" role="status" style="overflow-wrap: anywhere;"></p>
             </div>
           </section>
