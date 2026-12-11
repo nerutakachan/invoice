@@ -83,7 +83,8 @@ app.whenReady().then(() => {
 		testDirectory,
 		tempDirectory: app.getPath('temp'),
 		startupLocation: testDirectory ? null : getStartupStorageLocation(userData, __dirname),
-		inspectDatabaseFile
+		inspectDatabaseFile,
+		dialog
 	});
 	registerStorageLocationIpc(ipcMain, {
 		...storageSender,

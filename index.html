@@ -685,8 +685,11 @@
           </section>
           <section class="settings-panel" id="environment-panel-backup" role="tabpanel" aria-labelledby="environment-tab-backup" hidden>
             <h3>バックアップ</h3>
-            <p>バックアップの作成や復元に関する設定をまとめる分類です。</p>
-            <p>個別の設定項目やバックアップ機能はまだありません。</p>
+            <div id="backup-settings" hidden>
+              <p>管理用フォルダの保存済みデータと参照画像をコピーします。編集中の未保存データは含まれません。</p>
+              <button type="button" class="btn btn-secondary" id="create-backup-btn">バックアップを作成…</button>
+              <p id="backup-settings-status" role="status" style="overflow-wrap: anywhere;"></p>
+            </div>
           </section>
           <section class="settings-panel" id="environment-panel-notifications" role="tabpanel" aria-labelledby="environment-tab-notifications" hidden>
             <h3>通知</h3>
@@ -835,6 +838,7 @@
   <script src="js/settings/settings.js"></script>
   <script src="js/settings/environment-settings.js"></script>
   <script src="js/settings/storage-settings.js"></script>
+  <script src="js/settings/backup-settings.js"></script>
   <script src="js/issuer/issuer.js"></script>
   <script src="js/issuer/issuer-image.js"></script>
   <script src="js/issuer/issuer-invoice.js"></script>

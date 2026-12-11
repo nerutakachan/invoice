@@ -4,6 +4,7 @@ const { lstatSync, realpathSync, statSync } = require('node:fs');
 const { randomUUID } = require('node:crypto');
 const { isAbsolute, join, relative, sep } = require('node:path');
 const { createSqliteStorage } = require('./sqlite-storage');
+const { createStorageBackup } = require('./storage-backup');
 const { validateStorageData } = require('../../js/storage/storage-validator');
 
 const MAX_PAYLOAD_BYTES = 16 * 1024 * 1024;
@@ -78,7 +79,7 @@ function getTrustedStorageWindow(event, getWindow, pageUrl) {
   return frame && frame === win.webContents.mainFrame && frame.url === pageUrl ? win : null;
 }
 
-function registerStorageIpc(ipcMain, { getWindow, pageUrl, testDirectory, tempDirectory, startupLocation, inspectDatabaseFile }) {
+function registerStorageIpc(ipcMain, { getWindow, pageUrl, testDirectory, tempDirectory, startupLocation, inspectDatabaseFile, dialog }) {
   let queue = Promise.resolve();
   let storage;
   let directory;
@@ -91,14 +92,16 @@ function registerStorageIpc(ipcMain, { getWindow, pageUrl, testDirectory, tempDi
 
   function handle(channel, argumentCount, operation) {
     ipcMain.handle(channel, (event, ...args) => {
-      if (!getTrustedStorageWindow(event, getWindow, pageUrl)) return failure('UNTRUSTED_SENDER', '保存APIの呼び出し元を確認できません。');
+      const window = getTrustedStorageWindow(event, getWindow, pageUrl);
+      if (!window) return failure('UNTRUSTED_SENDER', '保存APIの呼び出し元を確認できません。');
       if (args.length !== argumentCount) return failure('INVALID_ARGUMENTS', '保存APIの引数が不正です。');
       const generation = documentGeneration;
+      const isCurrent = () => generation === documentGeneration && getTrustedStorageWindow(event, getWindow, pageUrl) === window;
       const request = queue.then(() => {
-        if (generation !== documentGeneration || !getTrustedStorageWindow(event, getWindow, pageUrl)) {
+        if (!isCurrent()) {
           return failure('UNTRUSTED_SENDER', '保存APIの呼び出し元を確認できません。');
         }
-        return operation(...args);
+        return operation({ window, isCurrent }, ...args);
       });
       queue = request.then(() => undefined, () => undefined);
       return request;
@@ -165,7 +168,7 @@ function registerStorageIpc(ipcMain, { getWindow, pageUrl, testDirectory, tempDi
     }
   });
 
-  handle('invoice-storage:startup-confirm', 2, (token, restored) => {
+  handle('invoice-storage:startup-confirm', 2, (_, token, restored) => {
     if (startupState !== 'awaiting_confirmation' || token !== startupToken || typeof restored !== 'boolean') {
       return failure('INVALID_STARTUP_CONFIRMATION', '起動時復元の確認情報が不正です。');
     }
@@ -188,7 +191,7 @@ function registerStorageIpc(ipcMain, { getWindow, pageUrl, testDirectory, tempDi
     }
   });
 
-  handle('invoice-storage:save', 1, data => {
+  handle('invoice-storage:save', 1, (_, data) => {
     const blocked = accessFailure();
     if (blocked) return blocked;
     if (readFailed) return failure('LOAD_REQUIRED', '読み込みに失敗したため、読み込みが正常に完了するまで保存できません。');
@@ -213,6 +216,34 @@ function registerStorageIpc(ipcMain, { getWindow, pageUrl, testDirectory, tempDi
         return failure(error.code, error.message);
       }
       return failure('SAVE_FAILED', 'データを保存できませんでした。');
+    }
+  });
+
+  handle('invoice-storage:backup', 0, async ({ window, isCurrent }) => {
+    const blocked = accessFailure();
+    if (blocked) return blocked;
+    try {
+      openStorage();
+      if (!inspectDatabaseFile(directory)) return failure('NO_BACKUP_DATA', 'バックアップできる保存済みデータがありません。');
+      const selected = await dialog.showOpenDialog(window, { title: 'バックアップの保存先を選択', properties: ['openDirectory'] });
+      if (selected.canceled) return { status: 'canceled' };
+      if (!isCurrent()) return failure('UNTRUSTED_SENDER', 'バックアップの呼び出し元を確認できません。');
+      openStorage();
+      if (!inspectDatabaseFile(directory)) return failure('NO_BACKUP_DATA', 'バックアップできる保存済みデータがありません。');
+      return { status: 'ok', ...await createStorageBackup(directory, selected.filePaths[0]) };
+    } catch (error) {
+      const messages = {
+        SQLITE_IMAGE_READ_FAILED: '参照画像が見つからないか、内容が破損しています。',
+        SQLITE_CORRUPT_STORAGE: '保存済みDBの整合性を確認できませんでした。',
+        SQLITE_INVALID_COMMON_DATA: 'DB内の保存データが不正です。',
+        SQLITE_UNSUPPORTED_SCHEMA: 'DBの形式バージョンに対応していません。',
+        SQLITE_UNSUPPORTED_COMMON_VERSION: '保存データの形式バージョンに対応していません。'
+      };
+      const known = ['NO_BACKUP_DATA', 'BACKUP_INSIDE_STORAGE', 'INVALID_BACKUP_DIRECTORY', 'INVALID_BACKUP_SOURCE',
+        'BACKUP_IMAGE_WRITE_FAILED', 'INVALID_DATABASE_FILE', 'UNSUPPORTED_DATABASE', 'DATABASE_IN_USE'];
+      const message = messages[error.code] || (known.includes(error.code) ? error.message :
+        'バックアップを作成できませんでした。元のデータと保存先の空き容量・アクセス権を確認してください。');
+      return failure('BACKUP_FAILED', message);
     }
   });
 

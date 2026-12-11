@@ -17,5 +17,6 @@ contextBridge.exposeInMainWorld('electronAPI', {
   storageLocation: {
     get: () => ipcRenderer.invoke('invoice-storage-location:get'),
     choose: () => ipcRenderer.invoke('invoice-storage-location:choose')
-  }
+  },
+  backup: { create: () => ipcRenderer.invoke('invoice-storage:backup') }
 });

@@ -93,7 +93,7 @@ function encodeData(data) {
   };
 }
 
-function readSnapshot(db, validateStorageData, images) {
+function readSnapshot(db, validateStorageData, images, onImage) {
   const metadata = db.prepare('SELECT common_version, extra_json FROM storage_metadata WHERE singleton = 1').get();
   const settings = db.prepare('SELECT scope, payload_json FROM settings').all();
   const data = metadata ? {
@@ -120,7 +120,7 @@ function readSnapshot(db, validateStorageData, images) {
     if (!SETTINGS.includes(scope)) throw sqliteStorageError('SQLITE_CORRUPT_STORAGE', '不明な設定区分があります。');
     data[scope] = decodeObject(payload_json, scope);
   }
-  const snapshot = images.hydrate(data);
+  const snapshot = images.hydrate(data, onImage);
   checkCommonData(snapshot, validateStorageData);
   return snapshot;
 }
@@ -171,11 +171,12 @@ function createSqliteStorage(directory, { validateStorageData } = {}) {
     else withDatabase(filename, true, db => inTransaction(db, 'BEGIN', () => verifySqliteSchema(db)));
   }
 
-  function load() {
+  function load({ imageDirectory, onImage } = {}) {
     if (isMissing(filename)) return { status: 'missing', data: null };
     return withDatabase(filename, true, db => inTransaction(db, 'BEGIN', () => {
       verifySqliteSchema(db);
-      const data = readSnapshot(db, validateStorageData, images);
+      const imageSource = imageDirectory ? createImageStore(imageDirectory) : images;
+      const data = readSnapshot(db, validateStorageData, imageSource, onImage);
       return data === null ? { status: 'empty', data: null } : { status: 'ok', data };
     }));
   }

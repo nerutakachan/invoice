@@ -72,7 +72,7 @@ function createImageStore(directory) {
     return bytes;
   }
 
-  function hydrate(data) {
+  function hydrate(data, onImage) {
     const cache = new Map();
     function read(value) {
       if (!value || typeof value !== 'object') return value; // Legacy inline DataURL.
@@ -81,7 +81,11 @@ function createImageStore(directory) {
           !Number.isSafeInteger(byteLength) || byteLength <= 0 || typeof unpadded !== 'boolean') {
         throw new Error('Invalid image metadata.');
       }
-      if (!cache.has(path)) cache.set(path, readBytes(path, byteLength));
+      if (!cache.has(path)) {
+        const bytes = readBytes(path, byteLength);
+        if (onImage) onImage(path, bytes);
+        cache.set(path, bytes);
+      }
       const bytes = cache.get(path);
       if (bytes.length !== byteLength) throw new Error('Inconsistent image file size.');
       const base64 = bytes.toString('base64');
