@@ -3,6 +3,7 @@ const path = require('path');
 const { pathToFileURL } = require('url');
 const { registerStorageIpc } = require('./electron/storage/storage-ipc');
 const { registerStorageLocationIpc, getStartupStorageLocation, inspectDatabaseFile, createRestoreLocationSettings } = require('./electron/storage/storage-location');
+const { createRestoreJournal } = require('./electron/storage/storage-restore');
 
 const invoicePage = path.join(__dirname, 'index.html');
 let mainWindow;
@@ -71,13 +72,26 @@ function createWindow(resetStorageStartup) {
 	win.loadFile(invoicePage);
 }
 
-app.whenReady().then(() => {
+if (!app.requestSingleInstanceLock()) app.quit();
+else app.whenReady().then(async () => {
 	const storageSender = {
 		getWindow: () => mainWindow,
 		pageUrl: pathToFileURL(invoicePage).href
 	};
 	const userData = app.getPath('userData');
 	const testDirectory = process.env.INVOICE_STORAGE_TEST_DIRECTORY;
+	const activity = { choosingLocation: false, restoring: false };
+	const restoreLocations = createRestoreLocationSettings(userData, __dirname);
+	const restoreJournal = createRestoreJournal(userData, restoreLocations, inspectDatabaseFile);
+	let recoveryPending = false;
+	let recoveryFailure;
+	if (!testDirectory) {
+		try { recoveryPending = await restoreJournal.recoverAtStartup(); }
+		catch (error) {
+			recoveryFailure = { status: 'error', code: error.code, message: error.message };
+			console.error(error);
+		}
+	}
 	const resetStorageStartup = registerStorageIpc(ipcMain, {
 		...storageSender,
 		testDirectory,
@@ -85,13 +99,18 @@ app.whenReady().then(() => {
 		startupLocation: testDirectory ? null : getStartupStorageLocation(userData, __dirname),
 		inspectDatabaseFile,
 		dialog,
-		restoreLocations: createRestoreLocationSettings(userData, __dirname)
+		restoreLocations, restoreJournal, activity, recoveryPending, recoveryFailure
 	});
 	registerStorageLocationIpc(ipcMain, {
 		...storageSender,
 		dialog,
 		userData,
-		applicationRoot: __dirname
+		applicationRoot: __dirname,
+		activity,
+		isRestorePending: () => {
+			if (testDirectory) return false;
+			try { return restoreJournal.blocksLocationChange(); } catch { return true; }
+		}
 	});
 	createWindow(resetStorageStartup);
 

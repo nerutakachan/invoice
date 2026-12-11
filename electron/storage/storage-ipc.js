@@ -3,8 +3,11 @@
 const { lstatSync, realpathSync, statSync } = require('node:fs');
 const { randomUUID } = require('node:crypto');
 const { isAbsolute, join, relative, sep } = require('node:path');
+const { isDeepStrictEqual } = require('node:util');
 const { createSqliteStorage } = require('./sqlite-storage');
-const { createStorageBackup, inspectStorageBackup, planStorageRestore, restoreStorageBackup } = require('./storage-backup');
+const { createStorageBackup, inspectStorageBackup } = require('./storage-backup');
+const { planStorageRestore, sameDirectory } = require('./storage-restore');
+const { sqliteStorageError } = require('./sqlite-schema');
 const { validateStorageData } = require('../../js/storage/storage-validator');
 
 const MAX_PAYLOAD_BYTES = 16 * 1024 * 1024;
@@ -79,7 +82,10 @@ function getTrustedStorageWindow(event, getWindow, pageUrl) {
   return frame && frame === win.webContents.mainFrame && frame.url === pageUrl ? win : null;
 }
 
-function registerStorageIpc(ipcMain, { getWindow, pageUrl, testDirectory, tempDirectory, startupLocation, inspectDatabaseFile, dialog, restoreLocations }) {
+function registerStorageIpc(ipcMain, {
+  getWindow, pageUrl, testDirectory, tempDirectory, startupLocation, inspectDatabaseFile, dialog,
+  restoreLocations, restoreJournal, activity, recoveryPending, recoveryFailure
+}) {
   let queue = Promise.resolve();
   let storage;
   let directory;
@@ -92,7 +98,23 @@ function registerStorageIpc(ipcMain, { getWindow, pageUrl, testDirectory, tempDi
   let selectedBackup;
   let restoreCompleted = false;
 
-  const restartRequired = () => failure('RESTART_REQUIRED', '復元先を記憶しました。再起動するまで元の管理用フォルダには保存できません。');
+  const restartRequired = () => failure('RESTART_REQUIRED', '復元後のデータを使うにはアプリの再起動が必要です。');
+  function stopAfterRecoveryError(error) {
+    console.error(error);
+    recoveryFailure = failure(error.code, error.message);
+    return recoveryFailure;
+  }
+
+  async function undoAfterStartupFailure() {
+    try {
+      await restoreJournal.confirmStartup(false);
+      recoveryPending = false;
+      restoreCompleted = true;
+      return failure('RESTART_REQUIRED', '復元したデータを読み込めなかったため、復元前の状態に戻しました。アプリを再起動してください。');
+    } catch (error) {
+      return stopAfterRecoveryError(error);
+    }
+  }
 
   function handle(channel, argumentCount, operation) {
     ipcMain.handle(channel, (event, ...args) => {
@@ -146,6 +168,7 @@ function registerStorageIpc(ipcMain, { getWindow, pageUrl, testDirectory, tempDi
   }
 
   function accessFailure() {
+    if (recoveryFailure) return recoveryFailure;
     if (restoreCompleted) return restartRequired();
     if (testDirectory) return null;
     if (startupLocation.status === 'unconfigured') return { status: 'unconfigured' };
@@ -154,31 +177,45 @@ function registerStorageIpc(ipcMain, { getWindow, pageUrl, testDirectory, tempDi
     return null;
   }
 
-  handle('invoice-storage:startup-load', 0, () => {
+  handle('invoice-storage:startup-load', 0, async () => {
+    if (recoveryFailure) return recoveryFailure;
     if (restoreCompleted) return restartRequired();
     if (testDirectory) return { status: 'test_mode' };
     if (startupLocation.status !== 'ok') {
+      if (recoveryPending) return undoAfterStartupFailure();
       if (startupLocation.status === 'error') startupState = 'failed';
       return startupLocation;
     }
     if (startupState !== 'pending') return failure('STARTUP_ALREADY_REQUESTED', '起動時の読み込みはすでに開始されています。');
     try {
       const result = loadStorage();
+      if (recoveryPending && result.status !== 'ok') return undoAfterStartupFailure();
       expectedPrevious = result.data;
       startupToken = randomUUID();
       startupState = 'awaiting_confirmation';
       return { ...result, startupToken };
     } catch (error) {
       startupState = 'failed';
+      if (recoveryPending) return undoAfterStartupFailure();
       return loadFailure(error);
     }
   });
 
-  handle('invoice-storage:startup-confirm', 2, (_, token, restored) => {
+  handle('invoice-storage:startup-confirm', 2, async (_, token, restored) => {
     if (startupState !== 'awaiting_confirmation' || token !== startupToken || typeof restored !== 'boolean') {
       return failure('INVALID_STARTUP_CONFIRMATION', '起動時復元の確認情報が不正です。');
     }
     startupToken = undefined;
+    if (recoveryPending) {
+      if (!restored) return undoAfterStartupFailure();
+      try {
+        await restoreJournal.confirmStartup(true);
+        recoveryPending = false;
+      } catch (error) {
+        startupState = 'failed';
+        return stopAfterRecoveryError(error);
+      }
+    }
     startupState = restored ? 'ready' : 'failed';
     return { status: 'ok' };
   });
@@ -231,7 +268,7 @@ function registerStorageIpc(ipcMain, { getWindow, pageUrl, testDirectory, tempDi
     try {
       openStorage();
       if (!inspectDatabaseFile(directory)) return failure('NO_BACKUP_DATA', 'バックアップできる保存済みデータがありません。');
-      const selected = await dialog.showOpenDialog(window, { title: 'バックアップの保存先を選択', properties: ['openDirectory'] });
+      const selected = await dialog.showOpenDialog(window, { title: 'バックアップの保存先を選択（管理用フォルダの外）', properties: ['openDirectory'] });
       if (selected.canceled) return { status: 'canceled' };
       if (!isCurrent()) return failure('UNTRUSTED_SENDER', 'バックアップの呼び出し元を確認できません。');
       openStorage();
@@ -259,7 +296,8 @@ function registerStorageIpc(ipcMain, { getWindow, pageUrl, testDirectory, tempDi
       'BACKUP_SCHEMA_MISMATCH', 'BACKUP_IMAGES_MISMATCH', 'INVALID_DATABASE_FILE', 'UNSUPPORTED_DATABASE',
       'DATABASE_IN_USE', 'BACKUP_DATABASE_UNREADABLE', 'SQLITE_CORRUPT_STORAGE', 'SQLITE_UNSUPPORTED_SCHEMA', 'SQLITE_UNSUPPORTED_COMMON_VERSION',
       'SQLITE_UNRECOGNIZED_DATABASE', 'SQLITE_IMAGE_READ_FAILED', 'NO_BACKUP_DATA', 'BACKUP_CHANGED',
-      'INVALID_RESTORE_DESTINATION', 'RESTORE_LOCATION_CHANGED', 'SETTINGS_WRITE_FAILED', 'SETTINGS_READ_FAILED',
+      'INVALID_RESTORE_DESTINATION', 'RESTORE_DESTINATION_HAS_DATABASE', 'RESTORE_TARGET_CHANGED', 'RESTORE_IMAGE_CONFLICT',
+      'RESTORE_LOCATION_CHANGED', 'RESTORE_RECOVERY_REQUIRED', 'UNTRUSTED_SENDER', 'SETTINGS_WRITE_FAILED', 'SETTINGS_READ_FAILED',
       'INVALID_SETTINGS', 'APPLICATION_DIRECTORY', 'ACCESS_DENIED', 'DIRECTORY_MISSING', 'INVALID_DIRECTORY'];
     if (readable.includes(error.code)) return failure(error.code, error.message);
     if (error.code === 'SQLITE_INVALID_COMMON_DATA') {
@@ -285,43 +323,72 @@ function registerStorageIpc(ipcMain, { getWindow, pageUrl, testDirectory, tempDi
 
   handle('invoice-storage:backup-restore', 0, async ({ window, isCurrent }) => {
     if (testDirectory) return failure('RESTORE_TEST_MODE', 'テスト用保存先の設定中は復元できません。');
+    if (recoveryFailure) return recoveryFailure;
     if (restoreCompleted) return restartRequired();
+    if (activity.choosingLocation) return failure('DIALOG_BUSY', '管理用フォルダの設定を閉じてから復元してください。');
     if (!selectedBackup) return failure('NO_SELECTED_BACKUP', '復元するバックアップを選択して検証してください。');
     const checked = selectedBackup;
     if (checked.ownerCount !== 1 || checked.areaCount !== 1) {
       return failure('UNSUPPORTED_RESTORE_SCOPE', '復元にはオーナーと管理領域がそれぞれ1件必要です。');
     }
+    activity.restoring = true;
     try {
+      if (restoreJournal.hasJob()) return failure('RESTORE_PENDING', '前回の復元の確認が残っています。アプリを再起動してください。');
       const checkEditor = () => window.webContents.executeJavaScript('getBackupRestoreBlockReason()');
       const blocked = await checkEditor();
       if (blocked) return failure('RESTORE_UNSAVED', blocked);
       if (!isCurrent()) return failure('UNTRUSTED_SENDER', '復元の呼び出し元を確認できません。');
-      const selected = await dialog.showOpenDialog(window, { title: '復元先の親フォルダを選択', properties: ['openDirectory'] });
-      if (selected.canceled) return { status: 'canceled' };
+      const previous = restoreLocations.read();
+      const current = startupLocation.directory;
+      if ((previous || current) && !sameDirectory(previous?.directory, current)) {
+        return failure('RESTART_REQUIRED', '管理用フォルダの変更を適用するため、アプリを再起動してから復元してください。');
+      }
+      let destination = current;
+      if (current) {
+        const choice = await dialog.showMessageBox(window, {
+          type: 'question', title: '復元先を選択', message: 'どのフォルダに復元しますか？',
+          detail: `現在の管理用フォルダ\n${current}`,
+          buttons: ['キャンセル', '現在のフォルダを使う', '別のフォルダを選ぶ…'], defaultId: 1, cancelId: 0, noLink: true
+        });
+        if (choice.response === 0) return { status: 'canceled' };
+        if (choice.response === 2) destination = undefined;
+      }
       if (!isCurrent()) return failure('UNTRUSTED_SENDER', '復元の呼び出し元を確認できません。');
-      const pendingDirectory = restoreLocations.read();
-      const activeDirectory = startupLocation.directory;
-      const previousDirectory = activeDirectory || pendingDirectory;
-      const target = planStorageRestore(selected.filePaths[0], [checked.directory, activeDirectory, pendingDirectory]);
-      restoreLocations.validateParent(target.parent);
+      if (!destination) {
+        const selected = await dialog.showOpenDialog(window, {
+          title: '復元するフォルダを選択', defaultPath: current, properties: ['openDirectory', 'createDirectory']
+        });
+        if (selected.canceled) return { status: 'canceled' };
+        destination = selected.filePaths[0];
+      }
+      if (!isCurrent()) return failure('UNTRUSTED_SENDER', '復元の呼び出し元を確認できません。');
+      const target = planStorageRestore(destination, current, checked.directory);
+      restoreLocations.validate(target.directory);
       const { createdAt, invoiceCount, customerCount, issuerCount } = checked.summary;
+      const previousDirectory = target.overwrite ? undefined : current;
       const confirmation = await dialog.showMessageBox(window, {
-        type: 'warning', title: 'バックアップの復元', message: 'このバックアップを新しい管理用フォルダに復元しますか？',
-        detail: `作成日時：${new Date(createdAt).toLocaleString('ja-JP')}\n請求書：${invoiceCount}件 ／ 顧客：${customerCount}件 ／ 発行者：${issuerCount}件\n\n復元先：${target.directory}\n元の管理用フォルダ：${previousDirectory || '未設定'}\n\n復元先はアプリを再起動したときに使用します。`,
-        buttons: ['キャンセル', '復元する'], defaultId: 0, cancelId: 0, noLink: true
+        type: 'warning', title: 'バックアップの復元',
+        message: target.overwrite ? 'このフォルダの請求書データを上書きしますか？' : '選んだフォルダにバックアップを復元しますか？',
+        detail: `作成日時：${new Date(createdAt).toLocaleString('ja-JP')}\n請求書：${invoiceCount}件 ／ 顧客：${customerCount}件 ／ 発行者：${issuerCount}件\n\n復元先：${target.directory}\n\n復元したデータはアプリを再起動すると表示されます。`,
+        buttons: ['キャンセル', target.overwrite ? '上書きして復元' : '復元する'], defaultId: 0, cancelId: 0, noLink: true
       });
       if (confirmation.response !== 1) return { status: 'canceled' };
       if (!isCurrent()) return failure('UNTRUSTED_SENDER', '復元の呼び出し元を確認できません。');
       const changed = await checkEditor();
       if (changed) return failure('RESTORE_UNSAVED', changed);
-      await restoreStorageBackup(checked, target, inspectDatabaseFile, restored => {
-        if (!isCurrent()) throw new Error('The window changed during restore.');
-        restoreLocations.commit(restored, pendingDirectory, previousDirectory);
-        restoreCompleted = true;
+      await restoreJournal.restore(checked, target, previous, () => {
+        if (!isCurrent()) throw sqliteStorageError('UNTRUSTED_SENDER', '復元の呼び出し元を確認できません。');
+        if (!isDeepStrictEqual(restoreLocations.read(), previous)) {
+          throw sqliteStorageError('RESTORE_LOCATION_CHANGED', '管理用フォルダの設定が変わったため復元を中止しました。');
+        }
       });
-      return { status: 'ok', directory: target.directory, previousDirectory };
+      restoreCompleted = true;
+      return { status: 'ok', directory: target.directory, previousDirectory, overwrite: target.overwrite };
     } catch (error) {
-      return backupValidationFailure(error, 'バックアップを復元できませんでした。保存先設定は変更していません。空き容量やアクセス権を確認してください。');
+      if (error.code === 'RESTORE_RECOVERY_REQUIRED') return stopAfterRecoveryError(error);
+      return backupValidationFailure(error, 'バックアップを復元できませんでした。空き容量やアクセス権を確認してください。');
+    } finally {
+      activity.restoring = false;
     }
   });
 

@@ -29,7 +29,10 @@ async function restoreOnElectronStartup() {
 		const restore = loaded.status === `ok` ? restoreStorageDataAtStartup(loaded.data) : null;
 		const restored = restore ? restore.valid : loaded.status === `missing` || loaded.status === `empty`;
 		const confirmation = await storage.confirmStartup(loaded.startupToken, restored);
-		if (!restored) {
+		if (confirmation.code === `RESTART_REQUIRED` || confirmation.code === `RESTORE_RECOVERY_REQUIRED`) {
+			setStoragePersistenceMode(confirmation.code === `RESTART_REQUIRED` ? `restart-required` : `blocked`);
+			show(confirmation.message);
+		} else if (!restored) {
 			const reason = restore?.errors[0]?.message || `保存データの状態を確認できません。`;
 			show(`保存済みデータを復元できませんでした。${reason} SQLiteへの保存はできません。`);
 		} else if (confirmation.status !== `ok`) {

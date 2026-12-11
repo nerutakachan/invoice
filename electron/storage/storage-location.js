@@ -3,6 +3,7 @@
 const fs = require('node:fs');
 const { randomUUID } = require('node:crypto');
 const { isAbsolute, join, relative, sep } = require('node:path');
+const { isDeepStrictEqual } = require('node:util');
 const { createSqliteStorage } = require('./sqlite-storage');
 const { getTrustedStorageWindow } = require('./storage-ipc');
 const { validateStorageData } = require('../../js/storage/storage-validator');
@@ -117,34 +118,43 @@ function validateDirectory(candidate, applicationRoot) {
 }
 
 function getStartupStorageLocation(userData, applicationRoot) {
+  let directory;
   try {
-    const directory = readLocationSettings(join(userData, SETTINGS_FILE))?.directory;
+    directory = readLocationSettings(join(userData, SETTINGS_FILE))?.directory;
     if (!directory) return { status: 'unconfigured' };
     return { status: 'ok', directory: validateDirectory(directory, fs.realpathSync(applicationRoot)) };
   } catch (error) {
-    return failure(error.code || 'LOCATION_CHECK_FAILED', error.message);
+    return failure(error.code || 'LOCATION_CHECK_FAILED', error.message, directory);
   }
 }
 
 function createRestoreLocationSettings(userData, applicationRoot) {
   const filename = join(userData, SETTINGS_FILE);
   const root = fs.realpathSync(applicationRoot);
-  const read = () => readLocationSettings(filename)?.directory ?? null;
+  function read() {
+    const value = readLocationSettings(filename);
+    if (!value) return null;
+    const previous = value.previousDirectory;
+    return { directory: value.directory, ...(typeof previous === 'string' && isAbsolute(previous) ? { previousDirectory: previous } : {}) };
+  }
   return {
     read,
-    validateParent: candidate => validateDirectory(candidate, root),
-    commit(directory, expected, previousDirectory) {
-      if (read() !== expected) throw locationError('RESTORE_LOCATION_CHANGED', '管理用フォルダの設定が変更されたため、復元を中止しました。');
-      const checked = validateDirectory(directory, root);
-      writeLocation(filename, checked, previousDirectory);
+    validate: candidate => validateDirectory(candidate, root),
+    commit(next, expected) {
+      if (!isDeepStrictEqual(read(), expected)) {
+        throw locationError('RESTORE_LOCATION_CHANGED', '管理用フォルダの設定が変更されたため、復元を中止しました。');
+      }
+      if (next) writeLocation(filename, next.directory, next.previousDirectory);
+      else {
+        try { fs.unlinkSync(filename); } catch (error) { if (error.code !== 'ENOENT') throw error; }
+      }
     }
   };
 }
 
-function registerStorageLocationIpc(ipcMain, { getWindow, pageUrl, dialog, userData, applicationRoot }) {
+function registerStorageLocationIpc(ipcMain, { getWindow, pageUrl, dialog, userData, applicationRoot, activity, isRestorePending }) {
   const filename = join(userData, SETTINGS_FILE);
   const root = fs.realpathSync(applicationRoot);
-  let selecting = false;
 
   function handle(channel, operation) {
     ipcMain.handle(channel, async (event, ...args) => {
@@ -172,8 +182,9 @@ function registerStorageLocationIpc(ipcMain, { getWindow, pageUrl, dialog, userD
   });
 
   handle('invoice-storage-location:choose', async (event, win) => {
-    if (selecting) return failure('DIALOG_BUSY', 'フォルダ選択ダイアログをすでに開いています。');
-    selecting = true;
+    if (activity.choosingLocation) return failure('DIALOG_BUSY', 'フォルダ選択ダイアログをすでに開いています。');
+    if (activity.restoring || isRestorePending()) return failure('RESTORE_PENDING', '復元の確認が終わるまで管理用フォルダを変更できません。');
+    activity.choosingLocation = true;
     try {
       const result = await dialog.showOpenDialog(win, { title: '管理用フォルダを選択', properties: ['openDirectory'] });
       if (result.canceled) return { status: 'canceled' };
@@ -187,7 +198,7 @@ function registerStorageLocationIpc(ipcMain, { getWindow, pageUrl, dialog, userD
     } catch (error) {
       return failure(error.code || 'LOCATION_CHECK_FAILED', error.message);
     } finally {
-      selecting = false;
+      activity.choosingLocation = false;
     }
   });
 }

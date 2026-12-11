@@ -18,12 +18,12 @@ function getBackupRestoreBlockReason() {
 	panel.hidden = false;
 	let restartRequired = false;
 	async function runBackupAction(validating) {
-		if (create.disabled || select.disabled) return;
+		if ((validating ? select : create).disabled) return;
 		create.disabled = select.disabled = restore.disabled = true;
 		if (validating) restore.hidden = true;
 		notice.textContent = validating
 			? `検証するバックアップフォルダを選んでください。`
-			: `バックアップの保存先を選択してください。選択後にバックアップを作成します。`;
+			: `管理用フォルダの外にあるバックアップの保存先を選んでください。`;
 		const action = validating ? `検証` : `作成`;
 		try {
 			const result = await (validating ? api.validate() : api.create());
@@ -54,19 +54,21 @@ function getBackupRestoreBlockReason() {
 		create.disabled = select.disabled = restore.disabled = true;
 		const wasInert = document.body.inert;
 		document.body.inert = true;
-		notice.textContent = `復元先の親フォルダを選んでください。`;
+		notice.textContent = `復元するフォルダを選んでください。`;
 		try {
 			const result = await api.restore();
 			if (result.status === `ok`) {
 				restartRequired = true;
 				setStoragePersistenceMode(`restart-required`);
-				notice.textContent = `復元が完了しました。アプリを再起動してください。復元先：${result.directory} ／ 元の管理用フォルダ：${result.previousDirectory || `未設定`}`;
+				const previous = result.previousDirectory ? ` ／ 元の管理用フォルダ：${result.previousDirectory}` : ``;
+				notice.textContent = `${result.overwrite ? `上書き復元が完了しました。` : `復元が完了しました。`} アプリを再起動してください。復元先：${result.directory}${previous}`;
 				const startup = document.getElementById(`storage-startup-status`);
 				startup.hidden = false;
-				startup.textContent = `バックアップを復元しました。新しい保存先を使用するには、アプリを再起動してください。`;
+				startup.textContent = `復元したデータを使うには、アプリを再起動してください。`;
 			} else if (result.status === `canceled`) {
 				notice.textContent = `復元をキャンセルしました。`;
 			} else {
+				if (result.code === `RESTORE_RECOVERY_REQUIRED`) setStoragePersistenceMode(`blocked`);
 				notice.textContent = result.message || `バックアップを復元できませんでした。`;
 			}
 		} catch {

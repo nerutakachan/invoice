@@ -688,10 +688,11 @@
             <h3>バックアップ</h3>
             <div id="backup-settings" hidden>
               <p>管理用フォルダの保存済みデータと参照画像をコピーします。編集中の未保存データは含まれません。</p>
-              <button type="button" class="btn btn-secondary" id="create-backup-btn">バックアップを作成…</button>
+              <p id="backup-destination-help">バックアップは管理用フォルダの外に保存してください。管理用フォルダと、その中のフォルダは選べません。</p>
+              <button type="button" class="btn btn-secondary" id="create-backup-btn" aria-describedby="backup-destination-help">バックアップを作成…</button>
               <button type="button" class="btn btn-secondary" id="select-backup-btn">バックアップを選択…</button>
               <button type="button" class="btn btn-secondary" id="restore-backup-btn" hidden>復元する…</button>
-              <p>バックアップを検証してから、新しい管理用フォルダに復元できます。復元先は再起動後に有効になります。</p>
+              <p>検証したバックアップは、現在の管理用フォルダや別のフォルダに復元できます。</p>
               <p id="backup-settings-status" role="status" style="overflow-wrap: anywhere;"></p>
             </div>
           </section>
