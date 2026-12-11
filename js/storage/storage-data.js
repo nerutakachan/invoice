@@ -1,3 +1,5 @@
+let restoredStorageSettings = null;
+
 // Validate and detach data before passing it to a storage or application boundary.
 function prepareStorageData(data) {
 	const validation = validateStorageData(data);
@@ -15,5 +17,9 @@ function buildStorageDataForSave() {
 	data.issuers = companyIssuers;
 	// These records already exclude the editor draft and preview state.
 	data.invoices = invoiceRecords;
+	if (restoredStorageSettings) {
+		data.businessSettings = restoredStorageSettings.businessSettings;
+		data.userEnvironmentSettings = restoredStorageSettings.userEnvironmentSettings;
+	}
 	return prepareStorageData(data);
 }
