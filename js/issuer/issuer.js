@@ -1,7 +1,5 @@
 let companyIssuers = [];
 let selectedIssuerId = null;
-let issuerSequence = 1;
-let bankSequence = 1;
 
 const issuerTextFields = [
 	[`name`, `発行者名`], [`type`, `発行者の種類`], [`representative`, `代表者名`],
@@ -11,7 +9,8 @@ const issuerTextFields = [
 
 function createIssuerRecord() {
 	return {
-		id: issuerSequence++, areaId: initialManagementArea.id,
+		id: createManagementId(`issuer`, id => companyIssuers.some(issuer => issuer.id === id)),
+		areaId: initialManagementArea.id,
 		name: ``, type: ``, representative: ``, postalCode: ``, address: ``, phone: ``, email: ``, invoiceNumber: ``,
 		bankAccounts: [], logo: null, seal: null, sealDisplayWidth: 32
 	};
@@ -69,7 +68,7 @@ function handleCompanyClick(event) {
 		const firstField = document.querySelector(`[data-issuer-field="name"]`);
 		if (firstField) firstField.focus();
 	} else if (target.dataset.issuerSelect) {
-		selectedIssuerId = Number(target.dataset.issuerSelect);
+		selectedIssuerId = target.dataset.issuerSelect;
 		renderCompanySettings();
 	} else if (target.hasAttribute(`data-issuer-delete`)) {
 		companyIssuers = companyIssuers.filter(issuer => issuer.id !== selectedIssuerId);
@@ -78,14 +77,15 @@ function handleCompanyClick(event) {
 	} else if (target.hasAttribute(`data-bank-add`)) {
 		const issuer = getSelectedIssuer();
 		if (!issuer) return;
-		issuer.bankAccounts.push({ id: bankSequence++, name: ``, bankName: ``, branchName: ``, accountType: ``, accountNumber: ``, accountHolder: `` });
+		const id = createManagementId(`bank`, id => companyIssuers.some(item => item.bankAccounts.some(account => account.id === id)));
+		issuer.bankAccounts.push({ id, name: ``, bankName: ``, branchName: ``, accountType: ``, accountNumber: ``, accountHolder: `` });
 		renderCompanySettings();
-		const field = document.querySelector(`[data-bank-id="${bankSequence - 1}"]`);
+		const field = document.querySelector(`[data-bank-id="${id}"]`);
 		if (field) field.focus();
 	} else if (target.dataset.bankDelete) {
 		const issuer = getSelectedIssuer();
 		if (!issuer) return;
-		issuer.bankAccounts = issuer.bankAccounts.filter(account => account.id !== Number(target.dataset.bankDelete));
+		issuer.bankAccounts = issuer.bankAccounts.filter(account => account.id !== target.dataset.bankDelete);
 		renderCompanySettings();
 	} else if (target.dataset.imageRemove) {
 		const issuer = getSelectedIssuer();
@@ -110,7 +110,7 @@ function handleCompanyInput(event) {
 		const listItem = document.querySelector(`[data-issuer-select="${issuer.id}"] span`);
 		if (listItem) listItem.textContent = issuer.name.trim() || `名称未設定`;
 	} else if (target.dataset.bankField) {
-		const account = issuer.bankAccounts.find(item => item.id === Number(target.dataset.bankId));
+		const account = issuer.bankAccounts.find(item => item.id === target.dataset.bankId);
 		if (account) account[target.dataset.bankField] = target.value;
 		const card = target.closest(`[data-bank-card]`);
 		const heading = card && card.querySelector(`.bank-account-heading strong`);

@@ -1,13 +1,7 @@
 const customerRecords = [];
-let customerRecordSequence = 0;
 
 function createCustomerRecordId() {
-	let id;
-	do {
-		customerRecordSequence++;
-		id = `customer_${Date.now().toString(36)}_${customerRecordSequence.toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
-	} while (customerRecords.some(function (customer) { return customer.id === id; }));
-	return id;
+	return createManagementId(`customer`, id => customerRecords.some(customer => customer.id === id));
 }
 
 function normalizeCustomerData(data) {

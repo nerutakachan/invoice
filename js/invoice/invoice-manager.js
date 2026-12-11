@@ -1,13 +1,7 @@
 const invoiceRecords = [];
-let invoiceRecordSequence = 0;
 
 function createInvoiceRecordId() {
-	let id;
-	do {
-		invoiceRecordSequence++;
-		id = `inv_${Date.now().toString(36)}_${invoiceRecordSequence.toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
-	} while (invoiceRecords.some(function (record) { return record.id === id; }));
-	return id;
+	return createManagementId(`inv`, id => invoiceRecords.some(record => record.id === id));
 }
 
 function listInvoiceRecords() {
