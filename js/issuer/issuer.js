@@ -11,7 +11,8 @@ const issuerTextFields = [
 
 function createIssuerRecord() {
 	return {
-		id: issuerSequence++, name: ``, type: ``, representative: ``, postalCode: ``, address: ``, phone: ``, email: ``, invoiceNumber: ``,
+		id: issuerSequence++, areaId: initialManagementArea.id,
+		name: ``, type: ``, representative: ``, postalCode: ``, address: ``, phone: ``, email: ``, invoiceNumber: ``,
 		bankAccounts: [], logo: null, seal: null, sealDisplayWidth: 32
 	};
 }

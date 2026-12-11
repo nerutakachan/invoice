@@ -260,14 +260,17 @@ function openInvoiceRecord(id) {
 		closeInvoiceManager();
 		return;
 	}
-	requestInvoiceTransition(function () {
+	let state;
+	try {
 		const record = getInvoiceRecord(id);
-		if (!record) {
-			renderInvoiceList();
-			setSaveStatus(`請求書が見つかりません`, false, false);
-			return;
-		}
-		applyInvoiceState(hydrateSavedState(record.appState), record.id);
+		if (!record) throw new Error(`請求書が見つかりません。`);
+		state = hydrateSavedState(record.appState);
+	} catch (error) {
+		window.alert(`請求書を復元できませんでした。\n${error.message}`);
+		return;
+	}
+	requestInvoiceTransition(function () {
+		applyInvoiceState(state, id);
 		closeInvoiceManager();
 	});
 }

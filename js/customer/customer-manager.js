@@ -45,7 +45,7 @@ function createCustomer(data) {
 	const now = new Date().toISOString();
 	const customer = Object.assign({
 		id: createCustomerRecordId(),
-		ownerId: null,
+		ownerId: sessionOwner.id,
 		createdAt: now,
 		updatedAt: now
 	}, normalized);

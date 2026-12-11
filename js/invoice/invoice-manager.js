@@ -34,6 +34,7 @@ function saveInvoiceRecord(targetId, stateSnapshot) {
 
 	const record = {
 		id: createInvoiceRecordId(),
+		areaId: initialManagementArea.id,
 		createdAt: now,
 		updatedAt: now,
 		appState: snapshot
