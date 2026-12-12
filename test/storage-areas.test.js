@@ -74,13 +74,14 @@ function renderer(source, saveThrough, desktop = false) {
   runInContext(`
     const pane = () => ({
       options: [], innerHTML: '', hidden: true, value: '', add(option) { this.options.push(option); },
+      get selectedOptions() { return this.options.filter(option => option.value === this.value); },
       replaceChildren(...options) { this.options = options; },
       append(child) { child.parent = this; }, addEventListener() {}, querySelector: () => null, querySelectorAll: () => []
     });
     const elements = Object.fromEntries([
       'management-area-select', 'management-area-control', 'invoice-list', 'company-settings-root',
       'meta-issuer-source', 'meta-issuer-bank-account', 'invoice-transition-backdrop', 'customer-manager-list', 'customer-picker-list',
-      'current-management-area-name', 'desktop-management-area', 'management-area-create-btn',
+      'desktop-management-area', 'management-area-create-btn',
       'environment-settings-backdrop', 'environment-settings-dialog'
     ].map(id => [id, pane()]));
     elements['desktop-management-area'].append(elements['management-area-control']);
@@ -727,7 +728,7 @@ function accountBackupSnapshot() {
   return data;
 }
 
-test('デスクトップの現在名と保存・管理の選択が、形式1・2の起動時選択と一致する', async t => {
+test('デスクトップの保存・管理の選択値と表示名が、形式1・2の起動時選択と一致する', async t => {
   for (const version of [1, 2]) {
     for (const scenario of ['一件', '前回の選択あり', '前回のIDが無効']) {
       await t.test(`形式${version} ${scenario}`, async t => {
@@ -751,7 +752,7 @@ test('デスクトップの現在名と保存・管理の選択が、形式1・2
         const firstName = version === 1 ? '管理領域 1' : 'アカウント 1';
         const value = (area, name) => [area, area, name];
         const currentChoice = render => render(`[activeManagementAreaId, elements['management-area-select'].value,
-          elements['current-management-area-name'].textContent]`);
+          elements['management-area-select'].selectedOptions[0]?.textContent]`);
         let failSave = false;
         async function start() {
           const ipc = connectStorage(current);

@@ -60,12 +60,6 @@
 	margin-bottom: var(--space-lg);
 }
 
-#management-area-control:not([hidden]) {
-	display: grid;
-	gap: var(--space-xs);
-	overflow-wrap: anywhere;
-}
-
 .management-area-actions {
 	display: flex;
 	flex-wrap: wrap;

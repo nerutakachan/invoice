@@ -20,12 +20,10 @@ function renderManagementAreaSelector() {
 	if (selectLabel) selectLabel.textContent = term;
 	if (dialogTitle) dialogTitle.textContent = `${term}の新規作成`;
 	if (nameLabel) nameLabel.textContent = `${term}名`;
-	const currentName = document.getElementById(`current-management-area-name`);
 	select.replaceChildren();
 	for (const [index, area] of managementAreas.entries()) {
 		const name = (typeof area.name === `string` && area.name.trim()) || `${term} ${index + 1}`;
 		select.add(new Option(name, area.id));
-		if (currentName && area.id === activeManagementAreaId) currentName.textContent = name;
 	}
 	select.value = activeManagementAreaId;
 	document.getElementById(`management-area-control`).hidden = false;
