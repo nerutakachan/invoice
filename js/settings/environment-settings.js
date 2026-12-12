@@ -75,13 +75,10 @@
 	if (electronAPI && typeof electronAPI.onOpenEnvironmentSettings === `function`) {
 		const areaSection = document.getElementById(`desktop-management-area`);
 		const areaControl = document.getElementById(`management-area-control`);
-		const areaSelect = document.getElementById(`management-area-select`);
-		const createArea = document.getElementById(`management-area-create-btn`);
-		if (areaSection && areaControl && areaSelect && createArea) {
+		if (areaSection && areaControl) {
 			areaSection.append(areaControl);
 			areaSection.hidden = false;
-			areaSelect.onchange = () => handleManagementAreaSelection(areaSelect, closeEnvironmentSettings);
-			createArea.onclick = () => openManagementAreaCreation(closeEnvironmentSettings);
+			bindManagementAreaControls(closeEnvironmentSettings);
 		}
 		const unsubscribe = electronAPI.onOpenEnvironmentSettings(openEnvironmentSettings);
 		if (typeof unsubscribe === `function`) window.addEventListener(`unload`, unsubscribe, { once: true });

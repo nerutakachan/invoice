@@ -80,10 +80,10 @@ function renderer(source, saveThrough, desktop = false) {
     const elements = Object.fromEntries([
       'management-area-select', 'management-area-control', 'invoice-list', 'company-settings-root',
       'meta-issuer-source', 'meta-issuer-bank-account', 'invoice-transition-backdrop', 'customer-manager-list', 'customer-picker-list',
-      'desktop-current-account', 'desktop-current-account-name', 'desktop-management-area', 'management-area-create-btn',
-      'header-actions', 'environment-settings-backdrop', 'environment-settings-dialog'
+      'current-management-area-name', 'desktop-management-area', 'management-area-create-btn',
+      'settings-panel-data', 'environment-settings-backdrop', 'environment-settings-dialog'
     ].map(id => [id, pane()]));
-    elements['header-actions'].append(elements['management-area-control']);
+    elements['settings-panel-data'].append(elements['management-area-control']);
     let editorOpen = false;
     const document = { body: { inert: false }, addEventListener() {}, querySelector: () => editorOpen ? {} : null, querySelectorAll: () => [], getElementById: id => elements[id] };
     let saveResult = { status: 'ok' };
@@ -751,7 +751,7 @@ test('デスクトップの現在名と保存・管理の選択が、形式1・2
         const firstName = version === 1 ? '管理領域 1' : 'アカウント 1';
         const value = (area, name) => [area, area, name];
         const currentChoice = render => render(`[activeManagementAreaId, elements['management-area-select'].value,
-          elements['desktop-current-account-name'].textContent]`);
+          elements['current-management-area-name'].textContent]`);
         let failSave = false;
         async function start() {
           const ipc = connectStorage(current);
@@ -761,7 +761,7 @@ test('デスクトップの現在名と保存・管理の選択が、形式1・2
           assert.equal((await ipc('startup-confirm', loaded.startupToken, true)).status, 'ok');
           render('storagePersistenceMode = "ready"; renderManagementAreaSelector()');
           assert.equal(render(`elements['management-area-control'].parent === elements['desktop-management-area']`), true);
-          assert.equal(render(`elements['desktop-current-account'].hidden`), false);
+          assert.equal(render(`elements['management-area-control'].hidden`), false);
           return render;
         }
         const initial = scenario === '前回の選択あり' ? value(data.areas[1].id, '第二アカウント') : value(data.areas[0].id, firstName);

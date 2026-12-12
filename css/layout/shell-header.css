@@ -22,13 +22,18 @@
 }
 .app-header-inner {
 	display: grid;
-	grid-template-columns: minmax(0, 1fr) fit-content(40%);
-	grid-template-areas: "title account" "actions actions";
+	grid-template-columns: minmax(0, 1fr) auto;
 	align-items: start;
 	gap: var(--space-md);
 }
+.header-main {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-md);
+	min-width: 0;
+}
 .app-title-group {
-	grid-area: title;
 	min-width: 0;
 }
 .app-headline {
@@ -74,7 +79,6 @@
 }
 
 .header-actions {
-	grid-area: actions;
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
@@ -82,12 +86,12 @@
 }
 
 .header-account-area {
-	grid-area: account;
-	display: grid;
-	justify-items: end;
-	gap: var(--space-xs);
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: var(--space-sm);
 	min-width: 0;
-	max-width: 18rem;
+	max-width: min(18rem, 48vw);
 }
 
 #open-account-menu {
@@ -101,47 +105,25 @@
 	white-space: nowrap;
 }
 
-#desktop-current-account:not([hidden]) {
-	display: grid;
-	gap: 2px;
-	min-width: 0;
-	max-width: 100%;
-	padding: var(--space-xs) var(--space-sm);
-	border: var(--rule);
-	background: var(--surface-container);
+#header-account-status,
+#header-license-status {
 	font-size: var(--label-size);
-}
-
-#desktop-current-account span {
 	color: var(--on-surface-variant);
-	overflow-wrap: anywhere;
-}
-
-#desktop-current-account-name {
-	overflow: hidden;
-	text-overflow: ellipsis;
 	white-space: nowrap;
 }
 
-@media (min-width: 1680px) {
-	.app-header-inner {
-		grid-template-columns: minmax(0, 1fr) auto fit-content(18rem);
-		grid-template-areas: "title actions account";
-		align-items: center;
-	}
-}
-
-#management-area-control:not([hidden]) {
+#header-account-status {
 	display: inline-flex;
 	align-items: center;
 	gap: var(--space-xs);
-	font-size: var(--label-size);
-	white-space: nowrap;
 }
 
-#management-area-select {
-	width: auto;
-	max-width: 12rem;
+#header-account-status::before {
+	content: "";
+	width: 0.45rem;
+	height: 0.45rem;
+	border-radius: 50%;
+	background: currentColor;
 }
 
 #management-area-create-dialog:not([open]) {

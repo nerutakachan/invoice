@@ -20,20 +20,22 @@ function renderManagementAreaSelector() {
 	if (selectLabel) selectLabel.textContent = term;
 	if (dialogTitle) dialogTitle.textContent = `${term}の新規作成`;
 	if (nameLabel) nameLabel.textContent = `${term}名`;
-	const desktopAccount = document.getElementById(`desktop-current-account`);
-	const desktopName = document.getElementById(`desktop-current-account-name`);
-	const showDesktopAccount = typeof window.electronAPI?.onOpenEnvironmentSettings === `function` && desktopAccount && desktopName;
+	const currentName = document.getElementById(`current-management-area-name`);
 	select.replaceChildren();
 	for (const [index, area] of managementAreas.entries()) {
 		const name = (typeof area.name === `string` && area.name.trim()) || `${term} ${index + 1}`;
 		select.add(new Option(name, area.id));
-		if (showDesktopAccount && area.id === activeManagementAreaId) {
-			desktopName.textContent = desktopName.title = name;
-			desktopAccount.hidden = false;
-		}
+		if (currentName && area.id === activeManagementAreaId) currentName.textContent = name;
 	}
 	select.value = activeManagementAreaId;
 	document.getElementById(`management-area-control`).hidden = false;
+}
+
+function bindManagementAreaControls(beforeTransition) {
+	const select = document.getElementById(`management-area-select`);
+	const create = document.getElementById(`management-area-create-btn`);
+	if (select) select.onchange = () => handleManagementAreaSelection(select, beforeTransition);
+	if (create) create.onclick = () => openManagementAreaCreation(beforeTransition);
 }
 
 function canChangeManagementArea() {

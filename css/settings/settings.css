@@ -60,7 +60,20 @@
 	margin-bottom: var(--space-lg);
 }
 
-#desktop-management-area #management-area-control:not([hidden]) {
+#management-area-control:not([hidden]) {
+	display: grid;
+	gap: var(--space-xs);
+	overflow-wrap: anywhere;
+}
+
+.management-area-actions {
 	display: flex;
 	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-xs);
+}
+
+#management-area-select {
+	width: auto;
+	max-width: min(18rem, 100%);
 }
