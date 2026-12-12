@@ -1,0 +1,21 @@
+appId: com.nerutakachan.invoice
+productName: invoice
+asar: false
+directories:
+  output: dist
+files:
+  - main.js
+  - preload.js
+  - index.html
+  - electron/**/*.js
+  - js/**/*.js
+  - css/**/*.css
+afterPack: ./scripts/package-assets.cjs
+artifactName: invoice-${version}-win-${arch}.${ext}
+win:
+  executableName: invoice
+  signAndEditExecutable: false
+  target:
+    - target: zip
+      arch:
+        - x64
