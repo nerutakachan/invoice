@@ -1,6 +1,6 @@
 /* Settings UI and in-memory settings data. Nothing here is persisted or applied to invoices. */
 let settingsModalReturnFocus = null;
-const SETTINGS_SECTIONS = new Set([`invoice`, `company`, `clients`]);
+const SETTINGS_SECTIONS = new Set([`invoice`, `preview`, `company`, `clients`]);
 
 function openSettingsModal() {
 	const backdrop = document.getElementById(`settings-modal-backdrop`);
@@ -36,6 +36,7 @@ function selectSettingsSection(sectionId) {
 	}
 	for (const panel of modal.querySelectorAll(`.settings-panel`)) panel.hidden = panel.id !== `settings-panel-${sectionId}`;
 	if (sectionId === `company`) renderCompanySettings();
+	if (sectionId === `preview`) syncPreviewControlsFromState();
 }
 
 document.addEventListener(`DOMContentLoaded`, function () {

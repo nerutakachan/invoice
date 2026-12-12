@@ -40,78 +40,13 @@
 	color: var(--on-surface-variant);
 }
 
-/* Preview Controls Strip */
-.preview-controls {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	justify-content: space-between;
-	gap: var(--space-sm);
-	padding: var(--space-xs) var(--space-md);
-	background-color: var(--surface-container-low);
-	border-bottom: var(--rule);
-	flex-shrink: 0;
-}
-.preview-controls-group {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: var(--space-sm);
-}
-
-.segmented-group {
-	display: inline-flex;
-	border: 1px solid var(--outline-variant);
-	background-color: var(--background);
-}
-.segmented-btn {
-	height: 30px;
-	padding: 0 var(--space-sm);
-	border: 0;
-	border-bottom: 2px solid transparent;
-	background-color: transparent;
-	color: var(--on-surface-variant);
-	font-size: 0.75rem;
-	cursor: pointer;
-	transition: background-color var(--dur-micro) var(--ease-out), color var(--dur-micro) var(--ease-out);
-}
-.segmented-btn + .segmented-btn {
-	border-left: var(--rule);
-}
-.segmented-btn:hover {
-	background-color: var(--surface-container);
-	color: var(--on-surface);
-}
-.segmented-btn.is-active {
-	background-color: var(--background);
-	color: var(--on-surface);
-	font-weight: 600;
-	border-bottom: var(--indicator);
+.preview-pane .pane-meta {
+	margin-inline-start: auto;
+	justify-content: flex-end;
 }
 
 .paper-ratio-badge {
-	font-family: var(--font-label);
-	font-size: 0.75rem;
-	color: var(--on-surface-variant);
-	padding: 0 var(--space-xs);
-}
-
-.checkbox-inline {
-	display: inline-flex;
-	align-items: center;
-	gap: var(--space-xs);
-	font-size: 0.75rem;
-	color: var(--on-surface);
-	cursor: pointer;
-	min-height: 30px;
-	user-select: none;
-}
-.checkbox-inline input[type="checkbox"] {
-	width: 15px;
-	height: 15px;
-	margin: 0;
-	accent-color: var(--primary);
-	cursor: pointer;
+	white-space: nowrap;
 }
 
 /* Paper Stage & Top-Left Page Tabs */
@@ -130,25 +65,12 @@
 
 .page-tabs-corner {
 	align-self: flex-start;
-	display: inline-flex;
-	align-items: center;
+	display: flex;
+	flex-wrap: wrap;
+	max-width: 100%;
 	gap: var(--space-xs);
 	margin-bottom: var(--space-sm);
-	background-color: var(--background);
-	border: var(--rule);
-	padding: var(--space-xs);
 	flex-shrink: 0;
-}
-.page-tabs-label {
-	font-family: var(--font-label);
-	font-size: 0.6875rem;
-	color: var(--on-surface-variant);
-	padding: 0 var(--space-xs);
-}
-.page-tabs-wrap {
-	display: inline-flex;
-	align-items: center;
-	gap: 2px;
 }
 .page-tab-btn {
 	min-width: 28px;
@@ -174,13 +96,6 @@
 	border-bottom: var(--indicator);
 	font-weight: 600;
 }
-.page-tabs-total {
-	font-family: var(--font-label);
-	font-size: 0.75rem;
-	color: var(--on-surface-variant);
-	padding: 0 var(--space-xs);
-}
-
 .paper-frame {
 	position: relative;
 	flex-shrink: 0;

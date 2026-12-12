@@ -1,6 +1,6 @@
 const PAPER_DIMENSIONS = {
-	A4: { width: 794, height: 1123, label: `A4 210:297` },
-	B5: { width: 688, height: 971, label: `B5 182:257` }
+	A4: { width: 794, height: 1123, label: `A4 210:297`, printSize: `A4 portrait` },
+	B5: { width: 688, height: 971, label: `B5 182:257`, printSize: `182mm 257mm` }
 };
 
 /* ================================
@@ -17,7 +17,9 @@ function updatePaperScale() {
 	const padX = (parseFloat(stageStyle.paddingLeft) || 0) + (parseFloat(stageStyle.paddingRight) || 0);
 	const padY = (parseFloat(stageStyle.paddingTop) || 0) + (parseFloat(stageStyle.paddingBottom) || 0);
 	const tabsEl = document.getElementById(`page-tabs-corner`);
-	const tabsH = tabsEl ? tabsEl.offsetHeight + 8 : 0;
+	const tabsH = tabsEl && !tabsEl.hidden
+		? tabsEl.offsetHeight + (parseFloat(window.getComputedStyle(tabsEl).marginBottom) || 0)
+		: 0;
 
 	const availW = Math.max(240, stage.clientWidth - padX - 8);
 	const availH = Math.max(240, stage.clientHeight - padY - tabsH - 8);
@@ -43,44 +45,45 @@ function updatePaperScale() {
 	}
 }
 
-function setPaperSize(size) {
-	appState.paperSize = size === `B5` ? `B5` : `A4`;
-	const btnA4 = document.getElementById(`size-btn-a4`);
-	const btnB5 = document.getElementById(`size-btn-b5`);
+function syncPreviewControlsFromState() {
+	const buttons = {
+		'size-btn-a4': appState.paperSize === `A4`,
+		'size-btn-b5': appState.paperSize === `B5`,
+		'fit-btn-page': appState.previewFitMode === `fit`,
+		'fit-btn-width': appState.previewFitMode === `width`
+	};
+	for (const [id, active] of Object.entries(buttons)) {
+		const button = document.getElementById(id);
+		if (!button) continue;
+		button.classList.toggle(`is-active`, active);
+		button.setAttribute(`aria-pressed`, String(active));
+	}
+	const padRows = document.getElementById(`pad-25-rows`);
+	const bundleBadge = document.getElementById(`show-bundle-badge-preview`);
+	if (padRows) padRows.checked = appState.pad25Rows;
+	if (bundleBadge) bundleBadge.checked = appState.showBundleBadgePreview;
+
 	const printLabel = document.getElementById(`print-btn-label`);
 	const printPageStyle = document.getElementById(`print-page-style`);
-
-	if (btnA4) {
-		btnA4.classList.toggle(`is-active`, appState.paperSize === `A4`);
-		btnA4.setAttribute(`aria-pressed`, appState.paperSize === `A4` ? `true` : `false`);
-	}
-	if (btnB5) {
-		btnB5.classList.toggle(`is-active`, appState.paperSize === `B5`);
-		btnB5.setAttribute(`aria-pressed`, appState.paperSize === `B5` ? `true` : `false`);
-	}
 	if (printLabel) {
 		printLabel.textContent = `${appState.paperSize}印刷 / PDF保存`;
 	}
 	if (printPageStyle) {
-		printPageStyle.textContent = `@page { size: ${appState.paperSize} portrait; margin: 0; }`;
+		const { printSize } = PAPER_DIMENSIONS[appState.paperSize];
+		printPageStyle.textContent = `@page { size: ${printSize}; margin: 0; }`;
 	}
+}
 
+function setPaperSize(size) {
+	appState.paperSize = size === `B5` ? `B5` : `A4`;
+	syncPreviewControlsFromState();
 	paginateAndRenderInvoice();
 	scheduleSave();
 }
 
 function setPreviewFitMode(mode) {
 	appState.previewFitMode = mode === `width` ? `width` : `fit`;
-	const btnPage = document.getElementById(`fit-btn-page`);
-	const btnWidth = document.getElementById(`fit-btn-width`);
-	if (btnPage) {
-		btnPage.classList.toggle(`is-active`, appState.previewFitMode === `fit`);
-		btnPage.setAttribute(`aria-pressed`, appState.previewFitMode === `fit` ? `true` : `false`);
-	}
-	if (btnWidth) {
-		btnWidth.classList.toggle(`is-active`, appState.previewFitMode === `width`);
-		btnWidth.setAttribute(`aria-pressed`, appState.previewFitMode === `width` ? `true` : `false`);
-	}
+	syncPreviewControlsFromState();
 	updatePaperScale();
 	scheduleSave();
 }

@@ -482,19 +482,22 @@ function paginateAndRenderInvoiceNow() {
 }
 
 function renderPageTabs() {
-	const wrap = document.getElementById(`page-tabs-wrap`);
-	const totalEl = document.getElementById(`page-tabs-total`);
+	const wrap = document.getElementById(`page-tabs-corner`);
 	if (!wrap) return;
+	const restoreFocus = wrap.contains(document.activeElement);
+	wrap.hidden = totalRenderedPages <= 1;
+	if (wrap.hidden) {
+		wrap.replaceChildren();
+		return;
+	}
 
 	let html = ``;
 	for (let i = 0; i < totalRenderedPages; i++) {
 		const isActive = i === appState.activePage;
-		html += `<button type="button" class="page-tab-btn${isActive ? ` is-active` : ``}" role="tab" aria-selected="${isActive ? `true` : `false`}" onclick="goToPage(${i})">${i + 1}</button>`;
+		html += `<button type="button" class="page-tab-btn${isActive ? ` is-active` : ``}"${isActive ? ` aria-current="page"` : ``} onclick="goToPage(${i})">${i + 1}</button>`;
 	}
 	wrap.innerHTML = html;
-	if (totalEl) {
-		totalEl.textContent = `/ ${totalRenderedPages}`;
-	}
+	if (restoreFocus) wrap.querySelector(`.is-active`)?.focus({ preventScroll: true });
 }
 
 function goToPage(pageIndex) {
