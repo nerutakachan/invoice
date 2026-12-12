@@ -5,7 +5,7 @@ const { randomUUID } = require('node:crypto');
 const { isAbsolute, join, relative, sep } = require('node:path');
 const { isDeepStrictEqual } = require('node:util');
 const { createSqliteStorage } = require('./sqlite-storage');
-const { createStorageBackup, inspectStorageBackup, isBackupAreaId, BACKUP_FORMAT_VERSION } = require('./storage-backup');
+const { createStorageBackup, inspectStorageBackup, isBackupAreaId, ACCOUNT_BACKUP_FORMAT_VERSION } = require('./storage-backup');
 const { planStorageRestore, sameDirectory } = require('./storage-restore');
 const { sqliteStorageError } = require('./sqlite-schema');
 const { validateStorageData } = require('../../js/storage/storage-validator');
@@ -303,7 +303,8 @@ function registerStorageIpc(ipcMain, {
       'BACKUP_SCHEMA_MISMATCH', 'BACKUP_AREA_MISMATCH', 'BACKUP_IMAGES_MISMATCH', 'BACKUP_UNLISTED_ENTRY', 'INVALID_DATABASE_FILE', 'UNSUPPORTED_DATABASE',
       'DATABASE_IN_USE', 'BACKUP_DATABASE_UNREADABLE', 'SQLITE_CORRUPT_STORAGE', 'SQLITE_UNSUPPORTED_SCHEMA', 'SQLITE_UNSUPPORTED_COMMON_VERSION',
       'SQLITE_UNRECOGNIZED_DATABASE', 'SQLITE_IMAGE_READ_FAILED', 'NO_BACKUP_DATA', 'BACKUP_CHANGED',
-      'INVALID_RESTORE_DESTINATION', 'RESTORE_DESTINATION_HAS_DATABASE', 'RESTORE_TARGET_CHANGED', 'RESTORE_IMAGE_CONFLICT',
+      'INVALID_RESTORE_DESTINATION', 'RESTORE_DESTINATION_HAS_DATABASE', 'RESTORE_DESTINATION_NOT_EMPTY',
+      'RESTORE_TARGET_CHANGED', 'RESTORE_IMAGE_CONFLICT',
       'RESTORE_LOCATION_CHANGED', 'RESTORE_RECOVERY_REQUIRED', 'UNTRUSTED_SENDER', 'SETTINGS_WRITE_FAILED', 'SETTINGS_READ_FAILED',
       'INVALID_SETTINGS', 'APPLICATION_DIRECTORY', 'ACCESS_DENIED', 'DIRECTORY_MISSING', 'INVALID_DIRECTORY'];
     if (readable.includes(error.code)) return failure(error.code, error.message);
@@ -336,9 +337,7 @@ function registerStorageIpc(ipcMain, {
     if (activity.choosingLocation) return failure('DIALOG_BUSY', '管理用フォルダの設定を閉じてから復元してください。');
     if (!selectedBackup) return failure('NO_SELECTED_BACKUP', '復元するバックアップを選択して検証してください。');
     const checked = selectedBackup;
-    if (checked.manifest.backupFormatVersion !== BACKUP_FORMAT_VERSION) {
-      return failure('UNSUPPORTED_BACKUP_RESTORE', 'アカウント別バックアップは検証のみ利用できます。');
-    }
+    const accountBackup = checked.manifest.backupFormatVersion === ACCOUNT_BACKUP_FORMAT_VERSION;
     activity.restoring = true;
     let completed;
     try {
@@ -352,29 +351,30 @@ function registerStorageIpc(ipcMain, {
       if ((previous || current) && !sameDirectory(previous?.directory, current)) {
         return failure('RESTART_REQUIRED', '管理用フォルダの変更を適用するため、アプリを再起動してから復元してください。');
       }
-      let destination = current;
-      if (current) {
+      let destination;
+      if (current && !accountBackup) {
         const choice = await dialog.showMessageBox(window, {
           type: 'question', title: '復元先を選択', message: 'どのフォルダに復元しますか？',
           detail: `現在の管理用フォルダ\n${current}`,
           buttons: ['キャンセル', '現在のフォルダを使う', '別のフォルダを選ぶ…'], defaultId: 1, cancelId: 0, noLink: true
         });
         if (choice.response === 0) return { status: 'canceled' };
-        if (choice.response === 2) destination = undefined;
+        if (choice.response === 1) destination = current;
       }
       if (!isCurrent()) return failure('UNTRUSTED_SENDER', '復元の呼び出し元を確認できません。');
       if (!destination) {
         const selected = await dialog.showOpenDialog(window, {
-          title: '復元するフォルダを選択', defaultPath: current, properties: ['openDirectory', 'createDirectory']
+          title: accountBackup ? '復元先の空のフォルダを選択' : '復元するフォルダを選択',
+          defaultPath: current, properties: ['openDirectory', 'createDirectory']
         });
         if (selected.canceled) return { status: 'canceled' };
         destination = selected.filePaths[0];
       }
       if (!isCurrent()) return failure('UNTRUSTED_SENDER', '復元の呼び出し元を確認できません。');
-      const target = planStorageRestore(destination, current, checked.directory);
+      const target = planStorageRestore(destination, current, checked.directory, { emptyOnly: accountBackup });
       restoreLocations.validate(target.directory);
       const { createdAt, invoiceCount, customerCount, issuerCount } = checked.summary;
-      const previousDirectory = target.overwrite ? undefined : current;
+      const previousDirectory = sameDirectory(target.directory, current) ? undefined : current;
       const confirmation = await dialog.showMessageBox(window, {
         type: 'warning', title: 'バックアップの復元',
         message: target.overwrite ? 'このフォルダの請求書データを上書きしますか？' : '選んだフォルダにバックアップを復元しますか？',

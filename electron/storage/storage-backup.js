@@ -329,5 +329,6 @@ async function createStorageBackup(sourceDirectory, destinationDirectory, areaId
 
 module.exports = {
   createStorageBackup, inspectStorageBackup, regularDirectory, isInside, describeFile,
-  getBackupFile, checkBackupDatabase, isBackupAreaId, BACKUP_FORMAT_VERSION
+  getBackupFile, checkBackupDatabase, checkAccountBackup, isBackupAreaId,
+  BACKUP_FORMAT_VERSION, ACCOUNT_BACKUP_FORMAT_VERSION
 };

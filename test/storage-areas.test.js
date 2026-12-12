@@ -13,7 +13,7 @@ const { test } = require('node:test');
 const { createSqliteStorage } = require('../electron/storage/sqlite-storage');
 const { createStorageBackup, describeFile, inspectStorageBackup } = require('../electron/storage/storage-backup');
 const { createRestoreJournal, planStorageRestore } = require('../electron/storage/storage-restore');
-const { createRestoreLocationSettings, inspectDatabaseFile } = require('../electron/storage/storage-location');
+const { createRestoreLocationSettings, getStartupStorageLocation, inspectDatabaseFile } = require('../electron/storage/storage-location');
 const { registerStorageIpc } = require('../electron/storage/storage-ipc');
 const { validateStorageData } = require('../js/storage/storage-validator');
 const { diagnoseLegacyAccounts } = require('../js/storage/legacy-account-diagnostic');
@@ -103,7 +103,7 @@ function renderer(source, saveThrough) {
   };
 }
 
-function connectStorage(current, backup, restoreLocations, restoreJournal, recoveryPending) {
+function connectStorage(current, backup, restoreLocations, restoreJournal, recoveryPending, dialogOverrides) {
   const handlers = new Map();
   const pageUrl = 'file:///areas-test.html';
   const frame = { url: pageUrl };
@@ -111,10 +111,12 @@ function connectStorage(current, backup, restoreLocations, restoreJournal, recov
   const window = { isDestroyed: () => false, webContents };
   const dialog = {
     showOpenDialog: async () => ({ canceled: false, filePaths: [backup] }),
-    showMessageBox: async () => ({ response: 1 })
+    showMessageBox: async () => ({ response: 1 }),
+    ...dialogOverrides
   };
   registerStorageIpc({ handle: (name, callback) => handlers.set(name, callback) }, {
-    getWindow: () => window, pageUrl, dialog, inspectDatabaseFile, startupLocation: { status: 'ok', directory: current },
+    getWindow: () => window, pageUrl, dialog, inspectDatabaseFile,
+    startupLocation: current ? { status: 'ok', directory: current } : { status: 'unconfigured' },
     activity: { choosingLocation: false }, onRestoreCompleted: async () => {},
     restoreLocations, restoreJournal, recoveryPending
   });
@@ -214,6 +216,9 @@ test('通常の復元操作と再起動確認で、複数領域のバックア�
   assert.equal((await ipc('startup-confirm', initial.startupToken, true)).status, 'ok');
   assert.equal((await ipc('backup-validate')).invoiceCount, 2);
   assert.equal((await ipc('backup-restore')).status, 'ok');
+  const journalFile = join(profile, 'storage-restore.json');
+  const { backupFormatVersion, schemaVersion, ...legacyJob } = JSON.parse(fs.readFileSync(journalFile, 'utf8'));
+  fs.writeFileSync(journalFile, JSON.stringify(legacyJob));
   const restarted = connectStorage(current, backup, locations, journal, await journal.recoverAtStartup());
   const loaded = await restarted('startup-load');
   assert.deepEqual(loaded.data, multiple);
@@ -626,7 +631,7 @@ test('形式1・2は起動時に従来の領域を開き、請求書保存で別
 });
 
 test('形式2はメインプロセスで選択中の所属を確認し、2アカウントを別々に作成・検証する', async t => {
-  const { source, backups, profile, restored } = tempDirectories(t);
+  const { source, backups, profile } = tempDirectories(t);
   const data = accountBackupSnapshot();
   const [first, second] = data.areas;
   storage(source).save(data);
@@ -674,16 +679,132 @@ test('形式2はメインプロセスで選択中の所属を確認し、2アカ
     const expected = urls.map(url => createHash('sha256').update(Buffer.from(url.split(',')[1], 'base64')).digest('hex'));
     assert.deepEqual(actual.sort(), expected.sort());
     imageSets.push(actual);
-    assert.equal((await validateIpc('backup-restore')).code, 'UNSUPPORTED_BACKUP_RESTORE');
-    await assert.rejects(journal.restore(checked, planStorageRestore(restored, source, created.directory), config.read(), () => {}),
-      { code: 'UNSUPPORTED_BACKUP_RESTORE' });
     assert.deepEqual(fileHashes(created.directory), beforeValidation);
     assert.deepEqual(fileHashes(source), sourceBefore);
   }
   assert.equal(imageSets[0].filter(hash => imageSets[1].includes(hash)).length, 1);
   assert.equal(fs.readdirSync(backups).length, 2);
   assert.deepEqual(fileHashes(profile), settingsBefore);
+});
+
+test('形式2を管理用フォルダ未設定のPCで復元し、再起動で対象データと履歴画像を開く', async t => {
+  const { profile, source, backups, restored } = tempDirectories(t);
+  const data = accountBackupSnapshot();
+  const area = data.areas[1];
+  data.userEnvironmentSettings.lastManagementAreaId = area.id;
+  storage(source).save(data);
+  const { directory: backup } = await createStorageBackup(source, backups, area.id);
+  const { 'manifest.json': manifestHash, ...backedUpFiles } = fileHashes(backup);
+  const locations = createRestoreLocationSettings(profile, project);
+  const journal = createRestoreJournal(profile, locations, inspectDatabaseFile);
+  const folders = [backup, restored];
+  const ipc = connectStorage(undefined, backup, locations, journal, false, {
+    showOpenDialog: async (_, options) => {
+      const directory = folders.shift();
+      if (directory === restored) assert.match(options.title, /空のフォルダ/);
+      return { canceled: false, filePaths: [directory] };
+    },
+    showMessageBox: async (_, options) => {
+      assert.equal(options.type, 'warning');
+      assert.ok(options.detail.includes(restored));
+      assert.deepEqual(options.buttons, ['キャンセル', '復元する']);
+      return { response: 1 };
+    }
+  });
+  assert.equal((await ipc('startup-load')).status, 'unconfigured');
+  assert.equal((await ipc('backup-validate')).areaId, area.id);
+  assert.deepEqual(await ipc('backup-restore'), { status: 'ok', directory: restored, previousDirectory: undefined, overwrite: false });
+  assert.deepEqual(locations.read(), { directory: restored });
+  const job = JSON.parse(fs.readFileSync(join(profile, 'storage-restore.json'), 'utf8'));
+  assert.deepEqual([job.backupFormatVersion, job.schemaVersion, job.areaId], [2, 2, area.id]);
+
+  const restartedJournal = createRestoreJournal(profile, locations, inspectDatabaseFile);
+  assert.equal(await restartedJournal.recoverAtStartup(), true);
+  const startup = getStartupStorageLocation(profile, project);
+  assert.equal(startup.status, 'ok');
+  const restarted = connectStorage(startup.directory, backup, locations, restartedJournal, true);
+  const loaded = await restarted('startup-load');
+  assert.equal(loaded.status, 'ok');
+  assert.deepEqual(loaded.data.invoices, [data.invoices[1]]);
+  assert.deepEqual(loaded.data.customers, [data.customers[1]]);
+  assert.deepEqual(loaded.data.issuers, [data.issuers[1]]);
+  const render = renderer(loaded.data);
+  assert.equal(render('restoreStorageDataAtStartup(source)').valid, true);
+  assert.equal(render('activeManagementAreaId'), area.id);
+  assert.deepEqual(render('listInvoiceRecords().map(record => record.id)'), [data.invoices[1].id]);
+  assert.equal((await restarted('startup-confirm', loaded.startupToken, true)).status, 'ok');
+  assert.equal(restartedJournal.hasJob(), false);
+  assert.deepEqual(fileHashes(restored), backedUpFiles);
+  assert.deepEqual(fileHashes(backup), { ...backedUpFiles, 'manifest.json': manifestHash });
+});
+
+test('形式2は空でない復元先を拒否し、配置に失敗したとき今回のファイルだけを取り除く', async t => {
+  const { profile, current, source, backups, restored } = tempDirectories(t);
+  const data = accountBackupSnapshot();
+  storage(source).save(data);
+  storage(current).save(snapshot(1));
+  const { directory: backup } = await createStorageBackup(source, backups, data.areas[0].id);
+  const locations = createRestoreLocationSettings(profile, project);
+  locations.commit({ directory: current }, null);
+  const journal = createRestoreJournal(profile, locations, inspectDatabaseFile);
+  const backupBefore = fileHashes(backup);
+  const settingsBefore = fileHashes(profile);
+  const currentBefore = fileHashes(current);
+  let destination = current;
+  const ipc = connectStorage(current, backup, locations, journal, false, {
+    showOpenDialog: async (_, options) => ({
+      canceled: false, filePaths: [options.title.includes('検証') ? backup : destination]
+    }),
+    showMessageBox: async (_, options) => {
+      assert.equal(options.type, 'warning');
+      assert.deepEqual(options.buttons, ['キャンセル', '復元する']);
+      return { response: 1 };
+    }
+  });
+  assert.equal((await ipc('backup-validate')).status, 'ok');
+  assert.equal((await ipc('backup-restore')).code, 'RESTORE_DESTINATION_NOT_EMPTY');
+  destination = restored;
+  const otherFile = join(restored, '.unrelated');
+  fs.writeFileSync(otherFile, '既存のファイル');
+  assert.equal((await ipc('backup-restore')).code, 'RESTORE_DESTINATION_NOT_EMPTY');
+  assert.equal(fs.readFileSync(otherFile, 'utf8'), '既存のファイル');
+  fs.unlinkSync(otherFile);
+  const otherFolder = join(restored, '.invoice-restore-other');
+  fs.mkdirSync(otherFolder);
+  assert.equal((await ipc('backup-restore')).code, 'RESTORE_DESTINATION_NOT_EMPTY');
+  fs.rmdirSync(otherFolder);
+
+  const copyFile = fs.copyFileSync;
+  const injectFile = t.mock.method(fs, 'copyFileSync', (from, to, ...args) => {
+    if (!fs.existsSync(otherFile)) fs.writeFileSync(otherFile, '検証後に追加されたファイル');
+    return copyFile(from, to, ...args);
+  });
+  try {
+    assert.equal((await ipc('backup-restore')).code, 'RESTORE_DESTINATION_NOT_EMPTY');
+  } finally { injectFile.mock.restore(); }
+  assert.deepEqual(fs.readdirSync(restored), ['.unrelated']);
+  assert.equal(fs.readFileSync(otherFile, 'utf8'), '検証後に追加されたファイル');
+  fs.unlinkSync(otherFile);
+
+  const linkFile = fs.linkSync;
+  let reachedDatabase = false;
+  const rejectDatabase = t.mock.method(fs, 'linkSync', (from, to) => {
+    if (to === join(restored, 'invoice.sqlite')) {
+      assert.ok(fs.readdirSync(join(restored, 'images', 'cropped')).length);
+      reachedDatabase = true;
+      throw new Error('配置エラーを模擬');
+    }
+    return linkFile(from, to);
+  });
+  try {
+    assert.equal((await ipc('backup-restore')).code, 'BACKUP_VALIDATION_FAILED');
+  } finally { rejectDatabase.mock.restore(); }
+  assert.equal(reachedDatabase, true);
   assert.deepEqual(fs.readdirSync(restored), []);
+  assert.equal(journal.hasJob(), false);
+  assert.deepEqual(fileHashes(profile), settingsBefore);
+  assert.deepEqual(fileHashes(current), currentBefore);
+  assert.deepEqual(fileHashes(backup), backupBefore);
 });
 
 test('形式2の検証は対象ID・形式・混入レコード・混入画像を拒否する', async t => {
@@ -760,7 +881,7 @@ test('形式2の画像書き込みやマニフェスト公開の失敗時は元D
   }
 });
 
-test('バックアップ画面とpreloadは形式2の対象IDを渡し、検証後に形式1だけ復元ボタンを表示する', async () => {
+test('バックアップ画面とpreloadは形式2の対象IDを渡し、どちらの形式も検証後に復元ボタンを表示する', async () => {
   const areaId = id('area', 2);
   const names = ['backup-settings', 'create-backup-btn', 'select-backup-btn', 'restore-backup-btn', 'backup-settings-status'];
   const elements = new Map(names.map(name => [name, {
@@ -789,7 +910,8 @@ test('バックアップ画面とpreloadは形式2の対象IDを渡し、検証�
   assert.deepEqual(calls.at(-1), ['invoice-storage:backup-account', areaId]);
   await elements.get('select-backup-btn').click();
   assert.match(elements.get('backup-settings-status').textContent, new RegExp(`形式2.*${areaId}`));
-  assert.equal(elements.get('restore-backup-btn').hidden, true);
+  assert.match(elements.get('backup-settings-status').textContent, /空のフォルダに復元できます/);
+  assert.equal(elements.get('restore-backup-btn').hidden, false);
 
   context.storageDataSchemaVersion = 1;
   summary = { backupFormatVersion: 1 };

@@ -30,9 +30,10 @@ function getBackupRestoreBlockReason() {
 			const result = await (validating ? api.validate() : api.create(areaId));
 			if (result.status === `ok` && validating) {
 				const createdAt = new Date(result.createdAt).toLocaleString(`ja-JP`);
-				const type = result.areaId ? `形式2のアカウント別バックアップ（対象ID：${result.areaId}、検証のみ）` : `形式1の全体バックアップ`;
-				notice.textContent = `${type}の検証が完了しました。作成日時：${createdAt} ／ 請求書：${result.invoiceCount}件 ／ 顧客：${result.customerCount}件 ／ 発行者：${result.issuerCount}件`;
-				restore.hidden = restartRequired || !!result.areaId;
+				const type = result.areaId ? `形式2のアカウント別バックアップ（対象ID：${result.areaId}）` : `形式1の全体バックアップ`;
+				const restoreHint = result.areaId ? ` 空のフォルダに復元できます。` : ``;
+				notice.textContent = `${type}の検証が完了しました。作成日時：${createdAt} ／ 請求書：${result.invoiceCount}件 ／ 顧客：${result.customerCount}件 ／ 発行者：${result.issuerCount}件${restoreHint}`;
+				restore.hidden = restartRequired;
 			} else if (result.status === `ok`) {
 				const type = result.areaId ? `形式2のアカウント別バックアップ（対象ID：${result.areaId}）` : `形式1の全体バックアップ`;
 				notice.textContent = `${type}を作成しました。保存先：${result.directory}`;

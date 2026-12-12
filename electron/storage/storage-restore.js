@@ -2,15 +2,15 @@
 
 const fs = require('node:fs');
 const { randomUUID } = require('node:crypto');
-const { isAbsolute, join, relative, dirname } = require('node:path');
+const { isAbsolute, join, relative, dirname, basename } = require('node:path');
 const { isDeepStrictEqual } = require('node:util');
 const { DatabaseSync } = require('node:sqlite');
 const {
   inspectStorageBackup, regularDirectory, isInside, describeFile, getBackupFile,
-  checkBackupDatabase, BACKUP_FORMAT_VERSION
+  checkBackupDatabase, checkAccountBackup, isBackupAreaId, BACKUP_FORMAT_VERSION, ACCOUNT_BACKUP_FORMAT_VERSION
 } = require('./storage-backup');
 const { createSqliteStorage } = require('./sqlite-storage');
-const { verifySqliteSchema, sqliteStorageError, LEGACY_SQLITE_SCHEMA_VERSION } = require('./sqlite-schema');
+const { verifySqliteSchema, sqliteStorageError, LEGACY_SQLITE_SCHEMA_VERSION, ACCOUNT_SQLITE_SCHEMA_VERSION } = require('./sqlite-schema');
 const { isStorageImagePath } = require('./image-storage');
 const { validateStorageData } = require('../../js/storage/storage-validator');
 
@@ -58,13 +58,21 @@ function getDestinationDatabase(directory) {
   return entry;
 }
 
-function planStorageRestore(candidate, current, backupDirectory) {
+function requireEmptyDestination(directory, ownedStage) {
+  if (fs.readdirSync(directory).some(name => name !== ownedStage)) {
+    abort('RESTORE_DESTINATION_NOT_EMPTY', '形式2のバックアップを復元するには、空のフォルダを選んでください。');
+  }
+}
+
+function planStorageRestore(candidate, current, backupDirectory, { emptyOnly = false } = {}) {
   const directory = regularDirectory(candidate);
-  const overwrite = sameDirectory(current, directory);
+  const sameAsCurrent = sameDirectory(current, directory);
+  const overwrite = sameAsCurrent && !emptyOnly;
   const overlaps = root => root && (isInside(root, directory) || isInside(directory, root));
-  if (overlaps(backupDirectory) || (!overwrite && overlaps(current))) {
+  if (overlaps(backupDirectory) || (!sameAsCurrent && overlaps(current))) {
     abort('INVALID_RESTORE_DESTINATION', 'バックアップ元や現在の管理用フォルダと重ならないフォルダを選んでください。');
   }
+  if (emptyOnly) requireEmptyDestination(directory);
   const database = getDestinationDatabase(directory);
   if (!overwrite && database) {
     abort('RESTORE_DESTINATION_HAS_DATABASE', '選んだフォルダには請求書データベースがあります。別のフォルダを選んでください。');
@@ -88,7 +96,7 @@ function copyFile(source, destination) {
   flushFile(destination);
 }
 
-function imageEntry(directory, path) {
+function imageEntry(directory, path, createdDirectories) {
   let filename = directory;
   const segments = path.split('/');
   for (const [index, segment] of segments.entries()) {
@@ -96,9 +104,12 @@ function imageEntry(directory, path) {
     const entry = stat(filename);
     if (!entry) return null;
     if (index === segments.length - 1) {
+      if (createdDirectories && !entry.isFile()) return null;
       if (!entry.isFile()) changed();
       return entry;
     }
+    if (createdDirectories && !createdDirectories.some(dir => dir.path === segments.slice(0, index + 1).join('/') &&
+      dir.id === identity(entry))) return null;
     if (!entry.isDirectory()) changed();
   }
 }
@@ -139,6 +150,10 @@ function validateRecord(job) {
       (job.stageId !== undefined && !validId(job.stageId)) || !validLocation(job.previous) ||
       !validLocation(job.next) || !job.next || !sameDirectory(job.next.directory, job.directory) ||
       !['preparing', 'applying', 'ready', 'cleanup'].includes(job.phase)) changed();
+  const { backupFormatVersion = BACKUP_FORMAT_VERSION, schemaVersion = LEGACY_SQLITE_SCHEMA_VERSION, areaId } = job;
+  if (backupFormatVersion === ACCOUNT_BACKUP_FORMAT_VERSION) {
+    if (schemaVersion !== ACCOUNT_SQLITE_SCHEMA_VERSION || !isBackupAreaId(areaId) || job.overwrite || job.databaseId !== null) changed();
+  } else if (backupFormatVersion !== BACKUP_FORMAT_VERSION || schemaVersion !== LEGACY_SQLITE_SCHEMA_VERSION || areaId !== undefined) changed();
   if (['applying', 'ready'].includes(job.phase) &&
       (!validId(job.stageId) || !validId(job.incomingId) || !validFile(job.incoming) ||
        (job.databaseId !== null && !validFile(job.original)) ||
@@ -202,9 +217,11 @@ function createRestoreJournal(userData, locations, inspectDatabaseFile) {
     ensureTarget(job);
     if (identity(getDestinationDatabase(job.directory)) !== job.incomingId ||
         !await matches(join(job.directory, DATABASE), job.incoming)) changed();
-    checkBackupDatabase(job.directory);
+    const { schemaVersion = LEGACY_SQLITE_SCHEMA_VERSION, areaId } = job;
+    checkBackupDatabase(job.directory, schemaVersion);
     const result = createSqliteStorage(job.directory, { validateStorageData }).load();
-    if (result.status !== 'ok') changed();
+    if (result.status !== 'ok' || result.data.schemaVersion !== schemaVersion) changed();
+    if (areaId) checkAccountBackup(result.data, areaId);
   }
 
   async function rollback(job) {
@@ -212,9 +229,10 @@ function createRestoreJournal(userData, locations, inspectDatabaseFile) {
     if (job.phase !== 'preparing') {
       const stage = ensureStage(job);
       const destination = join(job.directory, DATABASE);
-      if (SIDECARS.some(suffix => stat(destination + suffix))) changed();
       const current = stat(destination);
       const installed = identity(current) === job.incomingId;
+      const accountBackup = job.backupFormatVersion === ACCOUNT_BACKUP_FORMAT_VERSION;
+      if ((!accountBackup || installed) && SIDECARS.some(suffix => stat(destination + suffix))) changed();
       if (installed) {
         if (!await matches(destination, job.incoming) || identity(stat(destination)) !== job.incomingId) changed();
         if (job.original) {
@@ -225,15 +243,16 @@ function createRestoreJournal(userData, locations, inspectDatabaseFile) {
           fs.unlinkSync(destination);
         }
         syncDirectory(job.directory);
-      } else if (job.original ? !await matches(destination, job.original) : !!current) {
+      } else if (!accountBackup && (job.original ? !await matches(destination, job.original) : !!current)) {
         changed();
       }
       for (const file of job.addedImages) {
         const path = join(job.directory, ...file.path.split('/'));
         const staged = imageEntry(stage, file.path);
-        const final = imageEntry(job.directory, file.path);
+        const ownedDirectories = accountBackup ? job.createdDirectories : undefined;
+        const final = imageEntry(job.directory, file.path, ownedDirectories);
         if (staged && identity(final) === identity(staged) && await matches(path, file) &&
-            identity(imageEntry(job.directory, file.path)) === identity(staged)) {
+            identity(imageEntry(job.directory, file.path, ownedDirectories)) === identity(staged)) {
           fs.unlinkSync(path);
           syncDirectory(dirname(path));
         }
@@ -265,21 +284,25 @@ function createRestoreJournal(userData, locations, inspectDatabaseFile) {
     },
 
     async restore(checked, target, previous, authorize) {
-      if (checked.manifest.backupFormatVersion !== BACKUP_FORMAT_VERSION) {
-        abort('UNSUPPORTED_BACKUP_RESTORE', 'アカウント別バックアップは検証のみ利用できます。');
-      }
       if (read()) throw recoveryError();
       const source = await inspectStorageBackup(checked.directory, inspectDatabaseFile);
       if (!isDeepStrictEqual(source.manifest, checked.manifest)) {
         abort('BACKUP_CHANGED', 'バックアップが変更されました。選択し直してください。');
       }
-      const next = target.overwrite ? previous : {
+      const { backupFormatVersion, schemaVersion, areaId, createdAt, files } = source.manifest;
+      const accountBackup = backupFormatVersion === ACCOUNT_BACKUP_FORMAT_VERSION;
+      if (accountBackup && (target.overwrite || target.databaseId !== null)) {
+        abort('RESTORE_DESTINATION_NOT_EMPTY', '形式2のバックアップを復元するには、空のフォルダを選んでください。');
+      }
+      const next = target.overwrite || sameDirectory(previous?.directory, target.directory) ? previous : {
         directory: target.directory, ...(previous ? { previousDirectory: previous.directory } : {})
       };
       if (!next || !sameDirectory(next.directory, target.directory)) changed();
-      const job = { ...target, id: randomUUID(), version: 1, previous, next, phase: 'preparing' };
+      const format = { backupFormatVersion, schemaVersion, ...(accountBackup ? { areaId } : {}) };
+      const job = { ...target, ...format, id: randomUUID(), version: 1, previous, next, phase: 'preparing' };
       const stage = stageDirectory(job);
       ensureTarget(job);
+      if (accountBackup) requireEmptyDestination(job.directory);
       if (stat(stage) || identity(getDestinationDatabase(job.directory)) !== job.databaseId) changed();
       authorize();
       try {
@@ -292,9 +315,8 @@ function createRestoreJournal(userData, locations, inspectDatabaseFile) {
           fs.mkdirSync(dirname(to), { recursive: true });
           copyFile(getBackupFile(source.directory, file.path).filename, to);
         }
-        const { createdAt, schemaVersion, files } = source.manifest;
         const manifest = join(stage, 'manifest.json');
-        fs.writeFileSync(manifest, JSON.stringify({ backupFormatVersion: BACKUP_FORMAT_VERSION, createdAt, schemaVersion, files: [...files.values()] }), { flag: 'wx' });
+        fs.writeFileSync(manifest, JSON.stringify({ ...format, createdAt, files: [...files.values()] }), { flag: 'wx' });
         await inspectStorageBackup(stage, inspectDatabaseFile);
         job.incoming = files.get(DATABASE);
         job.incomingId = identity(stat(join(stage, DATABASE)));
@@ -316,7 +338,7 @@ function createRestoreJournal(userData, locations, inspectDatabaseFile) {
         job.createdDirectories = [];
         for (const file of files.values()) {
           if (file.path === DATABASE) continue;
-          if (!imageEntry(job.directory, file.path)) job.addedImages.push(file);
+          if (accountBackup || !imageEntry(job.directory, file.path)) job.addedImages.push(file);
           else if (!await matches(join(job.directory, ...file.path.split('/')), file)) {
             abort('RESTORE_IMAGE_CONFLICT', '復元先に同名で内容の異なる画像があります。別のフォルダを選んでください。');
           }
@@ -331,17 +353,22 @@ function createRestoreJournal(userData, locations, inspectDatabaseFile) {
         authorize();
         job.phase = 'applying';
         write(job);
+        if (accountBackup) requireEmptyDestination(job.directory, basename(ensureStage(job)));
         for (const file of job.addedImages) {
           let path = job.directory;
           const segments = file.path.split('/');
           for (const [index, segment] of segments.slice(0, -1).entries()) {
             const parent = path;
             path = join(path, segment);
-            if (!stat(path)) {
+            const entry = stat(path);
+            const relativePath = segments.slice(0, index + 1).join('/');
+            if (!entry) {
               fs.mkdirSync(path);
-              job.createdDirectories.push({ path: segments.slice(0, index + 1).join('/'), id: identity(stat(path)) });
+              job.createdDirectories.push({ path: relativePath, id: identity(stat(path)) });
               write(job);
               syncDirectory(parent);
+            } else if (accountBackup && !job.createdDirectories.some(dir => dir.path === relativePath && dir.id === identity(entry))) {
+              changed();
             }
             if (!stat(path)?.isDirectory()) changed();
           }
