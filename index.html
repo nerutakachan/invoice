@@ -541,7 +541,6 @@
           <button type="button" class="settings-menu-item" id="settings-tab-preview" role="tab" aria-selected="false" aria-controls="settings-panel-preview" data-settings-section="preview">プレビュー</button>
           <button type="button" class="settings-menu-item" id="settings-tab-company" role="tab" aria-selected="false" aria-controls="settings-panel-company" data-settings-section="company">事業・個人管理</button>
           <button type="button" class="settings-menu-item" id="settings-tab-clients" role="tab" aria-selected="false" aria-controls="settings-panel-clients" data-settings-section="clients">取引先管理</button>
-          <button type="button" class="settings-menu-item" id="settings-tab-data" role="tab" aria-selected="false" aria-controls="settings-panel-data" data-settings-section="data" hidden>使用するデータ</button>
         </nav>
         <div class="settings-panel-wrap">
           <section class="settings-panel" id="settings-panel-invoice" role="tabpanel" aria-labelledby="settings-tab-invoice"><h3>請求書設定</h3><p>請求書に関する設定項目をここに追加できます。</p></section>
@@ -574,17 +573,6 @@
             </fieldset>
           </section>
           <section class="settings-panel" id="settings-panel-company" role="tabpanel" aria-labelledby="settings-tab-company" hidden><div id="company-settings-root"></div></section>
-          <section class="settings-panel" id="settings-panel-data" role="tabpanel" aria-labelledby="settings-tab-data" hidden>
-            <h3>使用するデータ</h3>
-            <div id="management-area-control" hidden>
-              <p>現在使用中 <strong id="current-management-area-name"></strong></p>
-              <div class="management-area-actions">
-                <label for="management-area-select">アカウント</label>
-                <select id="management-area-select" class="carbon-input"></select>
-                <button type="button" class="btn btn-secondary btn-sm" id="management-area-create-btn">新規作成</button>
-              </div>
-            </div>
-          </section>
           <section class="settings-panel" id="settings-panel-clients" role="tabpanel" aria-labelledby="settings-tab-clients" hidden>
             <div class="customer-manager-heading">
               <div>
@@ -716,6 +704,14 @@
             <h3>保存・管理</h3>
             <div id="desktop-management-area" hidden>
               <h4>このPCで開くデータ</h4>
+              <div id="management-area-control" hidden>
+                <p>現在使用中 <strong id="current-management-area-name"></strong></p>
+                <div class="management-area-actions">
+                  <label for="management-area-select">アカウント</label>
+                  <select id="management-area-select" class="carbon-input"></select>
+                  <button type="button" class="btn btn-secondary btn-sm" id="management-area-create-btn">新規作成</button>
+                </div>
+              </div>
             </div>
             <div id="storage-location-settings" hidden>
               <h4>管理用フォルダ</h4>

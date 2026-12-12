@@ -43,12 +43,6 @@ document.addEventListener(`DOMContentLoaded`, function () {
 	const backdrop = document.getElementById(`settings-modal-backdrop`);
 	const menu = document.querySelector(`#settings-modal-backdrop .settings-menu`);
 	const companyRoot = document.getElementById(`company-settings-root`);
-	const dataTab = document.getElementById(`settings-tab-data`);
-	if (dataTab && typeof window.electronAPI?.onOpenEnvironmentSettings !== `function`) {
-		SETTINGS_SECTIONS.add(`data`);
-		dataTab.hidden = false;
-		bindManagementAreaControls(closeSettingsModal);
-	}
 	if (backdrop) backdrop.addEventListener(`click`, event => { if (event.target === backdrop) closeSettingsModal(); });
 	if (menu) menu.addEventListener(`click`, event => {
 		const tab = event.target.closest(`[data-settings-section]`);

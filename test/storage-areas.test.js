@@ -81,9 +81,9 @@ function renderer(source, saveThrough, desktop = false) {
       'management-area-select', 'management-area-control', 'invoice-list', 'company-settings-root',
       'meta-issuer-source', 'meta-issuer-bank-account', 'invoice-transition-backdrop', 'customer-manager-list', 'customer-picker-list',
       'current-management-area-name', 'desktop-management-area', 'management-area-create-btn',
-      'settings-panel-data', 'environment-settings-backdrop', 'environment-settings-dialog'
+      'environment-settings-backdrop', 'environment-settings-dialog'
     ].map(id => [id, pane()]));
-    elements['settings-panel-data'].append(elements['management-area-control']);
+    elements['desktop-management-area'].append(elements['management-area-control']);
     let editorOpen = false;
     const document = { body: { inert: false }, addEventListener() {}, querySelector: () => editorOpen ? {} : null, querySelectorAll: () => [], getElementById: id => elements[id] };
     let saveResult = { status: 'ok' };

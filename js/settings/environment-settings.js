@@ -74,9 +74,7 @@
 	const electronAPI = window.electronAPI;
 	if (electronAPI && typeof electronAPI.onOpenEnvironmentSettings === `function`) {
 		const areaSection = document.getElementById(`desktop-management-area`);
-		const areaControl = document.getElementById(`management-area-control`);
-		if (areaSection && areaControl) {
-			areaSection.append(areaControl);
+		if (areaSection) {
 			areaSection.hidden = false;
 			bindManagementAreaControls(closeEnvironmentSettings);
 		}
