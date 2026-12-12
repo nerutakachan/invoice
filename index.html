@@ -37,10 +37,6 @@
               <i data-lucide="save" aria-hidden="true"></i>
               <span id="storage-save-label">メモリに保存</span>
             </button>
-            <button type="button" class="btn btn-secondary" onclick="openSettingsModal()" aria-haspopup="dialog">
-              <i data-lucide="settings" aria-hidden="true"></i>
-              <span>設定</span>
-            </button>
             <button type="button" class="btn btn-secondary" onclick="exportCsv()">
               <i data-lucide="download" aria-hidden="true"></i>
               <span>CSV出力</span>
@@ -60,6 +56,13 @@
             <span id="account-menu-button-label">ログイン</span>
           </button>
           <span id="header-account-status" aria-live="polite"></span>
+          <button type="button" class="btn btn-secondary header-settings-btn" onclick="openSettingsModal()"
+            title="設定" aria-label="設定" aria-haspopup="dialog" aria-controls="settings-modal-dialog">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 2h.5a2 2 0 0 1 2 2v.2a2 2 0 0 0 1 1.73l.43.25a2 2 0 0 0 2 0l.18-.1a2 2 0 0 1 2.73.73l.25.43a2 2 0 0 1-.73 2.73l-.18.1a2 2 0 0 0-1 1.73v.5a2 2 0 0 0 1 1.73l.18.1a2 2 0 0 1 .73 2.73l-.25.43a2 2 0 0 1-2.73.73l-.18-.1a2 2 0 0 0-2 0l-.43.25a2 2 0 0 0-1 1.73v.2a2 2 0 0 1-2 2h-.5a2 2 0 0 1-2-2v-.2a2 2 0 0 0-1-1.73l-.43-.25a2 2 0 0 0-2 0l-.18.1a2 2 0 0 1-2.73-.73l-.25-.43a2 2 0 0 1 .73-2.73l.18-.1a2 2 0 0 0 1-1.73v-.5a2 2 0 0 0-1-1.73l-.18-.1a2 2 0 0 1-.73-2.73l.25-.43a2 2 0 0 1 2.73-.73l.18.1a2 2 0 0 0 2 0l.43-.25a2 2 0 0 0 1-1.73V4a2 2 0 0 1 2-2z"/>
+              <circle cx="12" cy="12" r="3"/>
+            </svg>
+          </button>
           <span id="header-license-status" hidden>購入済み</span>
         </div>
       </div>

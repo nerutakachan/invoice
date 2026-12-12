@@ -91,7 +91,24 @@
 	justify-content: flex-end;
 	gap: var(--space-sm);
 	min-width: 0;
-	max-width: min(18rem, 48vw);
+	max-width: min(20rem, 48vw);
+}
+
+.header-settings-btn {
+	flex: none;
+	min-width: 44px;
+	padding-inline: 0;
+}
+
+@media (max-width: 480px) {
+	.app-header-inner {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.header-account-area {
+		grid-row: 1;
+		justify-self: end;
+		max-width: 100%;
+	}
 }
 
 #open-account-menu {
