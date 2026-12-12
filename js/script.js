@@ -37,7 +37,6 @@ async function initApp() {
 	}
 
 	if (window.electronAPI?.storage?.loadAtStartup) await restoreOnElectronStartup();
-	renderManagementAreaSelector();
 
 	if (window.notebookAppApi && typeof window.notebookAppApi.notifyAppReady === `function`) {
 		window.notebookAppApi.notifyAppReady();

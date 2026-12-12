@@ -7,19 +7,6 @@ function initializeCustomerUI() {
 	renderCustomerManager();
 }
 
-function resetCustomerAccountView() {
-	selectedCustomerId = editingCustomerId = customerPickerReturnFocus = null;
-	for (const id of [`customer-search`, `customer-picker-search`]) {
-		const search = document.getElementById(id);
-		if (search) search.value = ``;
-	}
-	const picker = document.getElementById(`customer-picker-backdrop`);
-	if (picker) picker.hidden = true;
-	setCustomerFormValues(null);
-	renderCustomerManager();
-	renderCustomerPicker();
-}
-
 function renderCustomerManager() {
 	const list = document.getElementById(`customer-manager-list`);
 	const detail = document.getElementById(`customer-detail-panel`);

@@ -126,11 +126,3 @@
 	background: currentColor;
 }
 
-#management-area-create-dialog:not([open]) {
-	display: none;
-}
-
-#management-area-create-dialog::backdrop {
-	background-color: var(--scrim-bg);
-}
-

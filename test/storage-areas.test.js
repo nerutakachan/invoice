@@ -59,9 +59,9 @@ function tempDirectories(t) {
   }));
 }
 
-function renderer(source, saveThrough, desktop = false) {
+function renderer(source, saveThrough) {
   const context = createContext({
-    input: JSON.stringify(source), crypto: webcrypto, desktop,
+    input: JSON.stringify(source), crypto: webcrypto,
     saveThrough: saveThrough && (data => saveThrough(structuredClone(data)))
   });
   const scripts = [
@@ -69,35 +69,25 @@ function renderer(source, saveThrough, desktop = false) {
     'js/common/id.js',
     'js/management/owner-manager.js', 'js/management/area-manager.js', 'js/invoice/invoice-manager.js', 'js/invoice/invoice-ui.js',
     'js/customer/customer-manager.js', 'js/customer/customer-ui.js', 'js/issuer/issuer.js', 'js/issuer/issuer-invoice.js', 'js/issuer/issuer-image.js', 'js/storage/storage-data.js',
-    'js/storage/storage-persistence.js', 'js/storage/storage-restore.js', 'js/settings/environment-settings.js'
+    'js/storage/storage-persistence.js', 'js/storage/storage-restore.js'
   ];
   runInContext(`
     const pane = () => ({
       options: [], innerHTML: '', hidden: true, value: '', add(option) { this.options.push(option); },
-      get selectedOptions() { return this.options.filter(option => option.value === this.value); },
       replaceChildren(...options) { this.options = options; },
-      append(child) { child.parent = this; }, addEventListener() {}, querySelector: () => null, querySelectorAll: () => []
+      addEventListener() {}, querySelector: () => null, querySelectorAll: () => []
     });
     const elements = Object.fromEntries([
-      'management-area-select', 'management-area-control', 'invoice-list', 'company-settings-root',
-      'meta-issuer-source', 'meta-issuer-bank-account', 'invoice-transition-backdrop', 'customer-manager-list', 'customer-picker-list',
-      'desktop-management-area', 'management-area-create-btn',
-      'environment-settings-backdrop', 'environment-settings-dialog'
+      'invoice-list', 'company-settings-root', 'meta-issuer-source', 'meta-issuer-bank-account',
+      'invoice-transition-backdrop', 'customer-manager-list', 'customer-picker-list'
     ].map(id => [id, pane()]));
-    elements['desktop-management-area'].append(elements['management-area-control']);
-    let editorOpen = false;
-    const document = { body: { inert: false }, addEventListener() {}, querySelector: () => editorOpen ? {} : null, querySelectorAll: () => [], getElementById: id => elements[id] };
-    let saveResult = { status: 'ok' };
-    let openEnvironment;
-    const savedSnapshots = [];
+    const document = { body: { inert: false }, addEventListener() {}, querySelector: () => null, querySelectorAll: () => [], getElementById: id => elements[id] };
     const window = {
       alert() {}, confirm: () => true, addEventListener() {},
       electronAPI: { storage: { save(data) {
-        savedSnapshots.push(data);
-        return saveThrough ? saveThrough(data) : Promise.resolve(saveResult);
+        return saveThrough ? saveThrough(data) : Promise.resolve({ status: 'ok' });
       } } }
     };
-    if (desktop) window.electronAPI.onOpenEnvironmentSettings = callback => { openEnvironment = callback; };
     class Option { constructor(text, value) { this.textContent = text; this.value = value; } }
     const escapeHtml = value => String(value ?? '');
     const syncFormControlsFromState = () => syncIssuerInvoiceSelectors();
@@ -183,29 +173,26 @@ test('複数領域のバックアップと復元ジャーナルでDBと画像を
 test('旧形式の複数領域では所属不明の顧客を操作せず、保存データ自体を保持する', async t => {
   const { current } = tempDirectories(t);
   const original = snapshot(2);
+  original.userEnvironmentSettings.lastManagementAreaId = original.areas[1].id;
   storage(current).save(original);
   const ipc = connectStorage(current);
   const loaded = await ipc('startup-load');
   assert.equal(loaded.status, 'ok');
   const render = renderer(loaded.data);
   assert.equal(render('restoreStorageDataAtStartup(source)').valid, true);
-  render('renderManagementAreaSelector(); renderInvoiceList(); renderCompanySettings(); syncIssuerInvoiceSelectors()');
-  assert.equal(render('elements["management-area-control"].hidden'), false);
-  assert.equal(render('elements["management-area-select"].value'), original.areas[0].id);
-  assert.match(render('elements["invoice-list"].innerHTML'), new RegExp(original.invoices[0].id));
-  assert.doesNotMatch(render('elements["invoice-list"].innerHTML'), new RegExp(original.invoices[1].id));
-  assert.match(render('elements["company-settings-root"].innerHTML'), /発行者 1/);
-  assert.doesNotMatch(render('elements["company-settings-root"].innerHTML'), /発行者 2/);
-  assert.deepEqual(render('elements["meta-issuer-source"].options.map(option => option.value)'), ['', original.issuers[0].id]);
-  assert.equal(render('requestManagementAreaSwitch(source.areas[1].id)'), true);
+  render('renderInvoiceList(); renderCompanySettings(); syncIssuerInvoiceSelectors()');
+  assert.equal(render('activeManagementAreaId'), original.areas[1].id);
+  assert.match(render('elements["invoice-list"].innerHTML'), new RegExp(original.invoices[1].id));
+  assert.doesNotMatch(render('elements["invoice-list"].innerHTML'), new RegExp(original.invoices[0].id));
+  assert.match(render('elements["company-settings-root"].innerHTML'), /発行者 2/);
+  assert.doesNotMatch(render('elements["company-settings-root"].innerHTML'), /発行者 1/);
+  assert.deepEqual(render('elements["meta-issuer-source"].options.map(option => option.value)'), ['', original.issuers[1].id]);
   assert.deepEqual(render('listInvoiceRecords().map(record => record.id)'), [original.invoices[1].id]);
   assert.deepEqual(render('listActiveIssuers().map(issuer => issuer.id)'), [original.issuers[1].id]);
   assert.deepEqual(render('listCustomers("")'), []);
   assert.deepEqual(render(`[getCustomerById(source.customers[0].id), updateCustomer(source.customers[0].id, {name:'変更'}),
     deleteCustomer(source.customers[0].id), createCustomer({name:'新規'})]`), [null, null, false, null]);
-  assert.deepEqual(render('buildStorageDataForSave().data'), {
-    ...original, userEnvironmentSettings: { lastManagementAreaId: original.areas[1].id }
-  });
+  assert.deepEqual(render('buildStorageDataForSave().data'), original);
   assert.equal((await ipc('startup-confirm', loaded.startupToken, true)).status, 'ok');
   assert.equal((await ipc('save', render('buildStorageDataForSave().data'))).status, 'ok');
 });
@@ -239,7 +226,7 @@ test('通常の復元操作と再起動確認で、複数領域のバックア�
 
 test('別領域の請求書IDでは開く・更新・削除ができず、新規登録は表示中の領域に属する', () => {
   const original = snapshot(2);
-  const render = renderer(original);
+  let render = renderer(original);
   assert.equal(render('restoreStorageDataAtStartup(source)').valid, true);
   assert.deepEqual(render(`[
     getInvoiceRecord(source.invoices[1].id),
@@ -247,7 +234,9 @@ test('別領域の請求書IDでは開く・更新・削除ができず、新規
     removeInvoiceRecord(source.invoices[1].id)
   ]`), [null, null, false]);
   assert.equal(render('openInvoiceRecord(source.invoices[1].id); currentInvoiceId'), null);
-  assert.equal(render('requestManagementAreaSwitch(source.areas[1].id)'), true);
+  original.userEnvironmentSettings.lastManagementAreaId = original.areas[1].id;
+  render = renderer(original);
+  assert.equal(render('restoreStorageDataAtStartup(source)').valid, true);
   assert.equal(render('saveInvoiceRecord(null, createNewInvoiceState()).areaId'), original.areas[1].id);
   assert.deepEqual(render('invoiceRecords.slice(0, 2)'), original.invoices);
 });
@@ -295,52 +284,13 @@ test('画像の読み込み中に領域が変わると、古い領域の画像�
     createCropDialog = () => { opened = true; };
     selectedIssuerId = source.issuers[0].id;
     openImageCropper(source.issuers[0].logo.dataUrl, 'logo', 'image.gif');
-    requestManagementAreaSwitch(source.areas[1].id);
+    activeManagementAreaId = source.areas[1].id;
     selectedIssuerId = source.issuers[1].id;
     pendingImage.onload();
     return opened;
   })()`);
   assert.equal(opened, false);
   assert.deepEqual(render('companyIssuers'), original.issuers);
-});
-
-test('領域切り替えでキャンセル・保存失敗は編集を保持し、保存成功は元の領域へ保存する', async () => {
-  const original = snapshot(2);
-  const render = renderer(original);
-  assert.equal(render('restoreStorageDataAtStartup(source)').valid, true);
-  render(`renderManagementAreaSelector(); setInvoiceBaseline(); appState.meta.subject = '編集中';`);
-  const switchArea = `elements['management-area-select'].value = source.areas[1].id;
-    handleManagementAreaSelection(elements['management-area-select']);`;
-  render(switchArea);
-  assert.equal(render('elements["management-area-select"].value'), original.areas[0].id);
-  render('cancelInvoiceTransition()');
-  assert.deepEqual(render('[activeManagementAreaId, appState.meta.subject]'), [original.areas[0].id, '編集中']);
-  render(switchArea);
-  render('storagePersistenceMode = "ready"; saveResult = { status: "error", message: "failed" }');
-  await render('saveAndContinueInvoiceTransition()');
-  assert.deepEqual(render('[activeManagementAreaId, appState.meta.subject]'), [original.areas[0].id, '編集中']);
-  assert.deepEqual(render('invoiceRecords'), original.invoices);
-  render('saveResult = { status: "ok" }');
-  await render('saveAndContinueInvoiceTransition()');
-  assert.equal(render('activeManagementAreaId'), original.areas[1].id);
-  assert.equal(render('invoiceRecords.at(-1).areaId'), original.areas[0].id);
-  assert.equal(render('invoiceRecords.at(-1).appState.meta.subject'), '編集中');
-  assert.equal(render('appState.meta.subject'), '');
-});
-
-test('発行者や入力フォームの編集中は切替を止め、請求書の破棄を選ぶと切り替える', async () => {
-  const original = snapshot(2);
-  const render = renderer(original);
-  assert.equal(render('restoreStorageDataAtStartup(source)').valid, true);
-  render('storagePersistenceMode = "ready"; beginIssuerStorageEdit(); companyIssuers[0].name = "編集中"');
-  assert.equal(render('requestManagementAreaSwitch(source.areas[1].id)'), false);
-  render('discardIssuerStorageChanges(); editorOpen = true');
-  assert.equal(render('requestManagementAreaSwitch(source.areas[1].id)'), false);
-  render('editorOpen = false; setInvoiceBaseline(); appState.meta.subject = "破棄する";');
-  assert.equal(render('requestManagementAreaSwitch(source.areas[1].id)'), true);
-  await render('discardAndContinueInvoiceTransition()');
-  assert.deepEqual(render('[activeManagementAreaId, appState.meta.subject, selectedIssuerId]'), [original.areas[1].id, '', null]);
-  assert.deepEqual(render('invoiceRecords'), original.invoices);
 });
 
 test('複数オーナーと登録先が存在しないデータを拒否する', () => {
@@ -355,106 +305,6 @@ test('複数オーナーと登録先が存在しないデータを拒否する',
   assert.ok(validateStorageData(wrongArea).errors.some(error => error.path === 'invoices[1].areaId'));
 });
 
-test('初回に入力を強制せず、空白名を拒否して固有IDの空の領域を作る', () => {
-  const original = snapshot(1);
-  const render = renderer(original);
-  assert.equal(render('restoreStorageDataAtStartup(source)').valid, true);
-  render('renderManagementAreaSelector()');
-  assert.equal(render('elements["management-area-control"].hidden'), false);
-  assert.equal(render('elements["management-area-select"].options.length'), 1);
-  assert.equal(render('requestManagementAreaCreation("")'), false);
-  assert.equal(render('requestManagementAreaCreation("  　 ")'), false);
-  assert.equal(render('managementAreas.length'), 1);
-  assert.equal(render('requestManagementAreaCreation("  法人  ")'), true);
-  const first = render('managementAreas.at(-1)');
-  assert.match(first.id, /^area_[a-f0-9]{32}$/);
-  assert.equal(first.name, '法人');
-  assert.equal(first.ownerId, original.owners[0].id);
-  assert.equal(render('activeManagementAreaId'), first.id);
-  assert.deepEqual(render('[listInvoiceRecords().length, listActiveIssuers().length, listCustomers("").length]'), [0, 0, 0]);
-  assert.equal(render('requestManagementAreaCreation("個人")'), true);
-  assert.equal(new Set(render('managementAreas.map(area => area.id)')).size, 3);
-  assert.equal(render('savedSnapshots.length'), 0);
-});
-
-test('作成の保存が完了するまで元の領域を保持し、作成と切り替えの選択状態を再起動で復元する', async t => {
-  const { current } = tempDirectories(t);
-  const original = snapshot(1);
-  original.userEnvironmentSettings.locale = 'ja';
-  storage(current).save(original);
-  const ipc = connectStorage(current);
-  const loaded = await ipc('startup-load');
-  assert.equal((await ipc('startup-confirm', loaded.startupToken, true)).status, 'ok');
-  let release;
-  let pendingWrite = new Promise(resolve => { release = resolve; });
-  const render = renderer(loaded.data, async data => {
-    await pendingWrite;
-    return ipc('save', data);
-  });
-  assert.equal(render('restoreStorageDataAtStartup(source)').valid, true);
-  render('storagePersistenceMode = "ready"');
-  assert.equal(render('requestManagementAreaCreation("別事業")'), true);
-  assert.equal(render('storageSaveInProgress'), true);
-  assert.equal(render('activeManagementAreaId'), original.areas[0].id);
-  assert.equal(render('managementAreas.length'), 1);
-  assert.equal(render('requestManagementAreaCreation("重複操作")'), false);
-  assert.deepEqual(storage(current).load().data, original);
-  release();
-  await new Promise(setImmediate);
-  const createdId = render('activeManagementAreaId');
-  const saved = storage(current).load().data;
-  assert.equal(saved.areas[1].id, createdId);
-  assert.equal(saved.userEnvironmentSettings.lastManagementAreaId, createdId);
-  assert.equal(saved.userEnvironmentSettings.locale, 'ja');
-  assert.deepEqual(saved.invoices, original.invoices);
-  assert.deepEqual(saved.issuers, original.issuers);
-  assert.deepEqual(saved.customers, original.customers);
-  const restarted = renderer(saved);
-  assert.equal(restarted('restoreStorageDataAtStartup(source)').valid, true);
-  assert.equal(restarted('activeManagementAreaId'), createdId);
-  pendingWrite = Promise.resolve();
-  assert.equal(render('requestManagementAreaSwitch(source.areas[0].id)'), true);
-  await new Promise(setImmediate);
-  const switched = renderer(storage(current).load().data);
-  assert.equal(switched('restoreStorageDataAtStartup(source)').valid, true);
-  assert.equal(switched('activeManagementAreaId'), original.areas[0].id);
-});
-
-test('作成をキャンセルした場合と、破棄を選んだ後の領域保存に失敗した場合は編集中の内容を残す', async () => {
-  const original = snapshot(1);
-  const render = renderer(original);
-  assert.equal(render('restoreStorageDataAtStartup(source)').valid, true);
-  render('storagePersistenceMode = "ready"; setInvoiceBaseline(); appState.meta.subject = "編集中の下書き"');
-  assert.equal(render('requestManagementAreaCreation("新しい領域")'), true);
-  render('cancelInvoiceTransition()');
-  assert.equal(render('savedSnapshots.length'), 0);
-  assert.equal(render('requestManagementAreaCreation("新しい領域")'), true);
-  render('saveResult = { status: "error" }');
-  assert.equal(await render('discardAndContinueInvoiceTransition()'), false);
-  assert.deepEqual(render('[activeManagementAreaId, managementAreas.length, appState.meta.subject, getInvoiceIsDirty()]'),
-    [original.areas[0].id, 1, '編集中の下書き', true]);
-  assert.deepEqual(render('buildStorageDataForSave().data'), original);
-});
-
-test('作成前に保存を選ぶと下書きを元の領域へ保存し、領域保存が失敗しても編集内容は残る', async () => {
-  const original = snapshot(1);
-  let failCreation = true;
-  const render = renderer(original, data => Promise.resolve({
-    status: failCreation && data.areas.length > 1 ? 'error' : 'ok'
-  }));
-  assert.equal(render('restoreStorageDataAtStartup(source)').valid, true);
-  render('storagePersistenceMode = "ready"; setInvoiceBaseline(); appState.meta.subject = "保存する下書き"');
-  assert.equal(render('requestManagementAreaCreation("新しい領域")'), true);
-  assert.equal(await render('saveAndContinueInvoiceTransition()'), false);
-  assert.deepEqual(render('[activeManagementAreaId, managementAreas.length, appState.meta.subject, invoiceRecords.at(-1).areaId]'),
-    [original.areas[0].id, 1, '保存する下書き', original.areas[0].id]);
-  failCreation = false;
-  render('appState.meta.subject = "再試行"; requestManagementAreaCreation("新しい領域")');
-  assert.equal(await render('saveAndContinueInvoiceTransition()'), true);
-  assert.equal(render('managementAreas.length'), 2);
-  assert.equal(render('invoiceRecords.at(-1).appState.meta.subject'), '再試行');
-});
-
 test('記憶した領域が存在しない場合は最初の領域を選び、他の利用者設定を保持する', () => {
   const original = snapshot(2);
   original.userEnvironmentSettings = { lastManagementAreaId: id('area', 99), locale: 'ja' };
@@ -463,21 +313,6 @@ test('記憶した領域が存在しない場合は最初の領域を選び、�
   assert.equal(render('activeManagementAreaId'), original.areas[0].id);
   assert.deepEqual(render('buildStorageDataForSave().data.userEnvironmentSettings'),
     { lastManagementAreaId: original.areas[0].id, locale: 'ja' });
-});
-
-test('切り替えの記録に失敗すると、領域・選択欄・下書きを切り替えない', async () => {
-  const original = snapshot(2);
-  original.userEnvironmentSettings.lastManagementAreaId = original.areas[0].id;
-  const render = renderer(original);
-  assert.equal(render('restoreStorageDataAtStartup(source)').valid, true);
-  render(`renderManagementAreaSelector(); storagePersistenceMode = "ready"; setInvoiceBaseline();
-    appState.meta.subject = "未保存"; saveResult = { status: "error" };`);
-  render(`elements["management-area-select"].value = source.areas[1].id;
-    handleManagementAreaSelection(elements["management-area-select"]);`);
-  assert.equal(await render('discardAndContinueInvoiceTransition()'), false);
-  assert.deepEqual(render('[activeManagementAreaId, elements["management-area-select"].value, appState.meta.subject]'),
-    [original.areas[0].id, original.areas[0].id, '未保存']);
-  assert.deepEqual(render('buildStorageDataForSave().data'), original);
 });
 
 test('メモリ内では顧客の一覧・検索・取得・更新・削除・請求書への適用を所属で制限する', () => {
@@ -489,7 +324,11 @@ test('メモリ内では顧客の一覧・検索・取得・更新・削除・�
     return customer;
   })()`);
   assert.match(render('elements["customer-manager-list"].innerHTML'), /甲の顧客/);
-  assert.equal(render('requestManagementAreaCreation("別のアカウント")'), true);
+  render(`const secondArea = { id: createManagementId('area'), ownerId: sessionOwner.id };
+    managementAreas.push(secondArea);
+    activeManagementAreaId = secondArea.id;
+    renderCustomerManager();
+    renderCustomerPicker();`);
   assert.doesNotMatch(render('elements["customer-manager-list"].innerHTML'), /甲の顧客/);
   assert.doesNotMatch(render('elements["customer-picker-list"].innerHTML'), /甲の顧客/);
   render('const otherId = ' + JSON.stringify(first.id));
@@ -509,7 +348,9 @@ test('メモリ内では顧客の一覧・検索・取得・更新・削除・�
 test('新形式は領域別の業務設定を保持し、旧形式との混在を拒否する', () => {
   const render = renderer(snapshot(1));
   render(`businessSettingsByArea[activeManagementAreaId] = { rate: 10 };
-    requestManagementAreaCreation('別アカウント');
+    const secondArea = { id: createManagementId('area'), ownerId: sessionOwner.id };
+    managementAreas.push(secondArea);
+    activeManagementAreaId = secondArea.id;
     businessSettingsByArea[activeManagementAreaId] = { rate: 8 };
     createCustomer({name:'テスト顧客'});`);
   const { valid, data } = render('buildStorageDataForSave()');
@@ -728,7 +569,7 @@ function accountBackupSnapshot() {
   return data;
 }
 
-test('デスクトップの保存・管理の選択値と表示名が、形式1・2の起動時選択と一致する', async t => {
+test('形式1・2は起動時に従来の領域を開き、請求書保存で別領域を保持する', async t => {
   for (const version of [1, 2]) {
     for (const scenario of ['一件', '前回の選択あり', '前回のIDが無効']) {
       await t.test(`形式${version} ${scenario}`, async t => {
@@ -749,68 +590,36 @@ test('デスクトップの保存・管理の選択値と表示名が、形式1�
         }
         storage(current).save(data);
         const originalImages = Object.entries(fileHashes(current)).filter(([path]) => path.startsWith('images'));
-        const firstName = 'データ 1';
-        const value = (area, name) => [area, area, name];
-        const currentChoice = render => render(`[activeManagementAreaId, elements['management-area-select'].value,
-          elements['management-area-select'].selectedOptions[0]?.textContent]`);
-        let failSave = false;
+        const index = scenario === '前回の選択あり' ? 1 : 0;
+        const expectedArea = data.areas[index].id;
+        const expectedInvoice = data.invoices[index].id;
         async function start() {
           const ipc = connectStorage(current);
           const loaded = await ipc('startup-load');
-          const render = renderer(loaded.data, snapshot => failSave ? { status: 'error' } : ipc('save', snapshot), true);
+          const render = renderer(loaded.data, snapshot => ipc('save', snapshot));
           assert.equal(render('restoreStorageDataAtStartup(source)').valid, true);
           assert.equal((await ipc('startup-confirm', loaded.startupToken, true)).status, 'ok');
-          render('storagePersistenceMode = "ready"; renderManagementAreaSelector()');
-          assert.equal(render(`elements['management-area-control'].parent === elements['desktop-management-area']`), true);
-          assert.equal(render(`elements['management-area-control'].hidden`), false);
+          render('storagePersistenceMode = "ready"');
+          assert.equal(render('activeManagementAreaId'), expectedArea);
+          assert.deepEqual(render('listInvoiceRecords().map(record => record.id)'), [expectedInvoice]);
           return render;
         }
-        const initial = scenario === '前回の選択あり' ? value(data.areas[1].id, '第二アカウント') : value(data.areas[0].id, firstName);
+        const original = storage(current).load().data;
         const render = await start();
-        assert.deepEqual(currentChoice(render), initial);
-        assert.deepEqual(currentChoice(await start()), initial);
-        if (scenario !== '前回の選択あり') return;
-
-        const choose = index => render(`openEnvironment(); elements['management-area-select'].value = source.areas[${index}].id;
-          elements['management-area-select'].onchange()`);
-        const previous = currentChoice(render);
-        render(`openInvoiceRecord(source.invoices[1].id); appState.meta.subject = '編集中の請求書'`);
-        choose(0);
-        assert.deepEqual(render(`[elements['environment-settings-backdrop'].hidden, elements['invoice-transition-backdrop'].hidden]`), [true, false]);
-        render('cancelInvoiceTransition()');
-        assert.deepEqual(currentChoice(render), previous);
-        assert.equal(render('appState.meta.subject'), '編集中の請求書');
-
-        failSave = true;
-        choose(0);
-        await render('saveAndContinueInvoiceTransition()');
-        assert.deepEqual(currentChoice(render), previous);
-        assert.equal(render(`elements['invoice-transition-backdrop'].hidden`), false);
-        assert.equal(render('appState.meta.subject'), '編集中の請求書');
-        await render('discardAndContinueInvoiceTransition()');
-        assert.deepEqual(currentChoice(render), previous);
-        assert.equal(render('appState.meta.subject'), '編集中の請求書');
-        assert.deepEqual(storage(current).load().data, data);
-
-        failSave = false;
-        choose(0);
-        await render('saveAndContinueInvoiceTransition()');
-        const first = value(data.areas[0].id, firstName);
-        assert.deepEqual(currentChoice(render), first);
-        assert.deepEqual(currentChoice(await start()), first);
+        render('openInvoiceRecord(source.invoices[' + index + '].id); appState.meta.subject = "保存した請求書"');
+        assert.equal(await render('saveCurrentInvoice()'), true);
         const saved = storage(current).load().data;
-        assert.equal(saved.invoices[1].appState.meta.subject, '編集中の請求書');
-        assert.deepEqual(saved.invoices[0], data.invoices[0]);
-        assert.deepEqual(saved.customers, data.customers);
-        assert.deepEqual(saved.issuers, data.issuers);
+        assert.equal(saved.schemaVersion, version);
+        assert.deepEqual(saved.areas, original.areas);
+        assert.deepEqual(saved.customers, original.customers);
+        assert.deepEqual(saved.issuers, original.issuers);
+        assert.deepEqual(saved.businessSettingsByArea, original.businessSettingsByArea);
+        assert.deepEqual(saved.businessSettings, original.businessSettings);
+        assert.deepEqual(saved.invoices.filter(invoice => invoice.areaId !== expectedArea),
+          original.invoices.filter(invoice => invoice.areaId !== expectedArea));
         assert.deepEqual(Object.entries(fileHashes(current)).filter(([path]) => path.startsWith('images')), originalImages);
-
-        render(`appState.meta.subject = '破棄する編集'`);
-        choose(1);
-        await render('discardAndContinueInvoiceTransition()');
-        assert.deepEqual(currentChoice(render), previous);
-        assert.deepEqual(currentChoice(await start()), previous);
-        assert.deepEqual(storage(current).load().data.invoices, saved.invoices);
+        const restarted = await start();
+        assert.equal(restarted('listInvoiceRecords()[0].appState.meta.subject'), '保存した請求書');
       });
     }
   }

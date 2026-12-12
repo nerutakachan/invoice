@@ -702,16 +702,6 @@
           </section>
           <section class="settings-panel" id="environment-panel-storage" role="tabpanel" aria-labelledby="environment-tab-storage" hidden>
             <h3>保存・管理</h3>
-            <div id="desktop-management-area" hidden>
-              <h4>このPCで開くデータ</h4>
-              <div id="management-area-control" hidden>
-                <div class="management-area-actions">
-                  <label for="management-area-select">使用するデータ</label>
-                  <select id="management-area-select" class="carbon-input"></select>
-                  <button type="button" class="btn btn-secondary btn-sm" id="management-area-create-btn">新規作成</button>
-                </div>
-              </div>
-            </div>
             <div id="storage-location-settings" hidden>
               <h4>管理用フォルダ</h4>
               <p id="storage-location-directory" style="overflow-wrap: anywhere;">未設定</p>
@@ -801,22 +791,6 @@
       </div>
     </section>
   </div>
-
-  <dialog id="management-area-create-dialog" class="modal-dialog invoice-transition-dialog no-print" aria-labelledby="management-area-create-title">
-    <form onsubmit="handleManagementAreaCreation(event)">
-      <div class="modal-header">
-        <h2 id="management-area-create-title" class="modal-title">データの新規作成</h2>
-      </div>
-      <div class="modal-body">
-        <label for="management-area-name">データ名</label>
-        <input id="management-area-name" class="carbon-input" type="text" autocomplete="off" required autofocus oninput="this.setCustomValidity('')">
-      </div>
-      <div class="modal-footer invoice-transition-actions">
-        <button type="button" class="btn btn-secondary" onclick="this.closest('dialog').close()">キャンセル</button>
-        <button type="submit" class="btn btn-primary">作成</button>
-      </div>
-    </form>
-  </dialog>
 
   <div id="invoice-transition-backdrop" class="modal-backdrop no-print invoice-transition-backdrop" hidden>
     <section class="modal-dialog invoice-transition-dialog" role="dialog" aria-modal="true" aria-labelledby="invoice-transition-title">

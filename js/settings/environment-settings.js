@@ -73,11 +73,6 @@
 
 	const electronAPI = window.electronAPI;
 	if (electronAPI && typeof electronAPI.onOpenEnvironmentSettings === `function`) {
-		const areaSection = document.getElementById(`desktop-management-area`);
-		if (areaSection) {
-			areaSection.hidden = false;
-			bindManagementAreaControls(closeEnvironmentSettings);
-		}
 		const unsubscribe = electronAPI.onOpenEnvironmentSettings(openEnvironmentSettings);
 		if (typeof unsubscribe === `function`) window.addEventListener(`unload`, unsubscribe, { once: true });
 	}
