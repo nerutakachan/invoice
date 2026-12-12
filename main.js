@@ -5,12 +5,13 @@ const { registerStorageIpc } = require('./electron/storage/storage-ipc');
 const { registerStorageLocationIpc, getStartupStorageLocation, inspectDatabaseFile, createRestoreLocationSettings } = require('./electron/storage/storage-location');
 const { createRestoreJournal } = require('./electron/storage/storage-restore');
 const { finishRestore } = require('./electron/restore-completion');
+const { registerLicenseIpc } = require('./electron/license/license-ipc');
 
 const invoicePage = path.join(__dirname, 'index.html');
 let mainWindow;
 let finishingRestore = false;
 
-function createWindow(resetStorageStartup) {
+function createWindow(resetStorageStartup, importLicense) {
 	const win = new BrowserWindow({
 		width: 1400,
 		height: 900,
@@ -56,6 +57,10 @@ function createWindow(resetStorageStartup) {
 				{
 					label: '環境設定…',
 					click: openRendererMenu('open-environment-settings')
+				},
+				{
+					label: 'ライセンスを取り込む…',
+					click: () => importLicense(win).catch(console.error)
 				}
 			]
 		},
@@ -145,10 +150,11 @@ else app.whenReady().then(async () => {
 			try { return restoreJournal.blocksLocationChange(); } catch { return true; }
 		}
 	});
-	createWindow(resetStorageStartup);
+	const importLicense = registerLicenseIpc(ipcMain, { ...storageSender, dialog, userData });
+	createWindow(resetStorageStartup, importLicense);
 
 	app.on('activate', () => {
-		if (!finishingRestore && BrowserWindow.getAllWindows().length === 0) createWindow(resetStorageStartup);
+		if (!finishingRestore && BrowserWindow.getAllWindows().length === 0) createWindow(resetStorageStartup, importLicense);
 	});
 });
 

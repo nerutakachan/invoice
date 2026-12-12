@@ -1,6 +1,6 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
-function subscribeToMenu(channel, callback) {
+function subscribeToEvent(channel, callback) {
   if (typeof callback !== 'function') return () => {};
   const listener = () => callback();
   ipcRenderer.on(channel, listener);
@@ -9,9 +9,13 @@ function subscribeToMenu(channel, callback) {
 
 contextBridge.exposeInMainWorld('electronAPI', {
   print: () => ipcRenderer.send('print-invoice'),
-  onOpenEnvironmentSettings: callback => subscribeToMenu('open-environment-settings', callback),
-  onOpenAccountMenu: callback => subscribeToMenu('open-account-menu', callback),
-  onOpenUsageHelp: callback => subscribeToMenu('open-usage-help', callback),
+  onOpenEnvironmentSettings: callback => subscribeToEvent('open-environment-settings', callback),
+  onOpenAccountMenu: callback => subscribeToEvent('open-account-menu', callback),
+  onOpenUsageHelp: callback => subscribeToEvent('open-usage-help', callback),
+  license: {
+    isPurchased: () => ipcRenderer.invoke('invoice-license:status'),
+    onUpdated: callback => subscribeToEvent('invoice-license:updated', callback)
+  },
   storage: {
     save: (data) => ipcRenderer.invoke('invoice-storage:save', data),
     load: () => ipcRenderer.invoke('invoice-storage:load'),

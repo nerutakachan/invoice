@@ -14,18 +14,27 @@
 	const dialog = document.getElementById(`account-menu-dialog`);
 	if (!trigger || !dialog) return;
 
-	function renderAccountState({ name = ``, purchased = false } = {}) {
+	function renderAccountState({ name = `` } = {}) {
 		const buttonLabel = name || `ログイン`;
 		const status = name ? `ログイン済み` : `未ログイン`;
 		document.getElementById(`account-menu-button-label`).textContent = buttonLabel;
 		trigger.title = buttonLabel;
 		document.getElementById(`header-account-status`).textContent = status;
 		document.getElementById(`account-menu-status`).textContent = status;
-		const desktop = typeof window.electronAPI?.onOpenAccountMenu === `function`;
-		document.getElementById(`header-license-status`).hidden = !desktop || !purchased;
 	}
 
 	renderAccountState();
+	const license = window.electronAPI?.license;
+	async function showPurchaseStatus() {
+		try {
+			if (await license.isPurchased()) document.getElementById(`header-license-status`).hidden = false;
+		} catch { /* A failed status query leaves the current display intact. */ }
+	}
+	if (license) {
+		const unsubscribeLicense = license.onUpdated(showPurchaseStatus);
+		window.addEventListener(`unload`, unsubscribeLicense, { once: true });
+		void showPurchaseStatus();
+	}
 	document.getElementById(`account-menu-items`).replaceChildren(...items.map(text => {
 		const item = document.createElement(`li`);
 		const button = document.createElement(`button`);
