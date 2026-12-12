@@ -749,7 +749,7 @@ test('デスクトップの保存・管理の選択値と表示名が、形式1�
         }
         storage(current).save(data);
         const originalImages = Object.entries(fileHashes(current)).filter(([path]) => path.startsWith('images'));
-        const firstName = version === 1 ? '管理領域 1' : 'アカウント 1';
+        const firstName = 'データ 1';
         const value = (area, name) => [area, area, name];
         const currentChoice = render => render(`[activeManagementAreaId, elements['management-area-select'].value,
           elements['management-area-select'].selectedOptions[0]?.textContent]`);
