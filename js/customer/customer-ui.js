@@ -1,7 +1,7 @@
 let selectedCustomerId = null;
 let editingCustomerId = null;
 let customerPickerReturnFocus = null;
-const legacyCustomerScopeNotice = `旧形式の共通顧客は、アカウントへの移行が完了するまでこの画面で利用できません。`;
+const legacyCustomerScopeNotice = `複数の管理領域がある形式1の共通顧客は、形式2のアカウントに所属を割り当てて移行するまで、この画面では利用できません。`;
 
 function initializeCustomerUI() {
 	renderCustomerManager();

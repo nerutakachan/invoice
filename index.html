@@ -29,7 +29,7 @@
         </div>
         <div class="header-actions">
           <div id="management-area-control" hidden>
-            <label for="management-area-select">管理領域</label>
+            <label for="management-area-select">アカウント</label>
             <select id="management-area-select" class="carbon-input" onchange="handleManagementAreaSelection(this)"></select>
             <button type="button" class="btn btn-secondary btn-sm" onclick="openManagementAreaCreation()">新規作成</button>
           </div>
@@ -426,7 +426,7 @@
           <h3 class="modal-section-title">発行元情報</h3>
           <div class="modal-grid">
             <div class="field-block field-span-3 issuer-invoice-selector">
-              <label for="meta-issuer-source">登録済み発行者から適用</label>
+              <label for="meta-issuer-source">請求元を選択</label>
               <select id="meta-issuer-source" class="carbon-input" onchange="applyInvoiceIssuerSelection(this.value)">
                 <option value="">発行者を選択（手入力情報は保持）</option>
               </select>
@@ -561,7 +561,7 @@
       <div class="settings-modal-content">
         <nav class="settings-menu" aria-label="設定項目" role="tablist" aria-orientation="vertical">
           <button type="button" class="settings-menu-item is-active" id="settings-tab-invoice" role="tab" aria-selected="true" aria-controls="settings-panel-invoice" data-settings-section="invoice">請求書設定</button>
-          <button type="button" class="settings-menu-item" id="settings-tab-company" role="tab" aria-selected="false" aria-controls="settings-panel-company" data-settings-section="company">自社情報</button>
+          <button type="button" class="settings-menu-item" id="settings-tab-company" role="tab" aria-selected="false" aria-controls="settings-panel-company" data-settings-section="company">事業・個人管理</button>
           <button type="button" class="settings-menu-item" id="settings-tab-clients" role="tab" aria-selected="false" aria-controls="settings-panel-clients" data-settings-section="clients">取引先管理</button>
         </nav>
         <div class="settings-panel-wrap">
@@ -773,10 +773,10 @@
   <dialog id="management-area-create-dialog" class="modal-dialog invoice-transition-dialog no-print" aria-labelledby="management-area-create-title">
     <form onsubmit="handleManagementAreaCreation(event)">
       <div class="modal-header">
-        <h2 id="management-area-create-title" class="modal-title">管理領域の新規作成</h2>
+        <h2 id="management-area-create-title" class="modal-title">アカウントの新規作成</h2>
       </div>
       <div class="modal-body">
-        <label for="management-area-name">管理領域名</label>
+        <label for="management-area-name">アカウント名</label>
         <input id="management-area-name" class="carbon-input" type="text" autocomplete="off" required autofocus oninput="this.setCustomValidity('')">
       </div>
       <div class="modal-footer invoice-transition-actions">

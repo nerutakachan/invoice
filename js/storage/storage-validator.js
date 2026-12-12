@@ -26,6 +26,7 @@ function validateStorageData(data) {
 
 function validateStorageRecords(data) {
 	const accountScoped = data.schemaVersion === 2;
+	const areaLabel = accountScoped ? `アカウント` : `管理領域`;
 	const { EMPTY_INVOICE_META, isInvoiceEntryId, hydrateSavedState } = storageValidatorInvoiceData;
 	const errors = [];
 	const ids = new Set();
@@ -144,7 +145,7 @@ function validateStorageRecords(data) {
 	const areaIds = checkRecords(data.areas, `areas`, `area`, (area, path) => {
 		checkFields(area, path, [`ownerId`], ownerExists, `登録済みオーナーのID`, true);
 	});
-	if (Array.isArray(data.areas) && !data.areas.length) addError(`areas`, `管理領域は1件以上必要です。`);
+	if (Array.isArray(data.areas) && !data.areas.length) addError(`areas`, `${areaLabel}は1件以上必要です。`);
 	const areaExists = id => areaIds.has(id);
 	checkRecords(data.customers, `customers`, `customer`, (customer, path) => {
 		if (accountScoped) {
@@ -158,7 +159,7 @@ function validateStorageRecords(data) {
 		checkFields(customer, path, [`honorific`, `postalCode`, `address`, `phone`, `contactPerson`], text, `文字列`);
 	});
 	checkRecords(data.issuers, `issuers`, `issuer`, (issuer, path) => {
-		checkFields(issuer, path, [`areaId`], areaExists, `登録済み管理領域のID`, true);
+		checkFields(issuer, path, [`areaId`], areaExists, `登録済み${areaLabel}のID`, true);
 		checkFields(issuer, path, [`name`], text, `文字列`, true);
 		checkFields(issuer, path, [`type`, `representative`, `postalCode`, `address`, `phone`, `email`, `invoiceNumber`], text, `文字列`);
 		checkFields(issuer, path, [`sealDisplayWidth`], Number.isFinite, `数値`);
@@ -169,7 +170,7 @@ function validateStorageRecords(data) {
 		});
 	});
 	checkRecords(data.invoices, `invoices`, `inv`, (invoice, path) => {
-		checkFields(invoice, path, [`areaId`], areaExists, `登録済み管理領域のID`, true);
+		checkFields(invoice, path, [`areaId`], areaExists, `登録済み${areaLabel}のID`, true);
 		checkFields(invoice, path, [`createdAt`, `updatedAt`], text, `文字列`, true);
 		checkSnapshot(invoice.appState, `${path}.appState`);
 	});

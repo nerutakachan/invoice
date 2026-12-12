@@ -6,12 +6,23 @@ let managementAreas = [Object.freeze({
 let activeManagementAreaId = managementAreas[0].id;
 let rememberedManagementAreaId;
 
+function getManagementAreaLabel() {
+	return storageDataSchemaVersion === ACCOUNT_STORAGE_SCHEMA_VERSION ? `アカウント` : `管理領域`;
+}
+
 function renderManagementAreaSelector() {
 	const select = document.getElementById(`management-area-select`);
 	if (!select) return;
+	const term = getManagementAreaLabel();
+	const selectLabel = select.labels?.[0];
+	const dialogTitle = document.getElementById(`management-area-create-title`);
+	const nameLabel = document.getElementById(`management-area-name`)?.labels?.[0];
+	if (selectLabel) selectLabel.textContent = term;
+	if (dialogTitle) dialogTitle.textContent = `${term}の新規作成`;
+	if (nameLabel) nameLabel.textContent = `${term}名`;
 	select.replaceChildren();
 	for (const [index, area] of managementAreas.entries()) {
-		const name = (typeof area.name === `string` && area.name.trim()) || `管理領域 ${index + 1}`;
+		const name = (typeof area.name === `string` && area.name.trim()) || `${term} ${index + 1}`;
 		select.add(new Option(name, area.id));
 	}
 	select.value = activeManagementAreaId;
@@ -22,7 +33,7 @@ function canChangeManagementArea() {
 	if (storageSaveInProgress || invoiceSaveInProgress || pendingInvoiceTransition) return false;
 	if (!canLeaveIssuerSettings()) return false;
 	if (activeCropContext || document.querySelector(`#meta-modal-backdrop:not([hidden]), #customer-edit-form:not([hidden])`)) {
-		window.alert(`開いている編集画面を閉じてから管理領域を変更してください。`);
+		window.alert(`開いている編集画面を閉じてから${getManagementAreaLabel()}を切り替えてください。`);
 		return false;
 	}
 	return true;
@@ -64,7 +75,7 @@ function requestManagementAreaCreation(value) {
 		try {
 			id = createManagementId(`area`, candidate => managementAreas.some(area => area.id === candidate));
 		} catch {
-			window.alert(`管理領域を作成できませんでした。`);
+			window.alert(`${getManagementAreaLabel()}を作成できませんでした。`);
 			return false;
 		}
 		const area = Object.freeze({ id, name, ownerId: sessionOwner.id });
@@ -84,7 +95,7 @@ function handleManagementAreaCreation(event) {
 	event.preventDefault();
 	const name = document.getElementById(`management-area-name`);
 	if (!name.value.trim()) {
-		name.setCustomValidity(`管理領域名を入力してください。`);
+		name.setCustomValidity(`${getManagementAreaLabel()}名を入力してください。`);
 		name.reportValidity();
 		return;
 	}

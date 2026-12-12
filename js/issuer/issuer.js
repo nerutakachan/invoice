@@ -92,12 +92,12 @@ function renderCompanySettings() {
 			<span>${escapeHtml(issuer.name.trim() || `名称未設定`)}</span><small>${escapeHtml(issuer.type || `発行者`)}</small>
 		</button>`).join(``);
 	root.innerHTML = `
-		<div class="company-settings-heading"><div><h3>自社情報</h3><p>発行者ごとに情報、振込先、ロゴ、印影を管理します。${storagePersistenceMode === `memory` ? `変更内容はメモリ内で保持されます。` : `変更後は「変更を保存」を押してください。`}</p></div>
-			<button type="button" class="btn btn-primary btn-sm" data-issuer-add>発行者を追加</button></div>
+		<div class="company-settings-heading"><div><h3>事業・個人管理</h3><p>発行者ごとに情報、振込先、ロゴ、印影を管理します。${storagePersistenceMode === `memory` ? `変更内容はメモリ内で保持されます。` : `変更後は「変更を保存」を押してください。`}</p></div>
+			<button type="button" class="btn btn-primary btn-sm" data-issuer-add>事業・個人を追加</button></div>
 		${storagePersistenceMode === `memory` ? `` : `<div class="company-settings-heading"><span data-issuer-storage-status role="status"></span><div><button type="button" class="btn btn-secondary btn-sm" data-issuer-discard>変更を破棄</button> <button type="button" class="btn btn-primary btn-sm" data-issuer-save>変更を保存</button></div></div>`}
 		<div class="company-settings-layout">
 			<aside class="issuer-list" aria-label="発行者一覧">${issuerList || `<p class="settings-empty">発行者はまだ登録されていません。</p>`}</aside>
-			<div class="issuer-editor">${selected ? renderIssuerEditor(selected) : `<div class="settings-empty issuer-empty">発行者を追加するか、一覧から選択してください。</div>`}</div>
+			<div class="issuer-editor">${selected ? renderIssuerEditor(selected) : `<div class="settings-empty issuer-empty">「事業・個人を追加」を押すか、一覧から選択してください。</div>`}</div>
 		</div>`;
 	if (window.lucide && typeof window.lucide.createIcons === `function`) window.lucide.createIcons();
 	updateIssuerStorageNotice();
