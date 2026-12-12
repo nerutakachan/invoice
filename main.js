@@ -39,6 +39,9 @@ function createWindow(resetStorageStartup) {
 		if (details.isMainFrame && !details.isSameDocument) resetStorageStartup();
 	});
 	// 上部のアプリケーションメニュー
+	const openRendererMenu = channel => () => {
+		if (!win.isDestroyed()) win.webContents.send(channel);
+	};
 	const template = [
 		{
 			label: '表示',
@@ -52,9 +55,16 @@ function createWindow(resetStorageStartup) {
 			submenu: [
 				{
 					label: '環境設定…',
-					click: () => {
-						if (!win.isDestroyed()) win.webContents.send('open-environment-settings');
-					}
+					click: openRendererMenu('open-environment-settings')
+				}
+			]
+		},
+		{
+			label: 'アカウント',
+			submenu: [
+				{
+					label: 'アカウントメニューを開く',
+					click: openRendererMenu('open-account-menu')
 				}
 			]
 		}

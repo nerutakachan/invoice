@@ -27,9 +27,14 @@
             <span id="storage-startup-status" role="status" hidden></span>
           </p>
         </div>
-        <div id="desktop-current-account" aria-live="polite" hidden>
-          <span>このPCで使用中</span>
-          <strong id="desktop-current-account-name"></strong>
+        <div class="header-account-area">
+          <button type="button" class="btn btn-secondary" id="open-account-menu" aria-haspopup="dialog" aria-controls="account-menu-dialog">
+            <span id="account-menu-button-label">アカウント</span>
+          </button>
+          <div id="desktop-current-account" aria-live="polite" hidden>
+            <span>このPCで使用中</span>
+            <strong id="desktop-current-account-name"></strong>
+          </div>
         </div>
         <div class="header-actions">
           <div id="management-area-control" hidden>
@@ -640,6 +645,22 @@
   </div>
 
   <!-- Electron-only Environment Settings Screen (opened through the application menu) -->
+  <dialog id="account-menu-dialog" class="modal-dialog no-print" aria-labelledby="account-menu-title">
+    <div class="modal-header">
+      <div class="modal-title-wrap">
+        <h2 id="account-menu-title" class="modal-title">アカウント</h2>
+        <p id="account-menu-status" class="modal-subtitle"></p>
+      </div>
+      <form method="dialog">
+        <button type="submit" class="btn btn-secondary btn-sm" autofocus>閉じる</button>
+      </form>
+    </div>
+    <div class="modal-body">
+      <p class="account-menu-help">現在、クラウド機能は準備中です。</p>
+      <ul id="account-menu-items" class="account-menu-items"></ul>
+    </div>
+  </dialog>
+
   <div id="environment-settings-backdrop" class="modal-backdrop settings-modal-backdrop no-print" hidden>
     <section id="environment-settings-dialog" class="modal-dialog settings-modal-dialog" role="dialog" aria-modal="true" aria-labelledby="environment-settings-title">
       <header class="modal-header">
@@ -870,6 +891,7 @@
   <script src="js/customer/customer-ui.js"></script>
   <script src="js/settings/settings.js"></script>
   <script src="js/settings/environment-settings.js"></script>
+  <script src="js/settings/account-menu.js"></script>
   <script src="js/settings/storage-settings.js"></script>
   <script src="js/settings/backup-settings.js"></script>
   <script src="js/issuer/issuer.js"></script>
