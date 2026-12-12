@@ -17,12 +17,19 @@ const { createRestoreLocationSettings, inspectDatabaseFile } = require('../elect
 const { registerStorageIpc } = require('../electron/storage/storage-ipc');
 const { validateStorageData } = require('../js/storage/storage-validator');
 const { diagnoseLegacyAccounts } = require('../js/storage/legacy-account-diagnostic');
+const { createAccountMigrationCandidate, readLegacyMigrationSource } = require('../electron/storage/account-migration');
 
 const project = join(__dirname, '..');
 const time = '2026-01-01T00:00:00.000Z';
 const id = (prefix, n) => prefix + '_' + n.toString(16).padStart(32, '0');
 const logo = { dataUrl: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7' };
 const storage = directory => createSqliteStorage(directory, { validateStorageData });
+
+function fileHashes(directory) {
+  return Object.fromEntries(fs.readdirSync(directory, { recursive: true }).sort()
+    .filter(path => fs.lstatSync(join(directory, path)).isFile())
+    .map(path => [path, createHash('sha256').update(fs.readFileSync(join(directory, path))).digest('hex')]));
+}
 
 function snapshot(areaCount) {
   const owner = { id: id('owner', 1) };
@@ -522,30 +529,32 @@ test('旧形式の診断は参照先・未割当・履歴のIDを報告し、元
   legacy.invoices.push({ ...legacy.invoices[0], id: id('inv', 9),
     appState: { items: [], meta: { customerId: removedCustomerId } } });
   storage(current).save(legacy);
-  const files = () => Object.fromEntries(fs.readdirSync(current, { recursive: true }).sort()
-    .filter(path => fs.lstatSync(join(current, path)).isFile())
-    .map(path => [path, createHash('sha256').update(fs.readFileSync(join(current, path))).digest('hex')]));
-  const before = files();
+  const before = fileHashes(current);
   const command = spawnSync(process.execPath, [join(project, 'scripts/diagnose-legacy-accounts.js'), current], { encoding: 'utf8' });
   assert.equal(command.status, 0, command.stderr);
-  const report = JSON.parse(command.stdout);
+  const { assignmentTemplate, ...report } = JSON.parse(command.stdout);
   assert.deepEqual(report, diagnoseLegacyAccounts(legacy));
+  assert.equal(assignmentTemplate.sourceSha256, before['invoice.sqlite']);
+  assert.deepEqual(assignmentTemplate.customerAssignments, legacy.customers.map(customer => ({ customerId: customer.id, areaId: null })));
   assert.deepEqual(report.customers.map(row => row.candidateAreaId), [null, legacy.areas[2].id, null]);
   assert.ok(report.customers.every(row => row.requiresConfirmation));
   assert.deepEqual(report.historicalCustomerReferences, [{ customerId: removedCustomerId, areaIds: [legacy.areas[0].id] }]);
   assert.equal(report.businessSettings.candidateAreaId, null);
-  assert.deepEqual(files(), before);
+  assert.deepEqual(fileHashes(current), before);
   assert.deepEqual(storage(current).load().data, legacy);
 });
 
-test('SQLiteへの新形式の保存と既存バックアップ経路からの読み込みを拒否する', async t => {
+test('新形式を保存・読み込みできるが、異なる形式のDBへの書き込みと新形式の既存バックアップは拒否する', async t => {
   const { current, backups, source } = tempDirectories(t);
   const legacy = snapshot(1);
   const { businessSettings, ...data } = legacy;
   const scoped = { ...data, schemaVersion: 2, customers: [], businessSettingsByArea: { [legacy.areas[0].id]: businessSettings } };
   assert.equal(validateStorageData(scoped).valid, true);
-  assert.throws(() => storage(source).save(scoped), { code: 'SQLITE_UNSUPPORTED_COMMON_VERSION' });
-  assert.deepEqual(fs.readdirSync(source), []);
+  storage(source).save(scoped);
+  assert.deepEqual(storage(source).load().data, scoped);
+  assert.throws(() => storage(source).save(legacy), { code: 'SQLITE_UNSUPPORTED_COMMON_VERSION' });
+  await assert.rejects(createStorageBackup(source, backups), { code: 'SQLITE_UNSUPPORTED_SCHEMA' });
+  assert.deepEqual(fs.readdirSync(backups), []);
   storage(current).save(legacy);
   assert.throws(() => storage(current).save(scoped), { code: 'SQLITE_UNSUPPORTED_COMMON_VERSION' });
   assert.deepEqual(storage(current).load().data, legacy);
@@ -563,4 +572,121 @@ test('SQLiteへの新形式の保存と既存バックアップ経路からの�
   fs.writeFileSync(manifestPath, JSON.stringify(manifest));
   await assert.rejects(inspectStorageBackup(backup, inspectDatabaseFile), { code: 'SQLITE_UNSUPPORTED_COMMON_VERSION' });
   assert.deepEqual(storage(current).load().data, legacy);
+});
+
+async function migrationFixture(t) {
+  const paths = tempDirectories(t);
+  const legacy = snapshot(2);
+  legacy.customers.push({ ...legacy.customers[0], id: id('customer', 2), name: '参照されていない顧客' });
+  legacy.userEnvironmentSettings.lastManagementAreaId = legacy.areas[1].id;
+  storage(paths.current).save(legacy);
+  const config = createRestoreLocationSettings(paths.profile, project);
+  config.commit({ directory: paths.current }, null);
+  const { sourceSha256 } = await readLegacyMigrationSource(paths.current);
+  const plan = {
+    sourceSha256, businessSettingsAreaId: legacy.areas[0].id,
+    customerAssignments: legacy.customers.map((customer, index) => ({ customerId: customer.id, areaId: legacy.areas[index].id }))
+  };
+  return { ...paths, legacy, config, plan };
+}
+
+test('診断後に明示した所属だけで別フォルダに候補を作り、履歴と画像を保持する', async t => {
+  const { current, profile, restored, legacy, plan, config } = await migrationFixture(t);
+  const originalFiles = fileHashes(current);
+  const configFiles = fileHashes(profile);
+  const input = join(profile, 'assignments.json');
+  fs.writeFileSync(input, JSON.stringify(plan));
+  const command = spawnSync(process.execPath, [join(project, 'scripts/create-account-migration-candidate.js'), current, input], {
+    encoding: 'utf8', env: { ...process.env, TMP: restored, TEMP: restored, TMPDIR: restored }
+  });
+  assert.equal(command.status, 0, command.stderr);
+  const result = JSON.parse(command.stdout);
+  assert.equal(result.customerCount, 2);
+  const { data } = storage(result.directory).load();
+  assert.equal(data.schemaVersion, 2);
+  for (const field of ['owners', 'areas', 'issuers', 'invoices', 'userEnvironmentSettings']) {
+    assert.deepEqual(data[field], legacy[field], field);
+  }
+  assert.deepEqual(data.businessSettingsByArea, { [legacy.areas[0].id]: legacy.businessSettings });
+  assert.deepEqual(data.customers.map(customer => [customer.id, customer.areaId]), plan.customerAssignments.map(({customerId, areaId}) => [customerId, areaId]));
+  const candidateFiles = fileHashes(result.directory);
+  for (const name of Object.keys(originalFiles).filter(name => name.startsWith('images'))) {
+    assert.equal(candidateFiles[name], originalFiles[name]);
+  }
+  assert.deepEqual(fileHashes(current), originalFiles);
+  assert.equal(fileHashes(profile)['storage-location.json'], configFiles['storage-location.json']);
+  assert.equal(config.read().directory, current);
+
+  // The historical second-account invoice still records the old ID, but the live master lookup is filtered.
+  const render = renderer(data);
+  assert.equal(render('restoreStorageDataAtStartup(source)').valid, true);
+  assert.deepEqual(render('buildStorageDataForSave().data'), data);
+  assert.equal(render('getCustomerById(source.customers[0].id)'), null);
+  assert.equal(render('listCustomers("")[0].id'), data.customers[1].id);
+  render('openInvoiceRecord(source.invoices[1].id); applyCustomerToInvoice(source.customers[0].id)');
+  assert.equal(render('appState.meta.clientName'), legacy.invoices[1].appState.meta.clientName);
+});
+
+test('候補の作成前に未確定・重複・不明な所属先と診断後の変更を拒否する', async t => {
+  const { current, restored, legacy, plan } = await migrationFixture(t);
+  const migrate = input => createAccountMigrationCandidate(current, input, { temporaryRoot: restored });
+  const invalid = { code: 'INVALID_MIGRATION_ASSIGNMENTS' };
+  await assert.rejects(migrate({ ...plan, customerAssignments: plan.customerAssignments.slice(1) }), invalid);
+  await assert.rejects(migrate({ ...plan, customerAssignments: [...plan.customerAssignments, plan.customerAssignments[0]] }), invalid);
+  await assert.rejects(migrate({ ...plan, customerAssignments: [{ ...plan.customerAssignments[0], areaId: id('area', 9) }] }), invalid);
+  await assert.rejects(migrate({ ...plan, businessSettingsAreaId: null }), invalid);
+  storage(current).save({ ...legacy, businessSettings: { defaultTax: 8 } });
+  await assert.rejects(migrate(plan), { code: 'MIGRATION_SOURCE_CHANGED' });
+  assert.deepEqual(fs.readdirSync(restored), []);
+});
+
+test('候補の画像保存に失敗しても作業領域だけを片付け、元DB・画像・設定を維持する', async t => {
+  const { current, profile, restored, plan } = await migrationFixture(t);
+  const original = fileHashes(current);
+  const settings = fileHashes(profile);
+  const link = t.mock.method(fs, 'linkSync', () => { throw new Error('test image write failure'); });
+  try {
+    await assert.rejects(createAccountMigrationCandidate(current, plan, { temporaryRoot: restored }),
+      { code: 'SQLITE_IMAGE_WRITE_FAILED' });
+  } finally { link.mock.restore(); }
+  assert.deepEqual(fs.readdirSync(restored), []);
+  assert.deepEqual(fileHashes(current), original);
+  assert.deepEqual(fileHashes(profile), settings);
+});
+
+test('形式2のSQLite保存は外部キーと複数アカウントの設定を保持し、書き込み失敗時に元のスナップショットに戻す', async t => {
+  const { current, restored, plan } = await migrationFixture(t);
+  const { directory } = await createAccountMigrationCandidate(current, plan, { temporaryRoot: restored });
+  const store = storage(directory);
+  const original = store.load().data;
+  const [first, second] = original.areas;
+  const next = { ...original, businessSettingsByArea: { [first.id]: { rate: 8 }, [second.id]: { rate: 10 } } };
+  store.save(next, original);
+  assert.deepEqual(store.load().data, next);
+  const db = new DatabaseSync(join(directory, 'invoice.sqlite'));
+  try {
+    assert.equal(db.prepare('PRAGMA user_version').get().user_version, 2);
+    assert.equal(db.prepare('SELECT area_id FROM customers WHERE id = ?').get(next.customers[1].id).area_id, second.id);
+    assert.equal(db.prepare('PRAGMA foreign_key_list(account_business_settings)').get().table, 'areas');
+    db.exec(`CREATE TRIGGER test_save_failure BEFORE INSERT ON account_business_settings BEGIN SELECT RAISE(ABORT, 'test'); END;`);
+  } finally { db.close(); }
+  const failed = { ...next, customers: [], businessSettingsByArea: { [first.id]: { rate: 5 } } };
+  assert.throws(() => store.save(failed, next), /test/);
+  assert.deepEqual(store.load().data, next);
+  await assert.rejects(createStorageBackup(directory, restored), { code: 'SQLITE_UNSUPPORTED_SCHEMA' });
+});
+
+test('既存の形式1バックアップで形式2のDBを上書きしない', async t => {
+  const { current, profile, backups, restored, plan, config } = await migrationFixture(t);
+  const { directory } = await createAccountMigrationCandidate(current, plan, { temporaryRoot: restored });
+  const backup = (await createStorageBackup(current, backups)).directory;
+  const checked = await inspectStorageBackup(backup, inspectDatabaseFile);
+  config.commit({ directory }, config.read());
+  const journal = createRestoreJournal(profile, config, inspectDatabaseFile);
+  const before = fileHashes(directory);
+  await assert.rejects(journal.restore(checked, planStorageRestore(directory, directory, backup), config.read(), () => {}),
+    { code: 'SQLITE_UNSUPPORTED_SCHEMA' });
+  assert.deepEqual(fileHashes(directory), before);
+  assert.equal(config.read().directory, directory);
+  assert.equal(journal.hasJob(), false);
 });

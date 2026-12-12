@@ -46,7 +46,7 @@ async function restoreOnElectronStartup() {
 			setStoragePersistenceMode(`ready`);
 			show(`管理用フォルダにはデータベースがまだありません。`);
 		} else {
-			storageDataSchemaVersion = STORAGE_SCHEMA_VERSION;
+			storageDataSchemaVersion = loaded.schemaVersion ?? STORAGE_SCHEMA_VERSION;
 			setStoragePersistenceMode(`ready`);
 			show(`データベースに保存済みデータはありません。`);
 		}

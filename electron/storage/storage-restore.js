@@ -10,7 +10,7 @@ const {
   checkBackupDatabase, BACKUP_FORMAT_VERSION
 } = require('./storage-backup');
 const { createSqliteStorage } = require('./sqlite-storage');
-const { verifySqliteSchema, sqliteStorageError } = require('./sqlite-schema');
+const { verifySqliteSchema, sqliteStorageError, LEGACY_SQLITE_SCHEMA_VERSION } = require('./sqlite-schema');
 const { isStorageImagePath } = require('./image-storage');
 const { validateStorageData } = require('../../js/storage/storage-validator');
 
@@ -302,7 +302,7 @@ function createRestoreJournal(userData, locations, inspectDatabaseFile) {
           const db = new DatabaseSync(destination, { readOnly: true, allowExtension: false });
           try {
             db.exec('PRAGMA trusted_schema = OFF');
-            verifySqliteSchema(db);
+            verifySqliteSchema(db, LEGACY_SQLITE_SCHEMA_VERSION);
           } finally { db.close(); }
           const original = join(stage, SAVED_DATABASE);
           job.original = await describeFile(destination, DATABASE);

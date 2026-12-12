@@ -6,7 +6,7 @@ const { dirname, isAbsolute, join, relative, resolve, sep } = require('node:path
 const { backup, DatabaseSync } = require('node:sqlite');
 const { createSqliteStorage } = require('./sqlite-storage');
 const { isStorageImagePath } = require('./image-storage');
-const { verifySqliteSchema, sqliteStorageError } = require('./sqlite-schema');
+const { verifySqliteSchema, sqliteStorageError, LEGACY_SQLITE_SCHEMA_VERSION } = require('./sqlite-schema');
 const { validateStorageData } = require('../../js/storage/storage-validator');
 
 const BACKUP_FORMAT_VERSION = 1;
@@ -36,6 +36,7 @@ function checkBackupDatabase(directory) {
   const db = new DatabaseSync(join(directory, DATABASE_FILE), { readOnly: true });
   try {
     db.exec('PRAGMA trusted_schema = OFF');
+    verifySqliteSchema(db, LEGACY_SQLITE_SCHEMA_VERSION);
     const result = db.prepare('PRAGMA integrity_check').all();
     if (result.length !== 1 || result[0].integrity_check !== 'ok') {
       throw sqliteStorageError('SQLITE_CORRUPT_STORAGE', 'バックアップDBの整合性を確認できません。');
@@ -84,6 +85,9 @@ function readBackupManifest(directory) {
   if (!createdAt || !Number.isFinite(createdAt.getTime()) || manifest.createdAt !== createdAt.toISOString() ||
       !Number.isSafeInteger(manifest.schemaVersion) || manifest.schemaVersion < 1 || !Array.isArray(manifest.files)) {
     throw sqliteStorageError('INVALID_BACKUP_MANIFEST', 'manifest.json の作成日時、データ形式またはファイル一覧が不正です。');
+  }
+  if (manifest.schemaVersion !== LEGACY_SQLITE_SCHEMA_VERSION) {
+    throw sqliteStorageError('SQLITE_UNSUPPORTED_COMMON_VERSION', 'アカウント別形式のバックアップは現在の復元機能では利用できません。');
   }
 
   const files = new Map();
@@ -174,7 +178,7 @@ async function createStorageBackup(sourceDirectory, destinationDirectory) {
     const db = new DatabaseSync(sourceFile, { readOnly: true, allowExtension: false });
     try {
       db.exec('PRAGMA trusted_schema = OFF');
-      verifySqliteSchema(db);
+      verifySqliteSchema(db, LEGACY_SQLITE_SCHEMA_VERSION);
       directory = fs.mkdtempSync(join(destination, `invoice-backup-${stamp}-`));
       await backup(db, join(directory, DATABASE_FILE));
     } finally {

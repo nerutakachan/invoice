@@ -4,7 +4,10 @@ const { DatabaseSync } = require('node:sqlite');
 const { closeSync, openSync, statSync } = require('node:fs');
 const { dirname, resolve } = require('node:path');
 const { isDeepStrictEqual } = require('node:util');
-const { initializeSqliteSchema, verifySqliteSchema, sqliteStorageError } = require('./sqlite-schema');
+const {
+  initializeSqliteSchema, verifySqliteSchema, sqliteStorageError,
+  requireSupportedSqliteVersion, LEGACY_SQLITE_SCHEMA_VERSION, ACCOUNT_SQLITE_SCHEMA_VERSION
+} = require('./sqlite-schema');
 const { createImageStore } = require('./image-storage');
 
 // SQL identifiers come only from this fixed list, never from the data.
@@ -16,8 +19,17 @@ const COLLECTIONS = [
   { table: 'invoices', relation: 'areaId', column: 'area_id' }
 ];
 const SETTINGS = ['businessSettings', 'userEnvironmentSettings'];
-const SUPPORTED_COMMON_VERSION = 1;
-const ROOT_FIELDS = new Set(['schemaVersion', ...SETTINGS, ...COLLECTIONS.map(entry => entry.table)]);
+const ROOT_FIELDS = new Set(['schemaVersion', ...SETTINGS, 'businessSettingsByArea', ...COLLECTIONS.map(entry => entry.table)]);
+
+function collectionsFor(version) {
+  return version === ACCOUNT_SQLITE_SCHEMA_VERSION
+    ? COLLECTIONS.map(entry => entry.table === 'customers' ? { ...entry, relation: 'areaId', column: 'area_id' } : entry)
+    : COLLECTIONS;
+}
+
+function settingsFor(version) {
+  return version === ACCOUNT_SQLITE_SCHEMA_VERSION ? ['userEnvironmentSettings'] : SETTINGS;
+}
 
 function withDatabase(filename, readOnly, run) {
   const db = new DatabaseSync(filename, { readOnly, enableForeignKeyConstraints: true, allowExtension: false });
@@ -64,9 +76,10 @@ function decodeObject(json, label, reserved = []) {
   return value;
 }
 
-function requireSupportedCommonVersion(version) {
-  if (version !== SUPPORTED_COMMON_VERSION) {
-    throw sqliteStorageError('SQLITE_UNSUPPORTED_COMMON_VERSION', `このSQLite保存処理は共通保存データの形式バージョン ${version} に対応していません。`);
+function requireMatchingVersion(commonVersion, sqliteVersion) {
+  if (commonVersion !== sqliteVersion) {
+    throw sqliteStorageError('SQLITE_UNSUPPORTED_COMMON_VERSION',
+      `保存データの形式バージョン ${commonVersion} とSQLiteの形式 ${sqliteVersion} が一致しません。`);
   }
 }
 
@@ -77,11 +90,10 @@ function checkCommonData(data, validateStorageData) {
     error.details = result.errors;
     throw error;
   }
-  requireSupportedCommonVersion(data.schemaVersion);
 }
 
 function encodeData(data) {
-  const collections = COLLECTIONS.map(({ table, relation }) => data[table].map((record, position) => {
+  const collections = collectionsFor(data.schemaVersion).map(({ table, relation }) => data[table].map((record, position) => {
     const { id, ...payload } = record;
     if (!relation) return [id, position, encodeJson(payload, `${table}[${position}]`)];
     const relationId = payload[relation];
@@ -93,20 +105,27 @@ function encodeData(data) {
     version: data.schemaVersion,
     extra: encodeJson(extra, '共通保存データの追加項目'),
     collections,
-    settings: SETTINGS.map(scope => [scope, encodeJson(data[scope], scope)])
+    settings: settingsFor(data.schemaVersion).map(scope => [scope, encodeJson(data[scope], scope)]),
+    accountSettings: data.schemaVersion === ACCOUNT_SQLITE_SCHEMA_VERSION
+      ? Object.entries(data.businessSettingsByArea).map(([areaId, settings]) => [areaId, encodeJson(settings, `businessSettingsByArea.${areaId}`)])
+      : []
   };
 }
 
-function readSnapshot(db, validateStorageData, images, onImage) {
+function readSnapshot(db, version, validateStorageData, images, onImage) {
   const metadata = db.prepare('SELECT common_version, extra_json FROM storage_metadata WHERE singleton = 1').get();
-  if (metadata) requireSupportedCommonVersion(metadata.common_version);
+  if (metadata) requireMatchingVersion(metadata.common_version, version);
   const settings = db.prepare('SELECT scope, payload_json FROM settings').all();
+  const accountSettings = version === ACCOUNT_SQLITE_SCHEMA_VERSION
+    ? db.prepare('SELECT area_id, payload_json FROM account_business_settings').all()
+    : [];
+  const collections = collectionsFor(version);
   const data = metadata ? {
     ...decodeObject(metadata.extra_json, '共通保存データの追加項目', [...ROOT_FIELDS]),
     schemaVersion: metadata.common_version
   } : {};
 
-  for (const { table, relation, column } of COLLECTIONS) {
+  for (const { table, relation, column } of collections) {
     const rows = db.prepare(`SELECT id, payload_json${relation ? `, ${column}` : ''} FROM ${table} ORDER BY position`).all();
     data[table] = rows.map(row => {
       const reserved = relation ? ['id', relation] : ['id'];
@@ -116,14 +135,18 @@ function readSnapshot(db, validateStorageData, images, onImage) {
   }
 
   if (!metadata) {
-    if (settings.length || COLLECTIONS.some(({ table }) => data[table].length)) {
+    if (settings.length || accountSettings.length || collections.some(({ table }) => data[table].length)) {
       throw sqliteStorageError('SQLITE_CORRUPT_STORAGE', '保存データのバージョン情報がありません。');
     }
     return null;
   }
   for (const { scope, payload_json } of settings) {
-    if (!SETTINGS.includes(scope)) throw sqliteStorageError('SQLITE_CORRUPT_STORAGE', '不明な設定区分があります。');
+    if (!settingsFor(version).includes(scope)) throw sqliteStorageError('SQLITE_CORRUPT_STORAGE', '不明な設定区分があります。');
     data[scope] = decodeObject(payload_json, scope);
+  }
+  if (version === ACCOUNT_SQLITE_SCHEMA_VERSION) {
+    data.businessSettingsByArea = Object.fromEntries(accountSettings.map(({ area_id, payload_json }) =>
+      [area_id, decodeObject(payload_json, `businessSettingsByArea.${area_id}`)]));
   }
   const snapshot = images.hydrate(data, onImage);
   checkCommonData(snapshot, validateStorageData);
@@ -132,9 +155,11 @@ function readSnapshot(db, validateStorageData, images, onImage) {
 
 function writeSnapshot(db, snapshot) {
   // Replace the saved snapshot as a unit, dropping records deleted by the app.
-  for (const { table } of [...COLLECTIONS].reverse()) db.exec(`DELETE FROM ${table}`);
+  const collections = collectionsFor(snapshot.version);
+  if (snapshot.version === ACCOUNT_SQLITE_SCHEMA_VERSION) db.exec('DELETE FROM account_business_settings');
+  for (const { table } of [...collections].reverse()) db.exec(`DELETE FROM ${table}`);
   db.exec('DELETE FROM settings; DELETE FROM storage_metadata');
-  for (const [index, { table, column }] of COLLECTIONS.entries()) {
+  for (const [index, { table, column }] of collections.entries()) {
     const sql = column ?
       `INSERT INTO ${table} (id, ${column}, position, payload_json) VALUES (?, ?, ?, ?)` :
       `INSERT INTO ${table} (id, position, payload_json) VALUES (?, ?, ?)`;
@@ -143,6 +168,10 @@ function writeSnapshot(db, snapshot) {
   }
   const insertSetting = db.prepare('INSERT INTO settings (scope, payload_json) VALUES (?, ?)');
   for (const values of snapshot.settings) insertSetting.run(...values);
+  if (snapshot.accountSettings.length) {
+    const insert = db.prepare('INSERT INTO account_business_settings (area_id, payload_json) VALUES (?, ?)');
+    for (const values of snapshot.accountSettings) insert.run(...values);
+  }
   db.prepare('INSERT INTO storage_metadata (singleton, common_version, extra_json) VALUES (1, ?, ?)')
     .run(snapshot.version, snapshot.extra);
 }
@@ -164,7 +193,9 @@ function createSqliteStorage(directory, { validateStorageData } = {}) {
   const filename = resolve(directory, 'invoice.sqlite');
   const images = createImageStore(dirname(filename));
 
-  function initialize() {
+  function initialize(version) {
+    const newVersion = version ?? LEGACY_SQLITE_SCHEMA_VERSION;
+    requireSupportedSqliteVersion(newVersion);
     let created = false;
     try {
       closeSync(openSync(filename, 'wx'));
@@ -172,17 +203,17 @@ function createSqliteStorage(directory, { validateStorageData } = {}) {
     } catch (error) {
       if (error.code !== 'EEXIST') throw error;
     }
-    if (created) withDatabase(filename, false, db => inTransaction(db, 'BEGIN IMMEDIATE', () => initializeSqliteSchema(db)));
-    else withDatabase(filename, true, db => inTransaction(db, 'BEGIN', () => verifySqliteSchema(db)));
+    if (created) withDatabase(filename, false, db => inTransaction(db, 'BEGIN IMMEDIATE', () => initializeSqliteSchema(db, newVersion)));
+    else withDatabase(filename, true, db => inTransaction(db, 'BEGIN', () => verifySqliteSchema(db, version)));
   }
 
   function load({ imageDirectory, onImage } = {}) {
     if (isMissing(filename)) return { status: 'missing', data: null };
     return withDatabase(filename, true, db => inTransaction(db, 'BEGIN', () => {
-      verifySqliteSchema(db);
+      const version = verifySqliteSchema(db);
       const imageSource = imageDirectory ? createImageStore(imageDirectory) : images;
-      const data = readSnapshot(db, validateStorageData, imageSource, onImage);
-      return data === null ? { status: 'empty', data: null } : { status: 'ok', data };
+      const data = readSnapshot(db, version, validateStorageData, imageSource, onImage);
+      return data === null ? { status: 'empty', data: null, schemaVersion: version } : { status: 'ok', data };
     }));
   }
 
@@ -200,12 +231,13 @@ function createSqliteStorage(directory, { validateStorageData } = {}) {
         throw sqliteStorageError('SQLITE_STALE_SNAPSHOT', '別の操作で保存データが変更されています。');
       }
       snapshot = prepareSnapshot();
-      initialize();
+      initialize(data.schemaVersion);
     }
     withDatabase(filename, false, db => inTransaction(db, 'BEGIN IMMEDIATE', () => {
-      verifySqliteSchema(db);
+      const version = verifySqliteSchema(db);
+      requireMatchingVersion(data.schemaVersion, version);
       // Validate the previous contents before doing anything that could replace them.
-      const previous = readSnapshot(db, validateStorageData, images);
+      const previous = readSnapshot(db, version, validateStorageData, images);
       if (expectedPrevious !== undefined && !isDeepStrictEqual(previous, expectedPrevious, { skipPrototype: true })) {
         throw sqliteStorageError('SQLITE_STALE_SNAPSHOT', '別の操作で保存データが変更されています。');
       }
