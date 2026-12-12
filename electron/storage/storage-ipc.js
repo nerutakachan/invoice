@@ -5,7 +5,7 @@ const { randomUUID } = require('node:crypto');
 const { isAbsolute, join, relative, sep } = require('node:path');
 const { isDeepStrictEqual } = require('node:util');
 const { createSqliteStorage } = require('./sqlite-storage');
-const { createStorageBackup, inspectStorageBackup } = require('./storage-backup');
+const { createStorageBackup, inspectStorageBackup, isBackupAreaId, BACKUP_FORMAT_VERSION } = require('./storage-backup');
 const { planStorageRestore, sameDirectory } = require('./storage-restore');
 const { sqliteStorageError } = require('./sqlite-schema');
 const { validateStorageData } = require('../../js/storage/storage-validator');
@@ -262,7 +262,7 @@ function registerStorageIpc(ipcMain, {
     }
   });
 
-  handle('invoice-storage:backup', 0, async ({ window, isCurrent }) => {
+  async function createBackup({ window, isCurrent }, areaId) {
     const blocked = accessFailure();
     if (blocked) return blocked;
     try {
@@ -273,8 +273,9 @@ function registerStorageIpc(ipcMain, {
       if (!isCurrent()) return failure('UNTRUSTED_SENDER', 'バックアップの呼び出し元を確認できません。');
       openStorage();
       if (!inspectDatabaseFile(directory)) return failure('NO_BACKUP_DATA', 'バックアップできる保存済みデータがありません。');
-      return { status: 'ok', ...await createStorageBackup(directory, selected.filePaths[0]) };
+      return { status: 'ok', ...await createStorageBackup(directory, selected.filePaths[0], areaId) };
     } catch (error) {
+      if (error.code === 'INVALID_BACKUP_AREA') return failure(error.code, error.message);
       const messages = {
         SQLITE_IMAGE_READ_FAILED: '参照画像が見つからないか、内容が破損しています。',
         SQLITE_CORRUPT_STORAGE: '保存済みDBの整合性を確認できませんでした。',
@@ -283,17 +284,23 @@ function registerStorageIpc(ipcMain, {
         SQLITE_UNSUPPORTED_COMMON_VERSION: '保存データの形式バージョンに対応していません。'
       };
       const known = ['NO_BACKUP_DATA', 'BACKUP_INSIDE_STORAGE', 'INVALID_BACKUP_DIRECTORY', 'INVALID_BACKUP_SOURCE',
-        'BACKUP_IMAGE_WRITE_FAILED', 'INVALID_DATABASE_FILE', 'UNSUPPORTED_DATABASE', 'DATABASE_IN_USE'];
+        'BACKUP_IMAGE_WRITE_FAILED', 'SQLITE_IMAGE_WRITE_FAILED', 'INVALID_DATABASE_FILE', 'UNSUPPORTED_DATABASE', 'DATABASE_IN_USE'];
       const message = messages[error.code] || (known.includes(error.code) ? error.message :
         'バックアップを作成できませんでした。元のデータと保存先の空き容量・アクセス権を確認してください。');
       return failure('BACKUP_FAILED', message);
     }
+  }
+
+  handle('invoice-storage:backup', 0, createBackup);
+  handle('invoice-storage:backup-account', 1, (request, areaId) => {
+    if (!isBackupAreaId(areaId)) return failure('INVALID_BACKUP_AREA', 'バックアップするアカウントIDが不正です。');
+    return createBackup(request, areaId);
   });
 
   function backupValidationFailure(error, fallback = 'バックアップを読み取れませんでした。フォルダのアクセス権とDBの状態を確認してください。') {
     const readable = ['INVALID_BACKUP_DIRECTORY', 'INVALID_BACKUP_PATH', 'BACKUP_FILE_MISSING', 'BACKUP_INCOMPLETE',
       'INVALID_BACKUP_MANIFEST', 'UNSUPPORTED_BACKUP_FORMAT', 'BACKUP_SIZE_MISMATCH', 'BACKUP_HASH_MISMATCH',
-      'BACKUP_SCHEMA_MISMATCH', 'BACKUP_IMAGES_MISMATCH', 'INVALID_DATABASE_FILE', 'UNSUPPORTED_DATABASE',
+      'BACKUP_SCHEMA_MISMATCH', 'BACKUP_AREA_MISMATCH', 'BACKUP_IMAGES_MISMATCH', 'BACKUP_UNLISTED_ENTRY', 'INVALID_DATABASE_FILE', 'UNSUPPORTED_DATABASE',
       'DATABASE_IN_USE', 'BACKUP_DATABASE_UNREADABLE', 'SQLITE_CORRUPT_STORAGE', 'SQLITE_UNSUPPORTED_SCHEMA', 'SQLITE_UNSUPPORTED_COMMON_VERSION',
       'SQLITE_UNRECOGNIZED_DATABASE', 'SQLITE_IMAGE_READ_FAILED', 'NO_BACKUP_DATA', 'BACKUP_CHANGED',
       'INVALID_RESTORE_DESTINATION', 'RESTORE_DESTINATION_HAS_DATABASE', 'RESTORE_TARGET_CHANGED', 'RESTORE_IMAGE_CONFLICT',
@@ -329,6 +336,9 @@ function registerStorageIpc(ipcMain, {
     if (activity.choosingLocation) return failure('DIALOG_BUSY', '管理用フォルダの設定を閉じてから復元してください。');
     if (!selectedBackup) return failure('NO_SELECTED_BACKUP', '復元するバックアップを選択して検証してください。');
     const checked = selectedBackup;
+    if (checked.manifest.backupFormatVersion !== BACKUP_FORMAT_VERSION) {
+      return failure('UNSUPPORTED_BACKUP_RESTORE', 'アカウント別バックアップは検証のみ利用できます。');
+    }
     activity.restoring = true;
     let completed;
     try {

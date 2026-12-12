@@ -19,7 +19,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
     choose: () => ipcRenderer.invoke('invoice-storage-location:choose')
   },
   backup: {
-    create: () => ipcRenderer.invoke('invoice-storage:backup'),
+    create: areaId => areaId === undefined ? ipcRenderer.invoke('invoice-storage:backup') :
+      ipcRenderer.invoke('invoice-storage:backup-account', areaId),
     validate: () => ipcRenderer.invoke('invoice-storage:backup-validate'),
     restore: () => ipcRenderer.invoke('invoice-storage:backup-restore')
   }

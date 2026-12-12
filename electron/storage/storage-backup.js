@@ -4,12 +4,17 @@ const fs = require('node:fs');
 const { createHash } = require('node:crypto');
 const { dirname, isAbsolute, join, relative, resolve, sep } = require('node:path');
 const { backup, DatabaseSync } = require('node:sqlite');
-const { createSqliteStorage } = require('./sqlite-storage');
+const { isDeepStrictEqual } = require('node:util');
+const { createSqliteStorage, inspectDatabaseFile: inspectSqliteFile } = require('./sqlite-storage');
 const { isStorageImagePath } = require('./image-storage');
-const { verifySqliteSchema, sqliteStorageError, LEGACY_SQLITE_SCHEMA_VERSION } = require('./sqlite-schema');
+const {
+  initializeSqliteSchema, verifySqliteSchema, sqliteStorageError,
+  LEGACY_SQLITE_SCHEMA_VERSION, ACCOUNT_SQLITE_SCHEMA_VERSION
+} = require('./sqlite-schema');
 const { validateStorageData } = require('../../js/storage/storage-validator');
 
 const BACKUP_FORMAT_VERSION = 1;
+const ACCOUNT_BACKUP_FORMAT_VERSION = 2;
 const DATABASE_FILE = 'invoice.sqlite';
 const MAX_MANIFEST_BYTES = 8 * 1024 * 1024;
 
@@ -32,14 +37,26 @@ async function describeFile(filename, path) {
   return { path, size, sha256: hash.digest('hex') };
 }
 
-function checkBackupDatabase(directory) {
+function checkBackupDatabase(directory, version = LEGACY_SQLITE_SCHEMA_VERSION) {
   const db = new DatabaseSync(join(directory, DATABASE_FILE), { readOnly: true });
   try {
     db.exec('PRAGMA trusted_schema = OFF');
-    verifySqliteSchema(db, LEGACY_SQLITE_SCHEMA_VERSION);
+    verifySqliteSchema(db, version);
     const result = db.prepare('PRAGMA integrity_check').all();
     if (result.length !== 1 || result[0].integrity_check !== 'ok') {
       throw sqliteStorageError('SQLITE_CORRUPT_STORAGE', 'バックアップDBの整合性を確認できません。');
+    }
+    if (version === ACCOUNT_SQLITE_SCHEMA_VERSION) {
+      const expected = new DatabaseSync(':memory:');
+      try {
+        initializeSqliteSchema(expected, version);
+        const schema = 'SELECT type, name, tbl_name, sql FROM sqlite_schema ORDER BY name';
+        if (!isDeepStrictEqual(db.prepare(schema).all(), expected.prepare(schema).all())) {
+          throw sqliteStorageError('BACKUP_SCHEMA_MISMATCH', 'アカウント別バックアップDBに未対応のテーブル構造が含まれています。');
+        }
+      } finally {
+        expected.close();
+      }
     }
   } finally {
     db.close();
@@ -60,6 +77,51 @@ function getBackupFile(directory, path) {
   }
 }
 
+function isBackupAreaId(id) {
+  return typeof id === 'string' && id.length === 37 && /^area_[0-9a-f]{32}$/.test(id);
+}
+
+function accountBackupData(data, area) {
+  const { id: areaId, ownerId } = area;
+  const belongsToArea = record => record.areaId === areaId;
+  return {
+    schemaVersion: ACCOUNT_SQLITE_SCHEMA_VERSION,
+    owners: data.owners.filter(owner => owner.id === ownerId),
+    areas: [area],
+    customers: data.customers.filter(belongsToArea),
+    issuers: data.issuers.filter(belongsToArea),
+    invoices: data.invoices.filter(belongsToArea),
+    businessSettingsByArea: Object.hasOwn(data.businessSettingsByArea, areaId)
+      ? { [areaId]: data.businessSettingsByArea[areaId] } : {},
+    userEnvironmentSettings: { lastManagementAreaId: areaId }
+  };
+}
+
+function checkAccountBackup(data, areaId) {
+  const area = data.areas.find(record => record.id === areaId);
+  if (!area || !isDeepStrictEqual(data, accountBackupData(data, area))) {
+    throw sqliteStorageError('BACKUP_AREA_MISMATCH', 'manifest.json の対象アカウントとDB内の所属が一致しません。');
+  }
+}
+
+function checkAccountBackupFiles(directory, files) {
+  const paths = new Set(['manifest.json', ...files.keys()]);
+  const folders = new Set();
+  for (const path of paths) {
+    for (let parent = dirname(path); parent !== '.'; parent = dirname(parent)) folders.add(parent.replaceAll(sep, '/'));
+  }
+  function check(folder = '') {
+    for (const entry of fs.readdirSync(join(directory, folder), { withFileTypes: true })) {
+      const path = folder ? `${folder}/${entry.name}` : entry.name;
+      if (entry.isDirectory() && folders.has(path)) check(path);
+      else if (!entry.isFile() || !paths.has(path)) {
+        throw sqliteStorageError('BACKUP_UNLISTED_ENTRY', `バックアップにファイル一覧外の項目があります：${path}`);
+      }
+    }
+  }
+  check();
+}
+
 function readBackupManifest(directory) {
   let file;
   try {
@@ -78,7 +140,9 @@ function readBackupManifest(directory) {
   if (!manifest || !Number.isSafeInteger(manifest.backupFormatVersion)) {
     throw sqliteStorageError('INVALID_BACKUP_MANIFEST', 'manifest.json の形式バージョンが不正です。');
   }
-  if (manifest.backupFormatVersion !== BACKUP_FORMAT_VERSION) {
+  const { backupFormatVersion, areaId } = manifest;
+  const accountBackup = backupFormatVersion === ACCOUNT_BACKUP_FORMAT_VERSION;
+  if (!accountBackup && backupFormatVersion !== BACKUP_FORMAT_VERSION) {
     throw sqliteStorageError('UNSUPPORTED_BACKUP_FORMAT', 'このバックアップの形式バージョンには対応していません。');
   }
   const createdAt = typeof manifest.createdAt === 'string' ? new Date(manifest.createdAt) : null;
@@ -86,8 +150,12 @@ function readBackupManifest(directory) {
       !Number.isSafeInteger(manifest.schemaVersion) || manifest.schemaVersion < 1 || !Array.isArray(manifest.files)) {
     throw sqliteStorageError('INVALID_BACKUP_MANIFEST', 'manifest.json の作成日時、データ形式またはファイル一覧が不正です。');
   }
-  if (manifest.schemaVersion !== LEGACY_SQLITE_SCHEMA_VERSION) {
-    throw sqliteStorageError('SQLITE_UNSUPPORTED_COMMON_VERSION', 'アカウント別形式のバックアップは現在の復元機能では利用できません。');
+  const expectedSchema = accountBackup ? ACCOUNT_SQLITE_SCHEMA_VERSION : LEGACY_SQLITE_SCHEMA_VERSION;
+  if (manifest.schemaVersion !== expectedSchema) {
+    throw sqliteStorageError('SQLITE_UNSUPPORTED_COMMON_VERSION', 'バックアップ形式と共通保存データの形式バージョンが一致しません。');
+  }
+  if (accountBackup && !isBackupAreaId(areaId)) {
+    throw sqliteStorageError('INVALID_BACKUP_MANIFEST', 'manifest.json の対象アカウントIDが不正です。');
   }
 
   const files = new Map();
@@ -103,12 +171,14 @@ function readBackupManifest(directory) {
     files.set(file.path, file);
   }
   if (!files.has(DATABASE_FILE)) throw sqliteStorageError('INVALID_BACKUP_MANIFEST', 'manifest.json に invoice.sqlite の記録がありません。');
-  return { createdAt: manifest.createdAt, schemaVersion: manifest.schemaVersion, files };
+  return { backupFormatVersion, ...(accountBackup ? { areaId } : {}), createdAt: manifest.createdAt, schemaVersion: manifest.schemaVersion, files };
 }
 
 async function inspectStorageBackup(selectedDirectory, inspectDatabaseFile) {
   const directory = regularDirectory(selectedDirectory);
   const manifest = readBackupManifest(directory);
+  const { backupFormatVersion, schemaVersion, areaId } = manifest;
+  if (areaId) checkAccountBackupFiles(directory, manifest.files);
   for (const [path, entry] of manifest.files) {
     const { filename, size } = getBackupFile(directory, path);
     if (size !== entry.size) throw sqliteStorageError('BACKUP_SIZE_MISMATCH', `ファイルサイズが一致しません：${path}`);
@@ -122,7 +192,7 @@ async function inspectStorageBackup(selectedDirectory, inspectDatabaseFile) {
   const referencedImages = new Set();
   let result;
   try {
-    checkBackupDatabase(directory);
+    checkBackupDatabase(directory, schemaVersion);
     result = createSqliteStorage(directory, { validateStorageData }).load({ onImage: path => referencedImages.add(path) });
   } catch (error) {
     if (error.code === 'ERR_SQLITE_ERROR') {
@@ -134,6 +204,7 @@ async function inspectStorageBackup(selectedDirectory, inspectDatabaseFile) {
   if (result.data.schemaVersion !== manifest.schemaVersion) {
     throw sqliteStorageError('BACKUP_SCHEMA_MISMATCH', 'manifest.json とDBのデータ形式バージョンが一致しません。');
   }
+  if (areaId) checkAccountBackup(result.data, areaId);
   for (const path of referencedImages) {
     if (!manifest.files.has(path)) throw sqliteStorageError('BACKUP_IMAGES_MISMATCH', `参照画像がファイル一覧にありません：${path}`);
   }
@@ -144,6 +215,8 @@ async function inspectStorageBackup(selectedDirectory, inspectDatabaseFile) {
   }
 
   return { directory, manifest, ownerCount: result.data.owners.length, areaCount: result.data.areas.length, summary: {
+    backupFormatVersion,
+    ...(areaId ? { areaId } : {}),
     createdAt: manifest.createdAt,
     invoiceCount: result.data.invoices.length,
     customerCount: result.data.customers.length,
@@ -156,7 +229,11 @@ function isInside(root, directory) {
   return !rel || (!isAbsolute(rel) && rel !== '..' && !rel.startsWith(`..${sep}`));
 }
 
-async function createStorageBackup(sourceDirectory, destinationDirectory) {
+async function createStorageBackup(sourceDirectory, destinationDirectory, areaId) {
+  const accountBackup = areaId !== undefined;
+  if (accountBackup && !isBackupAreaId(areaId)) {
+    throw sqliteStorageError('INVALID_BACKUP_AREA', 'バックアップするアカウントIDが不正です。');
+  }
   const source = regularDirectory(sourceDirectory);
   const destination = regularDirectory(destinationDirectory);
   if (isInside(source, destination)) {
@@ -169,48 +246,77 @@ async function createStorageBackup(sourceDirectory, destinationDirectory) {
   if (!entry.isFile() || entry.nlink !== 1) {
     throw sqliteStorageError('INVALID_BACKUP_SOURCE', '元のDBが通常のファイルではありません。');
   }
+  if (!inspectSqliteFile(source)) throw sqliteStorageError('NO_BACKUP_DATA', 'バックアップできる保存済みデータがありません。');
 
   const createdAt = new Date().toISOString();
   const stamp = createdAt.replace(/[:.]/g, '-');
+  const backupFormatVersion = accountBackup ? ACCOUNT_BACKUP_FORMAT_VERSION : BACKUP_FORMAT_VERSION;
+  const schemaVersion = accountBackup ? ACCOUNT_SQLITE_SCHEMA_VERSION : LEGACY_SQLITE_SCHEMA_VERSION;
   let directory;
   let completed = false;
   try {
-    const db = new DatabaseSync(sourceFile, { readOnly: true, allowExtension: false });
-    try {
-      db.exec('PRAGMA trusted_schema = OFF');
-      verifySqliteSchema(db, LEGACY_SQLITE_SCHEMA_VERSION);
-      directory = fs.mkdtempSync(join(destination, `invoice-backup-${stamp}-`));
-      await backup(db, join(directory, DATABASE_FILE));
-    } finally {
-      db.close();
-    }
-
     const files = [];
-    const copy = createSqliteStorage(directory, { validateStorageData });
-    const result = copy.load({ imageDirectory: source, onImage(path, bytes) {
-      // The image store has already checked the relative path, size and checksum.
-      const filename = join(directory, ...path.split('/'));
-      try {
-        fs.mkdirSync(dirname(filename), { recursive: true });
-        fs.writeFileSync(filename, bytes, { flag: 'wx' });
-      } catch (cause) {
-        throw sqliteStorageError('BACKUP_IMAGE_WRITE_FAILED', 'バックアップ先に画像を書き込めませんでした。', { cause });
-      }
+    function recordImage(path, bytes) {
       files.push({ path, size: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') });
-    } });
-    if (result.status !== 'ok') throw sqliteStorageError('NO_BACKUP_DATA', 'バックアップできる保存済みデータがありません。');
-    checkBackupDatabase(directory);
-    copy.load(); // Verify the completed copy against its own images, not the source directory.
+    }
+    if (accountBackup) {
+      const result = createSqliteStorage(source, { validateStorageData }).load({ selectData(data) {
+        if (data.schemaVersion !== ACCOUNT_SQLITE_SCHEMA_VERSION) {
+          throw sqliteStorageError('SQLITE_UNSUPPORTED_COMMON_VERSION', 'アカウント別バックアップには形式2の保存済みDBが必要です。');
+        }
+        const savedAreaId = data.userEnvironmentSettings?.lastManagementAreaId;
+        const area = data.areas.find(record => record.id === savedAreaId) ?? data.areas[0];
+        if (area?.id !== areaId) {
+          throw sqliteStorageError('INVALID_BACKUP_AREA', '指定されたアカウントがDBの選択中のアカウントと一致しません。');
+        }
+        return accountBackupData(data, area);
+      } });
+      if (result.status !== 'ok') throw sqliteStorageError('NO_BACKUP_DATA', 'バックアップできる保存済みデータがありません。');
+      // A fresh database never receives rows or SQLite free pages from other accounts.
+      directory = fs.mkdtempSync(join(destination, `invoice-backup-${stamp}-`));
+      const copy = createSqliteStorage(directory, { validateStorageData });
+      copy.save(result.data);
+      checkBackupDatabase(directory, schemaVersion);
+      if (!isDeepStrictEqual(copy.load({ onImage: recordImage }).data, result.data)) {
+        throw sqliteStorageError('SQLITE_CORRUPT_STORAGE', 'バックアップDBの読み戻し結果が作成対象と一致しません。');
+      }
+    } else {
+      const db = new DatabaseSync(sourceFile, { readOnly: true, allowExtension: false });
+      try {
+        db.exec('PRAGMA trusted_schema = OFF');
+        verifySqliteSchema(db, schemaVersion);
+        directory = fs.mkdtempSync(join(destination, `invoice-backup-${stamp}-`));
+        await backup(db, join(directory, DATABASE_FILE));
+      } finally {
+        db.close();
+      }
+
+      const copy = createSqliteStorage(directory, { validateStorageData });
+      const result = copy.load({ imageDirectory: source, onImage(path, bytes) {
+        // The image store has already checked the relative path, size and checksum.
+        const filename = join(directory, ...path.split('/'));
+        try {
+          fs.mkdirSync(dirname(filename), { recursive: true });
+          fs.writeFileSync(filename, bytes, { flag: 'wx' });
+        } catch (cause) {
+          throw sqliteStorageError('BACKUP_IMAGE_WRITE_FAILED', 'バックアップ先に画像を書き込めませんでした。', { cause });
+        }
+        recordImage(path, bytes);
+      } });
+      if (result.status !== 'ok') throw sqliteStorageError('NO_BACKUP_DATA', 'バックアップできる保存済みデータがありません。');
+      checkBackupDatabase(directory);
+      copy.load(); // Verify the completed copy against its own images, not the source directory.
+    }
 
     files.sort((a, b) => a.path.localeCompare(b.path));
     files.unshift(await describeFile(join(directory, DATABASE_FILE), DATABASE_FILE));
-    const manifest = { backupFormatVersion: BACKUP_FORMAT_VERSION, createdAt, schemaVersion: result.data.schemaVersion, files };
+    const manifest = { backupFormatVersion, ...(accountBackup ? { areaId } : {}), createdAt, schemaVersion, files };
     const temporary = join(directory, 'manifest.json.tmp');
     fs.writeFileSync(temporary, JSON.stringify(manifest, null, 2) + '\n', { flag: 'wx' });
     // A backup is complete only once its manifest has been published.
     fs.renameSync(temporary, join(directory, 'manifest.json'));
     completed = true;
-    return { directory, fileCount: files.length };
+    return { directory, fileCount: files.length, backupFormatVersion, ...(accountBackup ? { areaId } : {}) };
   } catch (error) {
     if (error.cause?.code === 'BACKUP_IMAGE_WRITE_FAILED') throw error.cause;
     throw error;
@@ -223,5 +329,5 @@ async function createStorageBackup(sourceDirectory, destinationDirectory) {
 
 module.exports = {
   createStorageBackup, inspectStorageBackup, regularDirectory, isInside, describeFile,
-  getBackupFile, checkBackupDatabase, BACKUP_FORMAT_VERSION
+  getBackupFile, checkBackupDatabase, isBackupAreaId, BACKUP_FORMAT_VERSION
 };

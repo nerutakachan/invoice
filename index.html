@@ -693,11 +693,11 @@
             <h3>バックアップ</h3>
             <div id="backup-settings" hidden>
               <p>管理用フォルダの保存済みデータと参照画像をコピーします。編集中の未保存データは含まれません。</p>
-              <p id="backup-destination-help">バックアップは管理用フォルダの外に保存してください。管理用フォルダと、その中のフォルダは選べません。</p>
+              <p id="backup-destination-help">管理用フォルダの外に保存してください。保存済みデータが形式1なら全体、形式2なら選択中のアカウント1件をバックアップします。</p>
               <button type="button" class="btn btn-secondary" id="create-backup-btn" aria-describedby="backup-destination-help">バックアップを作成…</button>
               <button type="button" class="btn btn-secondary" id="select-backup-btn">バックアップを選択…</button>
               <button type="button" class="btn btn-secondary" id="restore-backup-btn" hidden>復元する…</button>
-              <p>検証したバックアップは、現在の管理用フォルダや別のフォルダに復元できます。</p>
+              <p>形式1の全体バックアップは、検証後に現在の管理用フォルダや別のフォルダに復元できます。形式2のアカウント別バックアップは検証のみ利用できます。</p>
               <p id="backup-settings-status" role="status" style="overflow-wrap: anywhere;"></p>
             </div>
           </section>

@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const { randomUUID } = require('node:crypto');
 const { isAbsolute, join, relative, sep } = require('node:path');
 const { isDeepStrictEqual } = require('node:util');
-const { createSqliteStorage } = require('./sqlite-storage');
+const { createSqliteStorage, inspectDatabaseFile } = require('./sqlite-storage');
 const { getTrustedStorageWindow } = require('./storage-ipc');
 const { validateStorageData } = require('../../js/storage/storage-validator');
 
@@ -55,28 +55,6 @@ function writeLocation(filename, directory, previousDirectory) {
       try { fs.unlinkSync(temporary); } catch { /* Preserve the original write error. */ }
     }
   }
-}
-
-function inspectDatabaseFile(directory) {
-  const filename = join(directory, 'invoice.sqlite');
-  const entry = fs.lstatSync(filename, { throwIfNoEntry: false });
-  if (!entry) return false;
-  if (!entry.isFile() || entry.nlink !== 1) {
-    throw locationError('INVALID_DATABASE_FILE', 'invoice.sqlite が通常のファイルではありません。');
-  }
-
-  // SQLite may create shared-memory files even with a read-only WAL connection.
-  const header = Buffer.alloc(20);
-  const fd = fs.openSync(filename, 'r');
-  let bytes;
-  try { bytes = fs.readSync(fd, header, 0, header.length, 0); } finally { fs.closeSync(fd); }
-  if (bytes === header.length && header.subarray(0, 16).toString() === 'SQLite format 3\0' && (header[18] === 2 || header[19] === 2)) {
-    throw locationError('UNSUPPORTED_DATABASE', 'WAL形式の invoice.sqlite はこの画面では読み取り専用で確認できません。');
-  }
-  if (['-journal', '-wal', '-shm'].some(suffix => fs.lstatSync(filename + suffix, { throwIfNoEntry: false }))) {
-    throw locationError('DATABASE_IN_USE', 'invoice.sqlite に付随ファイルがあります。使用中のアプリを閉じてから確認してください。');
-  }
-  return true;
 }
 
 function checkDatabase(directory) {

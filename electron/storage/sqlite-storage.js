@@ -1,8 +1,8 @@
 'use strict';
 
 const { DatabaseSync } = require('node:sqlite');
-const { closeSync, openSync, statSync } = require('node:fs');
-const { dirname, resolve } = require('node:path');
+const { closeSync, lstatSync, openSync, readSync, statSync } = require('node:fs');
+const { dirname, join, resolve } = require('node:path');
 const { isDeepStrictEqual } = require('node:util');
 const {
   initializeSqliteSchema, verifySqliteSchema, sqliteStorageError,
@@ -112,7 +112,7 @@ function encodeData(data) {
   };
 }
 
-function readSnapshot(db, version, validateStorageData, images, onImage) {
+function readSnapshot(db, version, validateStorageData, images, onImage, selectData) {
   const metadata = db.prepare('SELECT common_version, extra_json FROM storage_metadata WHERE singleton = 1').get();
   if (metadata) requireMatchingVersion(metadata.common_version, version);
   const settings = db.prepare('SELECT scope, payload_json FROM settings').all();
@@ -148,7 +148,7 @@ function readSnapshot(db, version, validateStorageData, images, onImage) {
     data.businessSettingsByArea = Object.fromEntries(accountSettings.map(({ area_id, payload_json }) =>
       [area_id, decodeObject(payload_json, `businessSettingsByArea.${area_id}`)]));
   }
-  const snapshot = images.hydrate(data, onImage);
+  const snapshot = images.hydrate(selectData ? selectData(data) : data, onImage);
   checkCommonData(snapshot, validateStorageData);
   return snapshot;
 }
@@ -186,6 +186,28 @@ function isMissing(filename) {
   }
 }
 
+function inspectDatabaseFile(directory) {
+  const filename = join(directory, 'invoice.sqlite');
+  const entry = lstatSync(filename, { throwIfNoEntry: false });
+  if (!entry) return false;
+  if (!entry.isFile() || entry.nlink !== 1) {
+    throw sqliteStorageError('INVALID_DATABASE_FILE', 'invoice.sqlite が通常のファイルではありません。');
+  }
+
+  // SQLite may create shared-memory files even with a read-only WAL connection.
+  const header = Buffer.alloc(20);
+  const fd = openSync(filename, 'r');
+  let bytes;
+  try { bytes = readSync(fd, header, 0, header.length, 0); } finally { closeSync(fd); }
+  if (bytes === header.length && header.subarray(0, 16).toString() === 'SQLite format 3\0' && (header[18] === 2 || header[19] === 2)) {
+    throw sqliteStorageError('UNSUPPORTED_DATABASE', 'WAL形式の invoice.sqlite はこの画面では読み取り専用で確認できません。');
+  }
+  if (['-journal', '-wal', '-shm'].some(suffix => lstatSync(filename + suffix, { throwIfNoEntry: false }))) {
+    throw sqliteStorageError('DATABASE_IN_USE', 'invoice.sqlite に付随ファイルがあります。使用中のアプリを閉じてから確認してください。');
+  }
+  return true;
+}
+
 // Supply the shared validator from the caller so the SQLite layer has no browser globals.
 function createSqliteStorage(directory, { validateStorageData } = {}) {
   if (typeof directory !== 'string' || !directory.trim()) throw new TypeError('管理用フォルダの指定が必要です。');
@@ -207,12 +229,12 @@ function createSqliteStorage(directory, { validateStorageData } = {}) {
     else withDatabase(filename, true, db => inTransaction(db, 'BEGIN', () => verifySqliteSchema(db, version)));
   }
 
-  function load({ imageDirectory, onImage } = {}) {
+  function load({ imageDirectory, onImage, selectData } = {}) {
     if (isMissing(filename)) return { status: 'missing', data: null };
     return withDatabase(filename, true, db => inTransaction(db, 'BEGIN', () => {
       const version = verifySqliteSchema(db);
       const imageSource = imageDirectory ? createImageStore(imageDirectory) : images;
-      const data = readSnapshot(db, version, validateStorageData, imageSource, onImage);
+      const data = readSnapshot(db, version, validateStorageData, imageSource, onImage, selectData);
       return data === null ? { status: 'empty', data: null, schemaVersion: version } : { status: 'ok', data };
     }));
   }
@@ -248,4 +270,4 @@ function createSqliteStorage(directory, { validateStorageData } = {}) {
   return { initialize, load, save };
 }
 
-module.exports = { createSqliteStorage };
+module.exports = { createSqliteStorage, inspectDatabaseFile };

@@ -265,6 +265,9 @@ function createRestoreJournal(userData, locations, inspectDatabaseFile) {
     },
 
     async restore(checked, target, previous, authorize) {
+      if (checked.manifest.backupFormatVersion !== BACKUP_FORMAT_VERSION) {
+        abort('UNSUPPORTED_BACKUP_RESTORE', 'アカウント別バックアップは検証のみ利用できます。');
+      }
       if (read()) throw recoveryError();
       const source = await inspectStorageBackup(checked.directory, inspectDatabaseFile);
       if (!isDeepStrictEqual(source.manifest, checked.manifest)) {

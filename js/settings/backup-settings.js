@@ -26,13 +26,17 @@ function getBackupRestoreBlockReason() {
 			: `管理用フォルダの外にあるバックアップの保存先を選んでください。`;
 		const action = validating ? `検証` : `作成`;
 		try {
-			const result = await (validating ? api.validate() : api.create());
+			const areaId = storageDataSchemaVersion === ACCOUNT_STORAGE_SCHEMA_VERSION ? activeManagementAreaId : undefined;
+			const result = await (validating ? api.validate() : api.create(areaId));
 			if (result.status === `ok` && validating) {
 				const createdAt = new Date(result.createdAt).toLocaleString(`ja-JP`);
-				notice.textContent = `バックアップ全体の検証が完了しました。作成日時：${createdAt} ／ 請求書：${result.invoiceCount}件 ／ 顧客：${result.customerCount}件 ／ 発行者：${result.issuerCount}件`;
-				restore.hidden = restartRequired;
-			} else if (result.status === `ok`) notice.textContent = `バックアップを作成しました。保存先：${result.directory}`;
-			else if (result.status === `canceled`) notice.textContent = `バックアップの${action}をキャンセルしました。`;
+				const type = result.areaId ? `形式2のアカウント別バックアップ（対象ID：${result.areaId}、検証のみ）` : `形式1の全体バックアップ`;
+				notice.textContent = `${type}の検証が完了しました。作成日時：${createdAt} ／ 請求書：${result.invoiceCount}件 ／ 顧客：${result.customerCount}件 ／ 発行者：${result.issuerCount}件`;
+				restore.hidden = restartRequired || !!result.areaId;
+			} else if (result.status === `ok`) {
+				const type = result.areaId ? `形式2のアカウント別バックアップ（対象ID：${result.areaId}）` : `形式1の全体バックアップ`;
+				notice.textContent = `${type}を作成しました。保存先：${result.directory}`;
+			} else if (result.status === `canceled`) notice.textContent = `バックアップの${action}をキャンセルしました。`;
 			else if (result.status === `unconfigured`) notice.textContent = `管理用フォルダが未設定です。`;
 			else notice.textContent = result.message || `バックアップを${action}できませんでした。`;
 		} catch {

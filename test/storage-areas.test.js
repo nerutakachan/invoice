@@ -11,7 +11,7 @@ const { join } = require('node:path');
 const { createContext, runInContext } = require('node:vm');
 const { test } = require('node:test');
 const { createSqliteStorage } = require('../electron/storage/sqlite-storage');
-const { createStorageBackup, inspectStorageBackup } = require('../electron/storage/storage-backup');
+const { createStorageBackup, describeFile, inspectStorageBackup } = require('../electron/storage/storage-backup');
 const { createRestoreJournal, planStorageRestore } = require('../electron/storage/storage-restore');
 const { createRestoreLocationSettings, inspectDatabaseFile } = require('../electron/storage/storage-location');
 const { registerStorageIpc } = require('../electron/storage/storage-ipc');
@@ -161,6 +161,8 @@ test('複数領域のバックアップと復元ジャーナルでDBと画像を
   assert.equal(checked.areaCount, 2);
   assert.equal(checked.summary.customerCount, 1);
   assert.equal(checked.summary.invoiceCount, 2);
+  assert.equal(checked.summary.backupFormatVersion, 1);
+  assert.equal(checked.summary.areaId, undefined);
   const locations = createRestoreLocationSettings(profile, project);
   const journal = createRestoreJournal(profile, locations, inspectDatabaseFile);
   await journal.restore(checked, planStorageRestore(restored, null, backup), null, () => {});
@@ -544,7 +546,7 @@ test('旧形式の診断は参照先・未割当・履歴のIDを報告し、元
   assert.deepEqual(storage(current).load().data, legacy);
 });
 
-test('新形式を保存・読み込みできるが、異なる形式のDBへの書き込みと新形式の既存バックアップは拒否する', async t => {
+test('異なる形式への書き込みと形式2のDBからの全体バックアップは拒否する', async t => {
   const { current, backups, source } = tempDirectories(t);
   const legacy = snapshot(1);
   const { businessSettings, ...data } = legacy;
@@ -673,7 +675,6 @@ test('形式2のSQLite保存は外部キーと複数アカウントの設定を�
   const failed = { ...next, customers: [], businessSettingsByArea: { [first.id]: { rate: 5 } } };
   assert.throws(() => store.save(failed, next), /test/);
   assert.deepEqual(store.load().data, next);
-  await assert.rejects(createStorageBackup(directory, restored), { code: 'SQLITE_UNSUPPORTED_SCHEMA' });
 });
 
 test('既存の形式1バックアップで形式2のDBを上書きしない', async t => {
@@ -689,4 +690,208 @@ test('既存の形式1バックアップで形式2のDBを上書きしない', a
   assert.deepEqual(fileHashes(directory), before);
   assert.equal(config.read().directory, directory);
   assert.equal(journal.hasJob(), false);
+});
+
+function accountBackupSnapshot() {
+  function image(tag) {
+    const bytes = Buffer.from(logo.dataUrl.split(',')[1], 'base64');
+    const comment = Buffer.from([0x21, 0xfe, 1, tag, 0]);
+    return 'data:image/gif;base64,' + Buffer.concat([bytes.subarray(0, -1), comment, bytes.subarray(-1)]).toString('base64');
+  }
+  const { businessSettings, ...legacy } = snapshot(2);
+  const data = {
+    ...legacy, schemaVersion: 2, businessSettingsByArea: {},
+    userEnvironmentSettings: { unrelatedPreference: '対象外の利用者設定' },
+    extra: { note: '所属が定義されていない追加項目' }
+  };
+  data.customers = data.areas.map(({ id: areaId }, index) => ({
+    id: id('customer', index + 1), areaId, name: `専用顧客 ${index + 1}`, createdAt: time, updatedAt: time
+  }));
+  for (const [index, { id: areaId }] of data.areas.entries()) {
+    data.businessSettingsByArea[areaId] = { rate: businessSettings.defaultTax + index };
+    data.issuers[index].logo = { dataUrl: image(10 + index), sourceDataUrl: image(20) };
+    data.issuers[index].bankAccounts[0].accountNumber = `00000${index}`;
+    Object.assign(data.invoices[index].appState.meta, {
+      customerId: data.customers[1 - index].id, // A formerly shared customer can now belong to the other account.
+      issuerSourceId: id('issuer', index + 10),
+      issuerBankAccountId: id('bank', index + 10),
+      issuerLogo: { dataUrl: image(30 + index), sourceDataUrl: image(40 + index) }
+    });
+  }
+  return data;
+}
+
+test('形式2はメインプロセスで選択中の所属を確認し、2アカウントを別々に作成・検証する', async t => {
+  const { source, backups, profile, restored } = tempDirectories(t);
+  const data = accountBackupSnapshot();
+  const [first, second] = data.areas;
+  storage(source).save(data);
+  const config = createRestoreLocationSettings(profile, project);
+  config.commit({ directory: source }, null);
+  const journal = createRestoreJournal(profile, config, inspectDatabaseFile);
+  const settingsBefore = fileHashes(profile);
+  const ipc = connectStorage(source, backups, config, journal);
+  const startup = await ipc('startup-load');
+  assert.equal((await ipc('startup-confirm', startup.startupToken, true)).status, 'ok');
+  for (const areaId of [undefined, {}, id('area', 99), second.id]) {
+    assert.equal((await ipc('backup-account', areaId)).code, 'INVALID_BACKUP_AREA');
+  }
+  assert.deepEqual(fs.readdirSync(backups), []);
+
+  const imageSets = [];
+  for (const [index, area] of data.areas.entries()) {
+    if (index > 0) {
+      data.userEnvironmentSettings.lastManagementAreaId = area.id;
+      assert.equal((await ipc('save', data)).status, 'ok');
+      assert.equal((await ipc('backup-account', first.id)).code, 'INVALID_BACKUP_AREA');
+    }
+    const sourceBefore = fileHashes(source);
+    const created = await ipc('backup-account', area.id);
+    assert.equal(created.status, 'ok', created.message);
+    assert.equal(created.backupFormatVersion, 2);
+    assert.equal(created.areaId, area.id);
+    const beforeValidation = fileHashes(created.directory);
+    const checked = await inspectStorageBackup(created.directory, inspectDatabaseFile);
+    assert.equal(checked.manifest.schemaVersion, 2);
+    const validateIpc = connectStorage(source, created.directory, config, journal);
+    assert.deepEqual(await validateIpc('backup-validate'), { status: 'ok', ...checked.summary });
+    assert.equal(checked.summary.backupFormatVersion, 2);
+    assert.equal(checked.summary.areaId, area.id);
+    assert.equal(checked.summary.customerCount, 1);
+    assert.deepEqual(storage(created.directory).load().data, {
+      schemaVersion: 2, owners: data.owners, areas: [area], customers: [data.customers[index]],
+      issuers: [data.issuers[index]], invoices: [data.invoices[index]],
+      businessSettingsByArea: { [area.id]: data.businessSettingsByArea[area.id] },
+      userEnvironmentSettings: { lastManagementAreaId: area.id }
+    });
+    const actual = [...checked.manifest.files].filter(([path]) => path !== 'invoice.sqlite').map(([, entry]) => entry.sha256);
+    const urls = [data.issuers[index].logo, data.invoices[index].appState.meta.issuerLogo]
+      .flatMap(({ dataUrl, sourceDataUrl }) => [dataUrl, sourceDataUrl]);
+    const expected = urls.map(url => createHash('sha256').update(Buffer.from(url.split(',')[1], 'base64')).digest('hex'));
+    assert.deepEqual(actual.sort(), expected.sort());
+    imageSets.push(actual);
+    assert.equal((await validateIpc('backup-restore')).code, 'UNSUPPORTED_BACKUP_RESTORE');
+    await assert.rejects(journal.restore(checked, planStorageRestore(restored, source, created.directory), config.read(), () => {}),
+      { code: 'UNSUPPORTED_BACKUP_RESTORE' });
+    assert.deepEqual(fileHashes(created.directory), beforeValidation);
+    assert.deepEqual(fileHashes(source), sourceBefore);
+  }
+  assert.equal(imageSets[0].filter(hash => imageSets[1].includes(hash)).length, 1);
+  assert.equal(fs.readdirSync(backups).length, 2);
+  assert.deepEqual(fileHashes(profile), settingsBefore);
+  assert.deepEqual(fs.readdirSync(restored), []);
+});
+
+test('形式2の検証は対象ID・形式・混入レコード・混入画像を拒否する', async t => {
+  const { source, backups, current } = tempDirectories(t);
+  const data = accountBackupSnapshot();
+  const [first, second] = data.areas;
+  storage(source).save(data);
+  const { directory } = await createStorageBackup(source, backups, first.id);
+  const manifestPath = join(directory, 'manifest.json');
+  const validManifest = fs.readFileSync(manifestPath, 'utf8');
+  const manifest = JSON.parse(validManifest);
+  const verify = () => inspectStorageBackup(directory, inspectDatabaseFile);
+  const writeManifest = value => fs.writeFileSync(manifestPath, JSON.stringify(value));
+
+  writeManifest({ ...manifest, areaId: second.id });
+  await assert.rejects(verify(), { code: 'BACKUP_AREA_MISMATCH' });
+  writeManifest({ ...manifest, areaId: undefined });
+  await assert.rejects(verify(), { code: 'INVALID_BACKUP_MANIFEST' });
+  writeManifest({ ...manifest, schemaVersion: 1 });
+  await assert.rejects(verify(), { code: 'SQLITE_UNSUPPORTED_COMMON_VERSION' });
+  fs.writeFileSync(manifestPath, validManifest);
+
+  const sourceCheck = await createStorageBackup(source, current, first.id);
+  const { data: isolated } = storage(sourceCheck.directory).load();
+  storage(sourceCheck.directory).save({
+    ...isolated, areas: data.areas, customers: data.customers, businessSettingsByArea: data.businessSettingsByArea
+  });
+  const database = join(directory, 'invoice.sqlite');
+  const original = fs.readFileSync(database);
+  fs.copyFileSync(join(sourceCheck.directory, 'invoice.sqlite'), database);
+  const images = manifest.files.filter(entry => entry.path !== 'invoice.sqlite');
+  writeManifest({ ...manifest, files: [await describeFile(database, 'invoice.sqlite'), ...images] });
+  await assert.rejects(verify(), { code: 'BACKUP_AREA_MISMATCH' });
+
+  fs.writeFileSync(database, original);
+  const db = new DatabaseSync(database);
+  try { db.exec("CREATE TABLE foreign_records (data TEXT); INSERT INTO foreign_records VALUES ('other account')"); } finally { db.close(); }
+  writeManifest({ ...manifest, files: [await describeFile(database, 'invoice.sqlite'), ...images] });
+  await assert.rejects(verify(), { code: 'BACKUP_SCHEMA_MISMATCH' });
+  fs.writeFileSync(database, original);
+  fs.writeFileSync(manifestPath, validManifest);
+
+  const paths = new Set(images.map(entry => entry.path));
+  const foreignImage = Object.keys(fileHashes(source)).map(path => path.replaceAll('\\', '/'))
+    .find(path => path.startsWith('images/cropped/') && !paths.has(path));
+  assert.ok(foreignImage);
+  fs.copyFileSync(join(source, foreignImage), join(directory, foreignImage));
+  await assert.rejects(verify(), { code: 'BACKUP_UNLISTED_ENTRY' });
+  writeManifest({ ...manifest, files: [...manifest.files, await describeFile(join(directory, foreignImage), foreignImage)] });
+  await assert.rejects(verify(), { code: 'BACKUP_IMAGES_MISMATCH' });
+});
+
+test('形式2の画像書き込みやマニフェスト公開の失敗時は元DBと元画像を保持する', async t => {
+  const { source, backups, profile } = tempDirectories(t);
+  const data = accountBackupSnapshot();
+  storage(source).save(data);
+  const config = createRestoreLocationSettings(profile, project);
+  config.commit({ directory: source }, null);
+  const before = fileHashes(source);
+  const settings = fileHashes(profile);
+  const { directory } = await createStorageBackup(source, backups, data.areas[0].id);
+  const priorBackup = fileHashes(directory);
+  for (const [method, code] of [['linkSync', 'SQLITE_IMAGE_WRITE_FAILED'], ['renameSync', 'EACCES']]) {
+    const fail = t.mock.method(fs, method, () => { throw Object.assign(new Error('test destination failure'), { code: 'EACCES' }); });
+    try {
+      await assert.rejects(createStorageBackup(source, backups, data.areas[0].id), { code });
+    } finally {
+      fail.mock.restore();
+    }
+    assert.equal(fs.readdirSync(backups).length, 1);
+    assert.deepEqual(fileHashes(directory), priorBackup);
+    assert.deepEqual(fileHashes(source), before);
+    assert.deepEqual(fileHashes(profile), settings);
+  }
+});
+
+test('バックアップ画面とpreloadは形式2の対象IDを渡し、検証後に形式1だけ復元ボタンを表示する', async () => {
+  const areaId = id('area', 2);
+  const names = ['backup-settings', 'create-backup-btn', 'select-backup-btn', 'restore-backup-btn', 'backup-settings-status'];
+  const elements = new Map(names.map(name => [name, {
+    hidden: true, addEventListener(event, listener) { this[event] = listener; }
+  }]));
+  const window = {};
+  const calls = [];
+  let summary = { backupFormatVersion: 2, areaId };
+  const context = createContext({
+    window, document: { getElementById: name => elements.get(name) },
+    storageDataSchemaVersion: 2, ACCOUNT_STORAGE_SCHEMA_VERSION: 2, activeManagementAreaId: areaId,
+    require: () => ({
+      contextBridge: { exposeInMainWorld(name, api) { window[name] = api; } },
+      ipcRenderer: { async invoke(channel, ...args) {
+        calls.push([channel, ...args]);
+        return channel.endsWith('validate')
+          ? { status: 'ok', ...summary, createdAt: time, invoiceCount: 1, customerCount: 1, issuerCount: 1 }
+          : { status: 'ok', ...summary, directory: 'backup' };
+      } }
+    })
+  });
+  for (const path of ['preload.js', 'js/settings/backup-settings.js']) {
+    runInContext(fs.readFileSync(join(project, path), 'utf8'), context, { filename: path });
+  }
+  await elements.get('create-backup-btn').click();
+  assert.deepEqual(calls.at(-1), ['invoice-storage:backup-account', areaId]);
+  await elements.get('select-backup-btn').click();
+  assert.match(elements.get('backup-settings-status').textContent, new RegExp(`形式2.*${areaId}`));
+  assert.equal(elements.get('restore-backup-btn').hidden, true);
+
+  context.storageDataSchemaVersion = 1;
+  summary = { backupFormatVersion: 1 };
+  await elements.get('create-backup-btn').click();
+  assert.deepEqual(calls.at(-1), ['invoice-storage:backup']);
+  await elements.get('select-backup-btn').click();
+  assert.match(elements.get('backup-settings-status').textContent, /形式1の全体バックアップ/);
+  assert.equal(elements.get('restore-backup-btn').hidden, false);
 });
