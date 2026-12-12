@@ -20,10 +20,17 @@ function renderManagementAreaSelector() {
 	if (selectLabel) selectLabel.textContent = term;
 	if (dialogTitle) dialogTitle.textContent = `${term}の新規作成`;
 	if (nameLabel) nameLabel.textContent = `${term}名`;
+	const desktopAccount = document.getElementById(`desktop-current-account`);
+	const desktopName = document.getElementById(`desktop-current-account-name`);
+	const showDesktopAccount = typeof window.electronAPI?.onOpenEnvironmentSettings === `function` && desktopAccount && desktopName;
 	select.replaceChildren();
 	for (const [index, area] of managementAreas.entries()) {
 		const name = (typeof area.name === `string` && area.name.trim()) || `${term} ${index + 1}`;
 		select.add(new Option(name, area.id));
+		if (showDesktopAccount && area.id === activeManagementAreaId) {
+			desktopName.textContent = desktopName.title = name;
+			desktopAccount.hidden = false;
+		}
 	}
 	select.value = activeManagementAreaId;
 	document.getElementById(`management-area-control`).hidden = false;
@@ -62,8 +69,9 @@ async function saveManagementAreaSelection(areas, id) {
 	return true;
 }
 
-function requestManagementAreaSwitch(id) {
+function requestManagementAreaSwitch(id, beforeSwitch) {
 	if (id === activeManagementAreaId || !managementAreas.some(area => area.id === id) || !canChangeManagementArea()) return false;
+	beforeSwitch?.();
 	return requestInvoiceTransition(() => saveManagementAreaSelection(managementAreas, id));
 }
 
@@ -83,8 +91,9 @@ function requestManagementAreaCreation(value) {
 	});
 }
 
-function openManagementAreaCreation() {
+function openManagementAreaCreation(beforeOpen) {
 	if (!canChangeManagementArea()) return;
+	beforeOpen?.();
 	const name = document.getElementById(`management-area-name`);
 	name.value = ``;
 	name.setCustomValidity(``);
@@ -103,9 +112,9 @@ function handleManagementAreaCreation(event) {
 	requestManagementAreaCreation(name.value);
 }
 
-function handleManagementAreaSelection(select) {
+function handleManagementAreaSelection(select, beforeSwitch) {
 	const id = select.value;
 	// The choice changes only once any outstanding invoice edit has been resolved.
 	select.value = activeManagementAreaId;
-	requestManagementAreaSwitch(id);
+	return requestManagementAreaSwitch(id, beforeSwitch);
 }

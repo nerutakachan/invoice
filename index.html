@@ -27,11 +27,15 @@
             <span id="storage-startup-status" role="status" hidden></span>
           </p>
         </div>
+        <div id="desktop-current-account" aria-live="polite" hidden>
+          <span>このPCで使用中</span>
+          <strong id="desktop-current-account-name"></strong>
+        </div>
         <div class="header-actions">
           <div id="management-area-control" hidden>
             <label for="management-area-select">アカウント</label>
             <select id="management-area-select" class="carbon-input" onchange="handleManagementAreaSelection(this)"></select>
-            <button type="button" class="btn btn-secondary btn-sm" onclick="openManagementAreaCreation()">新規作成</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="management-area-create-btn" onclick="openManagementAreaCreation()">新規作成</button>
           </div>
           <button type="button" class="btn btn-secondary" onclick="openInvoiceManager()" aria-haspopup="dialog">
             <i data-lucide="files" aria-hidden="true"></i>
@@ -680,6 +684,9 @@
           </section>
           <section class="settings-panel" id="environment-panel-storage" role="tabpanel" aria-labelledby="environment-tab-storage" hidden>
             <h3>保存・管理</h3>
+            <div id="desktop-management-area" hidden>
+              <h4>このPCで開くデータ</h4>
+            </div>
             <div id="storage-location-settings" hidden>
               <h4>管理用フォルダ</h4>
               <p id="storage-location-directory" style="overflow-wrap: anywhere;">未設定</p>

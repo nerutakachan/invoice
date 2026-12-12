@@ -59,9 +59,9 @@ function tempDirectories(t) {
   }));
 }
 
-function renderer(source, saveThrough) {
+function renderer(source, saveThrough, desktop = false) {
   const context = createContext({
-    input: JSON.stringify(source), crypto: webcrypto,
+    input: JSON.stringify(source), crypto: webcrypto, desktop,
     saveThrough: saveThrough && (data => saveThrough(structuredClone(data)))
   });
   const scripts = [
@@ -69,20 +69,25 @@ function renderer(source, saveThrough) {
     'js/common/id.js',
     'js/management/owner-manager.js', 'js/management/area-manager.js', 'js/invoice/invoice-manager.js', 'js/invoice/invoice-ui.js',
     'js/customer/customer-manager.js', 'js/customer/customer-ui.js', 'js/issuer/issuer.js', 'js/issuer/issuer-invoice.js', 'js/issuer/issuer-image.js', 'js/storage/storage-data.js',
-    'js/storage/storage-persistence.js', 'js/storage/storage-restore.js'
+    'js/storage/storage-persistence.js', 'js/storage/storage-restore.js', 'js/settings/environment-settings.js'
   ];
   runInContext(`
     const pane = () => ({
       options: [], innerHTML: '', hidden: true, value: '', add(option) { this.options.push(option); },
-      replaceChildren(...options) { this.options = options; }
+      replaceChildren(...options) { this.options = options; },
+      append(child) { child.parent = this; }, addEventListener() {}, querySelector: () => null, querySelectorAll: () => []
     });
     const elements = Object.fromEntries([
       'management-area-select', 'management-area-control', 'invoice-list', 'company-settings-root',
-      'meta-issuer-source', 'meta-issuer-bank-account', 'invoice-transition-backdrop', 'customer-manager-list', 'customer-picker-list'
+      'meta-issuer-source', 'meta-issuer-bank-account', 'invoice-transition-backdrop', 'customer-manager-list', 'customer-picker-list',
+      'desktop-current-account', 'desktop-current-account-name', 'desktop-management-area', 'management-area-create-btn',
+      'header-actions', 'environment-settings-backdrop', 'environment-settings-dialog'
     ].map(id => [id, pane()]));
+    elements['header-actions'].append(elements['management-area-control']);
     let editorOpen = false;
     const document = { body: { inert: false }, addEventListener() {}, querySelector: () => editorOpen ? {} : null, querySelectorAll: () => [], getElementById: id => elements[id] };
     let saveResult = { status: 'ok' };
+    let openEnvironment;
     const savedSnapshots = [];
     const window = {
       alert() {}, confirm: () => true, addEventListener() {},
@@ -91,6 +96,7 @@ function renderer(source, saveThrough) {
         return saveThrough ? saveThrough(data) : Promise.resolve(saveResult);
       } } }
     };
+    if (desktop) window.electronAPI.onOpenEnvironmentSettings = callback => { openEnvironment = callback; };
     class Option { constructor(text, value) { this.textContent = text; this.value = value; } }
     const escapeHtml = value => String(value ?? '');
     const syncFormControlsFromState = () => syncIssuerInvoiceSelectors();
@@ -720,6 +726,94 @@ function accountBackupSnapshot() {
   }
   return data;
 }
+
+test('デスクトップの現在名と保存・管理の選択が、形式1・2の起動時選択と一致する', async t => {
+  for (const version of [1, 2]) {
+    for (const scenario of ['一件', '前回の選択あり', '前回のIDが無効']) {
+      await t.test(`形式${version} ${scenario}`, async t => {
+        const { current } = tempDirectories(t);
+        const data = accountBackupSnapshot();
+        if (scenario === '一件') {
+          for (const key of ['areas', 'customers', 'issuers', 'invoices']) data[key] = data[key].slice(0, 1);
+          delete data.businessSettingsByArea[id('area', 2)];
+        } else {
+          data.areas[1].name = '第二アカウント';
+          data.userEnvironmentSettings.lastManagementAreaId = scenario === '前回の選択あり' ? data.areas[1].id : id('area', 99);
+        }
+        if (version === 1) {
+          data.schemaVersion = 1;
+          delete data.businessSettingsByArea;
+          data.businessSettings = { rate: 10 };
+          data.customers = data.customers.map(({ areaId, ...customer }) => ({ ...customer, ownerId: data.owners[0].id }));
+        }
+        storage(current).save(data);
+        const originalImages = Object.entries(fileHashes(current)).filter(([path]) => path.startsWith('images'));
+        const firstName = version === 1 ? '管理領域 1' : 'アカウント 1';
+        const value = (area, name) => [area, area, name];
+        const currentChoice = render => render(`[activeManagementAreaId, elements['management-area-select'].value,
+          elements['desktop-current-account-name'].textContent]`);
+        let failSave = false;
+        async function start() {
+          const ipc = connectStorage(current);
+          const loaded = await ipc('startup-load');
+          const render = renderer(loaded.data, snapshot => failSave ? { status: 'error' } : ipc('save', snapshot), true);
+          assert.equal(render('restoreStorageDataAtStartup(source)').valid, true);
+          assert.equal((await ipc('startup-confirm', loaded.startupToken, true)).status, 'ok');
+          render('storagePersistenceMode = "ready"; renderManagementAreaSelector()');
+          assert.equal(render(`elements['management-area-control'].parent === elements['desktop-management-area']`), true);
+          assert.equal(render(`elements['desktop-current-account'].hidden`), false);
+          return render;
+        }
+        const initial = scenario === '前回の選択あり' ? value(data.areas[1].id, '第二アカウント') : value(data.areas[0].id, firstName);
+        const render = await start();
+        assert.deepEqual(currentChoice(render), initial);
+        assert.deepEqual(currentChoice(await start()), initial);
+        if (scenario !== '前回の選択あり') return;
+
+        const choose = index => render(`openEnvironment(); elements['management-area-select'].value = source.areas[${index}].id;
+          elements['management-area-select'].onchange()`);
+        const previous = currentChoice(render);
+        render(`openInvoiceRecord(source.invoices[1].id); appState.meta.subject = '編集中の請求書'`);
+        choose(0);
+        assert.deepEqual(render(`[elements['environment-settings-backdrop'].hidden, elements['invoice-transition-backdrop'].hidden]`), [true, false]);
+        render('cancelInvoiceTransition()');
+        assert.deepEqual(currentChoice(render), previous);
+        assert.equal(render('appState.meta.subject'), '編集中の請求書');
+
+        failSave = true;
+        choose(0);
+        await render('saveAndContinueInvoiceTransition()');
+        assert.deepEqual(currentChoice(render), previous);
+        assert.equal(render(`elements['invoice-transition-backdrop'].hidden`), false);
+        assert.equal(render('appState.meta.subject'), '編集中の請求書');
+        await render('discardAndContinueInvoiceTransition()');
+        assert.deepEqual(currentChoice(render), previous);
+        assert.equal(render('appState.meta.subject'), '編集中の請求書');
+        assert.deepEqual(storage(current).load().data, data);
+
+        failSave = false;
+        choose(0);
+        await render('saveAndContinueInvoiceTransition()');
+        const first = value(data.areas[0].id, firstName);
+        assert.deepEqual(currentChoice(render), first);
+        assert.deepEqual(currentChoice(await start()), first);
+        const saved = storage(current).load().data;
+        assert.equal(saved.invoices[1].appState.meta.subject, '編集中の請求書');
+        assert.deepEqual(saved.invoices[0], data.invoices[0]);
+        assert.deepEqual(saved.customers, data.customers);
+        assert.deepEqual(saved.issuers, data.issuers);
+        assert.deepEqual(Object.entries(fileHashes(current)).filter(([path]) => path.startsWith('images')), originalImages);
+
+        render(`appState.meta.subject = '破棄する編集'`);
+        choose(1);
+        await render('discardAndContinueInvoiceTransition()');
+        assert.deepEqual(currentChoice(render), previous);
+        assert.deepEqual(currentChoice(await start()), previous);
+        assert.deepEqual(storage(current).load().data.invoices, saved.invoices);
+      });
+    }
+  }
+});
 
 test('形式2はメインプロセスで選択中の所属を確認し、2アカウントを別々に作成・検証する', async t => {
   const { source, backups, profile, restored } = tempDirectories(t);

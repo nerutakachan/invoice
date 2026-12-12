@@ -55,3 +55,12 @@
 	color: var(--on-surface-variant);
 	line-height: 1.6;
 }
+
+#desktop-management-area {
+	margin-bottom: var(--space-lg);
+}
+
+#desktop-management-area #management-area-control:not([hidden]) {
+	display: flex;
+	flex-wrap: wrap;
+}

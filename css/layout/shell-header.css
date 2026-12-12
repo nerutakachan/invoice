@@ -28,6 +28,7 @@
 	gap: var(--space-md);
 }
 .app-title-group {
+	grid-area: title;
 	min-width: 0;
 }
 .app-headline {
@@ -73,10 +74,49 @@
 }
 
 .header-actions {
+	grid-area: actions;
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
 	gap: var(--space-sm);
+}
+
+.app-header-inner:has(> #desktop-current-account:not([hidden])) {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) fit-content(40%);
+	grid-template-areas: "title account" "actions actions";
+	align-items: start;
+}
+
+#desktop-current-account:not([hidden]) {
+	grid-area: account;
+	display: grid;
+	gap: 2px;
+	min-width: 0;
+	max-width: 18rem;
+	padding: var(--space-xs) var(--space-sm);
+	border: var(--rule);
+	background: var(--surface-container);
+	font-size: var(--label-size);
+}
+
+#desktop-current-account span {
+	color: var(--on-surface-variant);
+	overflow-wrap: anywhere;
+}
+
+#desktop-current-account-name {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+@media (min-width: 1680px) {
+	.app-header-inner:has(> #desktop-current-account:not([hidden])) {
+		grid-template-columns: minmax(0, 1fr) auto fit-content(18rem);
+		grid-template-areas: "title actions account";
+		align-items: center;
+	}
 }
 
 #management-area-control:not([hidden]) {
