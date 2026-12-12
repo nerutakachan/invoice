@@ -36,7 +36,7 @@
 	}
 
 	function openEnvironmentSettings() {
-		if (document.body.inert) return;
+		if (document.body.inert || document.getElementById(`usage-help-dialog`)?.open) return;
 		const settingsBackdrop = document.getElementById(`settings-modal-backdrop`);
 		if (settingsBackdrop && !settingsBackdrop.hidden && typeof window.closeSettingsModal === `function`) {
 			window.closeSettingsModal();

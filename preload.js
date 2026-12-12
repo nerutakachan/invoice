@@ -11,6 +11,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   print: () => ipcRenderer.send('print-invoice'),
   onOpenEnvironmentSettings: callback => subscribeToMenu('open-environment-settings', callback),
   onOpenAccountMenu: callback => subscribeToMenu('open-account-menu', callback),
+  onOpenUsageHelp: callback => subscribeToMenu('open-usage-help', callback),
   storage: {
     save: (data) => ipcRenderer.invoke('invoice-storage:save', data),
     load: () => ipcRenderer.invoke('invoice-storage:load'),

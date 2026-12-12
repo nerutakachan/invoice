@@ -539,11 +539,14 @@
         </button>
       </header>
       <div class="settings-modal-content">
-        <nav class="settings-menu" aria-label="設定項目" role="tablist" aria-orientation="vertical">
-          <button type="button" class="settings-menu-item is-active" id="settings-tab-invoice" role="tab" aria-selected="true" aria-controls="settings-panel-invoice" data-settings-section="invoice">請求書設定</button>
-          <button type="button" class="settings-menu-item" id="settings-tab-preview" role="tab" aria-selected="false" aria-controls="settings-panel-preview" data-settings-section="preview">プレビュー</button>
-          <button type="button" class="settings-menu-item" id="settings-tab-company" role="tab" aria-selected="false" aria-controls="settings-panel-company" data-settings-section="company">事業・個人管理</button>
-          <button type="button" class="settings-menu-item" id="settings-tab-clients" role="tab" aria-selected="false" aria-controls="settings-panel-clients" data-settings-section="clients">取引先管理</button>
+        <nav class="settings-menu" aria-label="設定">
+          <div class="settings-menu-tabs" role="tablist" aria-label="設定項目" aria-orientation="vertical">
+            <button type="button" class="settings-menu-item is-active" id="settings-tab-invoice" role="tab" aria-selected="true" aria-controls="settings-panel-invoice" data-settings-section="invoice">請求書設定</button>
+            <button type="button" class="settings-menu-item" id="settings-tab-preview" role="tab" aria-selected="false" aria-controls="settings-panel-preview" data-settings-section="preview">プレビュー</button>
+            <button type="button" class="settings-menu-item" id="settings-tab-company" role="tab" aria-selected="false" aria-controls="settings-panel-company" data-settings-section="company">事業・個人管理</button>
+            <button type="button" class="settings-menu-item" id="settings-tab-clients" role="tab" aria-selected="false" aria-controls="settings-panel-clients" data-settings-section="clients">取引先管理</button>
+          </div>
+          <button type="button" class="settings-menu-item" id="open-usage-help" aria-haspopup="dialog" aria-controls="usage-help-dialog">ヘルプ</button>
         </nav>
         <div class="settings-panel-wrap">
           <section class="settings-panel" id="settings-panel-invoice" role="tabpanel" aria-labelledby="settings-tab-invoice"><h3>請求書設定</h3><p>請求書に関する設定項目をここに追加できます。</p></section>
@@ -644,7 +647,21 @@
     </section>
   </div>
 
-  <!-- Electron-only Environment Settings Screen (opened through the application menu) -->
+  <dialog id="usage-help-dialog" class="modal-dialog no-print" aria-labelledby="usage-help-title">
+    <div class="modal-header">
+      <h2 id="usage-help-title" class="modal-title">使い方</h2>
+      <form method="dialog">
+        <button type="submit" class="btn btn-secondary btn-sm" autofocus>閉じる</button>
+      </form>
+    </div>
+    <div class="modal-body">
+      <section class="modal-section" aria-labelledby="usage-help-backup">
+        <h3 id="usage-help-backup" class="modal-section-title">バックアップ・復元</h3>
+        <div>デスクトップ版の「ツール」→「環境設定…」→「バックアップ」を開きます。</div>
+      </section>
+    </div>
+  </dialog>
+
   <dialog id="account-menu-dialog" class="modal-dialog no-print" aria-labelledby="account-menu-title">
     <div class="modal-header">
       <div class="modal-title-wrap">
@@ -871,6 +888,7 @@
   <script src="js/customer/customer-manager.js"></script>
   <script src="js/customer/customer-ui.js"></script>
   <script src="js/settings/settings.js"></script>
+  <script src="js/settings/usage-help.js"></script>
   <script src="js/settings/environment-settings.js"></script>
   <script src="js/settings/account-menu.js"></script>
   <script src="js/settings/storage-settings.js"></script>

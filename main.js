@@ -67,6 +67,15 @@ function createWindow(resetStorageStartup) {
 					click: openRendererMenu('open-account-menu')
 				}
 			]
+		},
+		{
+			label: 'ヘルプ',
+			submenu: [
+				{
+					label: '使い方',
+					click: openRendererMenu('open-usage-help')
+				}
+			]
 		}
 	];
 	Menu.setApplicationMenu(Menu.buildFromTemplate(template));
