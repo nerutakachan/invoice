@@ -1,0 +1,130 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const { spawnSync } = require('node:child_process');
+const { randomUUID } = require('node:crypto');
+const { copyFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } = require('node:fs');
+const { tmpdir } = require('node:os');
+const { join } = require('node:path');
+const { test } = require('node:test');
+
+const url = new URL(process.env.INVOICE_CLOUD_QA_TEST_URL || 'http://127.0.0.1:8088/');
+assert.equal(url.protocol, 'http:');
+assert.equal(url.hostname, '127.0.0.1');
+
+function browser(initialCookie = '') {
+  let cookie = initialCookie;
+  let csrf = '';
+  async function request(body) {
+    const headers = cookie ? { Cookie: cookie } : {};
+    const response = await fetch(url, {
+      method: body ? 'POST' : 'GET',
+      headers,
+      body: body && new URLSearchParams({ ...body, csrf }),
+      redirect: 'manual'
+    });
+    for (const line of response.headers.getSetCookie()) {
+      const pair = line.split(';', 1)[0];
+      if (pair.startsWith('invoice_cloud_auth_qa=')) {
+        cookie = /;\s*Max-Age=0(?:;|$)/i.test(line) ? '' : pair;
+      }
+    }
+    const html = await response.text();
+    csrf = /name="csrf" value="([a-f0-9]{64})"/.exec(html)?.[1] ?? '';
+    return { status: response.status, html };
+  }
+  return { request, get cookie() { return cookie; } };
+}
+
+async function register(session, name) {
+  assert.equal((await session.request()).status, 200);
+  const credentials = { email: `qa-${randomUUID()}@example.test`, password: 'Synthetic-Password-12' };
+  assert.equal((await session.request({ ...credentials, display_name: name, action: 'register' })).status, 303);
+  assert.match((await session.request()).html, /登録しました/);
+  return credentials;
+}
+
+test('ローカルで登録・ログイン・表示名の確認・ログアウトができる', async () => {
+  const registration = browser();
+  const credentials = await register(registration, '合成登録者');
+  const session = browser();
+  assert.equal((await session.request()).status, 200);
+  const anonymousCookie = session.cookie;
+  const rejected = await session.request({ ...credentials, password: 'Synthetic-Wrong-12', action: 'login' });
+  assert.equal(rejected.status, 401);
+  assert.doesNotMatch(rejected.html, /id="signed-in-name"/);
+  assert.equal((await session.request({ ...credentials, action: 'login' })).status, 303);
+  assert.notEqual(session.cookie, anonymousCookie);
+  assert.match((await session.request()).html, /id="signed-in-name">合成登録者</);
+  const previousCookie = session.cookie;
+  assert.equal((await session.request({ action: 'logout' })).status, 303);
+  assert.equal(session.cookie, '');
+  for (const guest of [session, browser(previousCookie)]) {
+    const page = await guest.request();
+    assert.equal(page.status, 200);
+    assert.doesNotMatch(page.html, /id="signed-in-name"/);
+    assert.match(page.html, /name="action" value="login"/);
+  }
+});
+
+test('サーバー向けの設定なし・無効・不正・HTTPでは画面を開かない', t => {
+  const root = mkdtempSync(join(realpathSync(tmpdir()), 'invoice-auth-hosted-test-'));
+  t.after(() => {
+    assert.equal(realpathSync(root), root);
+    rmSync(root, { recursive: true, force: true });
+  });
+  const web = join(root, 'public_html', 'invoice-cloud-auth-qa');
+  mkdirSync(web, { recursive: true });
+  const index = join(web, 'index.php');
+  const config = join(root, 'invoice-cloud-auth-qa-config.json');
+  copyFileSync(join(__dirname, 'public', 'index.php'), index);
+  const probe = join(root, 'probe.php');
+  writeFileSync(probe, `<?php
+$_SERVER['HTTPS'] = $argv[2];
+$_SERVER['HTTP_HOST'] = 'qa.example.test';
+$_SERVER['REQUEST_METHOD'] = 'GET';
+ob_start();
+register_shutdown_function(static function (): void {
+    $body = ob_get_clean();
+    echo json_encode([
+        'status' => http_response_code() ?: 200,
+        'body' => $body,
+        'session' => session_status() === PHP_SESSION_ACTIVE,
+        'cookie' => session_get_cookie_params(),
+    ], JSON_THROW_ON_ERROR);
+});
+require $argv[1];
+`, 'utf8');
+  function page(https) {
+    const result = spawnSync(process.env.INVOICE_CLOUD_QA_PHP || 'php', [
+      '-n', '-d', `session.save_path=${root}`, probe, index, https ? 'on' : 'off'
+    ], { encoding: 'utf8' });
+    assert.ifError(result.error);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stderr, '');
+    return JSON.parse(result.stdout);
+  }
+  function blocked(https) {
+    const { status, body, session } = page(https);
+    assert.deepEqual({ status, body, session }, { status: 404, body: '', session: false });
+  }
+  const valid = {
+    enabled: true, host: 'localhost', database: 'test_invoice_cloud_auth_qa',
+    username: 'qa-test', password: 'synthetic-password'
+  };
+  blocked(true);
+  writeFileSync(config, JSON.stringify({ ...valid, enabled: false }));
+  blocked(true);
+  writeFileSync(config, '{invalid-json');
+  blocked(true);
+  writeFileSync(config, JSON.stringify({ ...valid, database: 'qa;host=other' }));
+  blocked(true);
+  writeFileSync(config, JSON.stringify(valid));
+  blocked(false);
+  const available = page(true);
+  assert.equal(available.status, 200);
+  assert.match(available.body, /アカウント登録/);
+  assert.doesNotMatch(available.body, /synthetic-password|qa-test|test_invoice_cloud_auth_qa/);
+  assert.equal(available.cookie.path, '/invoice-cloud-auth-qa/');
+  assert.equal(available.cookie.secure, true);
+});

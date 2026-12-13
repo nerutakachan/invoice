@@ -1,0 +1,49 @@
+# クラウド版のアカウント検証
+
+架空の表示名・メールアドレス・パスワードで、登録・ログイン・ログアウトを確認する内部試作です。既存の invoice-qa と利用者A・Bのデータはそのまま使えます。
+
+## ローカルでの配置と起動
+
+1. PHP 8.2以降（PDO MySQL拡張付き）とMySQL 8系を使います。MySQLはローカルで起動し、管理用の接続で `schema.sql` を実行します。専用DBは `invoice_cloud_auth_qa`、登録先は `invoice_qa_registered_accounts` です。
+2. この専用テーブルへの `SELECT` と `INSERT` 権限を持つ検証用DBユーザーを作ります。以下の環境変数を設定した端末から、`cloud-auth-qa` フォルダーでPHPを起動します。MySQLのポートが3306以外なら `INVOICE_CLOUD_QA_DB_PORT` を指定します。
+
+   ```powershell
+   $env:INVOICE_CLOUD_QA_ENABLED = '1'
+   $env:INVOICE_CLOUD_QA_DB_USER = '<検証用DBユーザー>'
+   $env:INVOICE_CLOUD_QA_DB_PASSWORD = '<検証用DBパスワード>'
+   php -S 127.0.0.1:8088 -t public
+   ```
+
+3. 同じ端末のブラウザーで `http://127.0.0.1:8088/` を開きます。登録後、ログイン欄に同じメールアドレスとパスワードを入力します。画面に表示名が出たら「ログアウト」で終了できます。
+
+ブラウザーに配信するファイルは `public/index.php` と `public/style.css` です。スキーマとテストはドキュメントルートの外に置きます。PHP側もループバック接続と明示的な有効化を確認します。
+
+## スターサーバーでの手動検証
+
+1. 検証対象ドメインの `public_html/invoice-cloud-auth-qa/` を作り、空の段階でサーバーパネルの「アクセス制限」（旧プランでは「パスワード制限」）を有効にします。自分専用のBASIC認証ユーザーを追加し、HTTPSで未認証のアクセスが `401` になることを確認します。以降も検証URLはHTTPSで開きます。
+2. サーバーパネルで既存の invoice-qa とは別の検証専用DBと専用MySQLユーザーを作り、そのDBへのアクセス権を付けます。phpMyAdminで作成した専用DBを選択してから、次のSQLを実行します。ローカル向けの `schema.sql` にあるDB作成・選択文はサーバーパネルとphpMyAdminでの操作に置き換えます。
+
+   ```sql
+   CREATE TABLE IF NOT EXISTS invoice_qa_registered_accounts (
+       id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+       display_name VARCHAR(80) NOT NULL,
+       email VARCHAR(254) CHARACTER SET ascii COLLATE ascii_bin NOT NULL UNIQUE,
+       password_hash VARCHAR(255) NOT NULL
+   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+   ```
+
+3. `public/index.php` と `public/style.css` を、保護した `public_html/invoice-cloud-auth-qa/` に配置します。対象ドメインでPHP 8.2以降とPDO MySQL拡張を使用します。
+4. 設定見本を手元で複製し、`invoice-cloud-auth-qa-config.json` として `public_html` の外側、同じドメインフォルダー直下に配置します。`host` は `localhost`、DB名とユーザー名はサーバーパネルに表示される完全名を指定します。最初は `enabled: false` のままにし、BASIC認証で保護されていることを確認したら `true` に変更します。この配置では環境変数を設定する必要はありません。
+5. HTTPSの `/invoice-cloud-auth-qa/` を開き、BASIC認証を通過したあとで架空のアカウントを登録・検証します。検証を終了したら設定を `enabled: false` に戻します。
+
+設定なし・無効・不正、またはHTTPSを使わないリクエストには、PHPが画面を出さず `404` を返します。サーバーがPHPに渡すHTTPS状態を判定に使います。
+
+| ファイル | 配置先 |
+| --- | --- |
+| `public/index.php`、`public/style.css` | `public_html/invoice-cloud-auth-qa/` |
+| 見本から作成した `invoice-cloud-auth-qa-config.json` | ドメインフォルダー直下（`public_html` の外） |
+| `README.md`、`schema.sql`、`qa-flows.cjs`、`invoice-cloud-auth-qa-config.example.json` | 手元に保管 |
+
+## 自動確認
+
+ローカル検証用サーバーを起動した状態で、別の端末ウィンドウから `node --test qa-flows.cjs` を実行します。別ポートを使う場合は `INVOICE_CLOUD_QA_TEST_URL` に同じ端末のURLを指定します。PHPがPATHにない場合は `INVOICE_CLOUD_QA_PHP` に実行ファイルを指定します。1件目は `example.test` の架空アカウントで認証手順を確認します。2件目は一時フォルダーにサーバーと同じ配置を作り、画面を開かない条件を確認します。
