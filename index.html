@@ -647,6 +647,23 @@
     </section>
   </div>
 
+  <dialog id="product-key-dialog" class="modal-dialog no-print" aria-labelledby="product-key-title">
+    <div class="modal-header">
+      <h2 id="product-key-title" class="modal-title">製品キーを入力</h2>
+    </div>
+    <form id="product-key-form">
+      <div class="modal-body">
+        <label for="product-key-input">購入時に届いた製品キーを貼り付けてください。</label>
+        <textarea id="product-key-input" class="carbon-input" rows="3" maxlength="16384" required autofocus spellcheck="false" autocomplete="off"></textarea>
+        <p id="product-key-error" role="alert" hidden></p>
+      </div>
+      <div class="modal-footer">
+        <button id="product-key-cancel" type="button" class="btn btn-secondary">キャンセル</button>
+        <button id="product-key-submit" type="submit" class="btn btn-primary">認証する</button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog id="usage-help-dialog" class="modal-dialog no-print" aria-labelledby="usage-help-title">
     <div class="modal-header">
       <h2 id="usage-help-title" class="modal-title">使い方</h2>
@@ -890,6 +907,7 @@
   <script src="js/customer/customer-ui.js"></script>
   <script src="js/settings/settings.js"></script>
   <script src="js/settings/usage-help.js"></script>
+  <script src="js/settings/product-key.js"></script>
   <script src="js/settings/environment-settings.js"></script>
   <script src="js/settings/account-menu.js"></script>
   <script src="js/settings/storage-settings.js"></script>

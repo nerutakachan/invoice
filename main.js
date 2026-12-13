@@ -11,7 +11,7 @@ const invoicePage = path.join(__dirname, 'index.html');
 let mainWindow;
 let finishingRestore = false;
 
-function createWindow(resetStorageStartup, importLicense) {
+function createWindow(resetStorageStartup) {
 	const win = new BrowserWindow({
 		width: 1400,
 		height: 900,
@@ -57,10 +57,6 @@ function createWindow(resetStorageStartup, importLicense) {
 				{
 					label: '環境設定…',
 					click: openRendererMenu('open-environment-settings')
-				},
-				{
-					label: 'ライセンスを取り込む…',
-					click: () => importLicense(win).catch(console.error)
 				}
 			]
 		},
@@ -70,6 +66,10 @@ function createWindow(resetStorageStartup, importLicense) {
 				{
 					label: 'アカウントメニューを開く',
 					click: openRendererMenu('open-account-menu')
+				},
+				{
+					label: '製品キーを入力…',
+					click: openRendererMenu('open-product-key')
 				}
 			]
 		},
@@ -150,11 +150,11 @@ else app.whenReady().then(async () => {
 			try { return restoreJournal.blocksLocationChange(); } catch { return true; }
 		}
 	});
-	const importLicense = registerLicenseIpc(ipcMain, { ...storageSender, dialog, userData });
-	createWindow(resetStorageStartup, importLicense);
+	registerLicenseIpc(ipcMain, { ...storageSender, userData });
+	createWindow(resetStorageStartup);
 
 	app.on('activate', () => {
-		if (!finishingRestore && BrowserWindow.getAllWindows().length === 0) createWindow(resetStorageStartup, importLicense);
+		if (!finishingRestore && BrowserWindow.getAllWindows().length === 0) createWindow(resetStorageStartup);
 	});
 });
 

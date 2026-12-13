@@ -63,14 +63,13 @@ function createLicenseStore(userData, publicKey = embeddedPublicKey) {
     }
   }
 
-  function importLicense(source) {
-    let bytes;
-    try {
-      bytes = readLicenseFile(source);
-    } catch {
-      return 'unreadable';
-    }
-    if (!bytes || !validLicense(bytes, key)) return 'invalid';
+  function activateProductKey(value) {
+    if (typeof value !== 'string' || value.length > MAX_LICENSE_BYTES) return 'invalid';
+    const parts = /^INV1\.([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]+)$/.exec(value.trim());
+    if (!parts) return 'invalid';
+    const [, payload, signature] = parts;
+    const bytes = Buffer.from(JSON.stringify({ payload, signature }), 'utf8');
+    if (bytes.length > MAX_LICENSE_BYTES || !validLicense(bytes, key)) return 'invalid';
 
     const temporary = join(directory, `license-${randomUUID()}.tmp`);
     let fd;
@@ -96,7 +95,7 @@ function createLicenseStore(userData, publicKey = embeddedPublicKey) {
     }
   }
 
-  return { isPurchased, importLicense };
+  return { isPurchased, activateProductKey };
 }
 
 module.exports = { createLicenseStore };

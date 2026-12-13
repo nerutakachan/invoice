@@ -4,7 +4,7 @@ const { createPrivateKey, createPublicKey, sign, verify } = require('node:crypto
 const { closeSync, openSync, readFileSync, unlinkSync, writeFileSync } = require('node:fs');
 const { parseArgs } = require('node:util');
 
-const usage = '使い方: node scripts/issue-license.cjs --private-key "<秘密鍵PEM>" --public-key "<公開鍵PEM>" --license-id "<ライセンスID>" --output "<出力JSON>"';
+const usage = '使い方: node scripts/issue-license.cjs --private-key "<秘密鍵PEM>" --public-key "<公開鍵PEM>" --license-id "<ライセンスID>" --output "<出力テキスト>"';
 
 function readOptions(args) {
   const options = Object.fromEntries(['private-key', 'public-key', 'license-id', 'output']
@@ -64,15 +64,12 @@ function main(args) {
   if (!verify(null, payload, publicKey, signature)) {
     throw new Error('秘密鍵と公開鍵が一致しません。');
   }
-  writeNewFile(output, JSON.stringify({
-    payload: payload.toString('base64url'),
-    signature: signature.toString('base64url')
-  }));
+  writeNewFile(output, `INV1.${payload.toString('base64url')}.${signature.toString('base64url')}\n`);
 }
 
 try {
   main(process.argv.slice(2));
-  console.log('ライセンスファイルを発行しました。');
+  console.log('製品キーを発行しました。');
 } catch (error) {
   console.error(error.message);
   process.exitCode = 1;

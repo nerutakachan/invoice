@@ -59,17 +59,29 @@
 	line-height: 1.6;
 }
 
-#usage-help-dialog {
+#usage-help-dialog,
+#product-key-dialog {
 	width: min(32rem, calc(100% - 2 * var(--space-md)));
 	padding: 0;
 	border: 0;
 	border-top: 3px solid var(--primary);
 }
-#usage-help-dialog:not([open]) {
+#usage-help-dialog:not([open]),
+#product-key-dialog:not([open]) {
 	display: none;
 }
-#usage-help-dialog::backdrop {
+#usage-help-dialog::backdrop,
+#product-key-dialog::backdrop {
 	background-color: var(--scrim-bg);
+}
+
+#product-key-input {
+	height: auto;
+	resize: vertical;
+}
+#product-key-error {
+	margin: 0;
+	color: var(--error);
 }
 
 .preview-setting-group {

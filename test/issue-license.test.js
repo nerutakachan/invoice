@@ -20,7 +20,7 @@ function fixture(t) {
   const publicPem = publicKey.export({ format: 'pem', type: 'spki' });
   fs.writeFileSync(privateKeyFile, privateKey.export({ format: 'pem', type: 'pkcs8' }), { mode: 0o600 });
   fs.writeFileSync(publicKeyFile, publicPem);
-  const output = join(root, 'license.json');
+  const output = join(root, 'product-key.txt');
   return {
     root, publicPem, output,
     issue(licenseId, keyFile = publicKeyFile) {
@@ -37,12 +37,13 @@ test('対応する鍵で発行したライセンスを既存の検証が受理�
   const result = env.issue('販売テスト-001');
   assert.equal(result.status, 0, result.stderr);
   const issued = fs.readFileSync(env.output);
-  const { payload } = JSON.parse(issued.toString('utf8'));
+  assert.match(issued.toString('utf8'), /^INV1\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\n$/);
+  const [, payload] = issued.toString('utf8').split('.');
   assert.deepEqual(JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')), {
     formatVersion: 1, productId: 'com.nerutakachan.invoice', licenseId: '販売テスト-001'
   });
   const store = createLicenseStore(join(env.root, 'profile'), env.publicPem);
-  assert.equal(store.importLicense(env.output), 'ok');
+  assert.equal(store.activateProductKey(issued.toString('utf8')), 'ok');
   assert.equal(store.isPurchased(), true);
 
   const duplicate = env.issue('販売テスト-002');

@@ -2,6 +2,7 @@
 
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const { spawnSync } = require('node:child_process');
 const { generateKeyPairSync, sign } = require('node:crypto');
 const { EventEmitter } = require('node:events');
 const { createRequire } = require('node:module');
@@ -27,18 +28,25 @@ function fixture(t) {
   fs.mkdirSync(profile);
   const pair = generateKeyPairSync('ed25519');
   const publicKey = pair.publicKey.export({ type: 'spki', format: 'pem' });
+  const privateFile = join(root, 'private.pem');
+  const publicFile = join(root, 'public.pem');
+  fs.writeFileSync(privateFile, pair.privateKey.export({ type: 'pkcs8', format: 'pem' }), { mode: 0o600 });
+  fs.writeFileSync(publicFile, publicKey);
   return {
     root, profile, publicKey, installed: join(profile, 'license', 'license.json'),
-    signedFile(name, claims = {}) {
+    issue(id) {
+      const output = join(root, `${id}.txt`);
+      const result = spawnSync(process.execPath, [join(project, 'scripts', 'issue-license.cjs'),
+        '--private-key', privateFile, '--public-key', publicFile, '--license-id', id, '--output', output], { encoding: 'utf8' });
+      assert.ifError(result.error);
+      assert.equal(result.status, 0, result.stderr);
+      return fs.readFileSync(output, 'utf8');
+    },
+    signedKey(name, claims) {
       const payload = Buffer.from(JSON.stringify({
         formatVersion: 1, productId: 'com.nerutakachan.invoice', licenseId: name, ...claims
       }));
-      const file = join(root, `${name}.json`);
-      fs.writeFileSync(file, JSON.stringify({
-        payload: payload.toString('base64url'),
-        signature: sign(null, payload, pair.privateKey).toString('base64url')
-      }));
-      return file;
+      return `INV1.${payload.toString('base64url')}.${sign(null, payload, pair.privateKey).toString('base64url')}`;
     }
   };
 }
@@ -47,10 +55,8 @@ async function boot({ profile, publicKey }) {
   const handlers = new Map();
   const ipcRenderer = new EventEmitter();
   const frame = { url: pageUrl };
-  const notices = [];
   const html = fs.readFileSync(join(project, 'index.html'), 'utf8');
   const nodes = new Map([['header-license-status', { hidden: /id="header-license-status" hidden/.test(html) }]]);
-  let selected;
   let menu;
   let startup;
   const online = () => assert.fail('License activation must not access the network.');
@@ -76,13 +82,7 @@ async function boot({ profile, publicKey }) {
     },
     Menu: { buildFromTemplate: template => template, setApplicationMenu: template => { menu = template; } },
     ipcMain: { handle: (name, handler) => handlers.set(name, handler), on() {} },
-    dialog: {
-      async showOpenDialog(_, options) {
-        assert.equal(options.title, 'ライセンスファイルを選択');
-        return { canceled: false, filePaths: [selected] };
-      },
-      async showMessageBox(_, options) { notices.push(options); }
-    },
+    dialog: {},
     ipcRenderer,
     contextBridge: { exposeInMainWorld: (name, api) => { window[name] = api; } }
   };
@@ -100,9 +100,31 @@ async function boot({ profile, publicKey }) {
     }
   });
   await startup;
+  const listeners = new Map();
+  const input = { value: '', focus() {} };
+  const register = (id, properties = {}) => {
+    assert.ok(html.includes(`id="${id}"`));
+    nodes.set(id, {
+      ...properties,
+      addEventListener: (event, listener) => listeners.set(`${id}:${event}`, listener)
+    });
+  };
+  const dialog = {
+    open: false,
+    showModal() { this.open = true; },
+    close() { this.open = false; listeners.get('product-key-dialog:close')(); }
+  };
+  register('product-key-dialog', dialog);
+  register('product-key-form', { reset() { nodes.get('product-key-input').value = ''; } });
+  register('product-key-input', input);
+  register('product-key-error');
+  register('product-key-submit');
+  register('product-key-cancel');
   const renderer = {
     window, fetch: online, require: () => electron,
     document: {
+      body: { inert: false },
+      querySelector: () => null,
       getElementById(id) {
         if (!nodes.has(id)) nodes.set(id, { hidden: true, addEventListener() {}, replaceChildren() {} });
         return nodes.get(id);
@@ -112,43 +134,51 @@ async function boot({ profile, publicKey }) {
   };
   load(join(project, 'preload.js'), renderer);
   load(join(project, 'js', 'settings', 'account-menu.js'), renderer);
+  load(join(project, 'js', 'settings', 'product-key.js'), renderer);
   await setImmediate();
 
   return {
     invoke,
     get purchasedVisible() { return !nodes.get('header-license-status').hidden; },
     get loginStatus() { return nodes.get('header-account-status').textContent; },
-    async chooseLicense(file) {
-      selected = file;
-      const toolMenu = menu.find(item => item.label === 'ツール');
-      await toolMenu.submenu.find(item => item.label === 'ライセンスを取り込む…').click();
+    async enterProductKey(key) {
+      const account = menu.find(item => item.label === 'アカウント');
+      const productDialog = nodes.get('product-key-dialog');
+      if (!productDialog.open) account.submenu.find(item => item.label === '製品キーを入力…').click();
+      assert.equal(productDialog.open, true);
+      nodes.get('product-key-input').value = key;
+      await listeners.get('product-key-form:submit')({ preventDefault() {} });
       await setImmediate();
-      return notices.at(-1);
+      assert.equal(productDialog.open, !nodes.get('product-key-error').hidden);
+      return productDialog.open ? nodes.get('product-key-error').textContent : null;
     }
   };
 }
 
-test('オフラインで有効なライセンスを取り込み、未ログインのまま再起動後も購入済みと表示する', async t => {
+test('発行した製品キーをオフラインで入力し、未ログインのまま再起動後も購入済みと表示する', async t => {
   const env = fixture(t);
   const session = await boot(env);
   assert.equal(session.purchasedVisible, false);
   assert.equal(session.loginStatus, '未ログイン');
-  const valid = env.signedFile('valid');
-  assert.equal((await session.chooseLicense(valid)).type, 'info');
+  const valid = env.issue('valid');
+  assert.equal(await session.enterProductKey(` ${valid} `), null);
   assert.equal(session.purchasedVisible, true);
   assert.equal(session.loginStatus, '未ログイン');
-  assert.deepEqual(fs.readFileSync(env.installed), fs.readFileSync(valid));
+  const [, payload, signature] = valid.trim().split('.');
+  assert.deepEqual(JSON.parse(fs.readFileSync(env.installed, 'utf8')), { payload, signature });
 
   const restarted = await boot(env);
   assert.equal(restarted.purchasedVisible, true);
   assert.equal(restarted.loginStatus, '未ログイン');
   assert.equal(fs.existsSync(join(env.profile, 'storage-location.json')), false);
 
+  fs.writeFileSync(env.installed, JSON.stringify({ payload, signature }, null, 2));
+  assert.equal((await boot(env)).purchasedVisible, true);
   fs.writeFileSync(env.installed, '{}');
   assert.equal((await boot(env)).purchasedVisible, false);
 });
 
-test('改変ファイルと保存失敗で有効なライセンス、管理用フォルダ設定、請求書データを保持する', async t => {
+test('改変キーと保存失敗で有効なライセンス、管理用フォルダ設定、請求書データを保持する', async t => {
   const env = fixture(t);
   const directory = join(env.root, 'synthetic-storage');
   fs.mkdirSync(directory);
@@ -166,29 +196,26 @@ test('改変ファイルと保存失敗で有効なライセンス、管理用�
     }]
   });
   const session = await boot(env);
-  const valid = env.signedFile('original');
-  assert.equal((await session.chooseLicense(valid)).type, 'info');
+  assert.equal(await session.enterProductKey(env.issue('original')), null);
   const files = [env.installed, join(env.profile, 'storage-location.json'), join(directory, 'invoice.sqlite')];
   const before = files.map(file => fs.readFileSync(file));
 
-  const tampered = env.signedFile('tampered');
-  const envelope = JSON.parse(fs.readFileSync(tampered, 'utf8'));
-  const payload = JSON.parse(Buffer.from(envelope.payload, 'base64url').toString('utf8'));
+  const [, body, signature] = env.issue('tampered').trim().split('.');
+  const payload = JSON.parse(Buffer.from(body, 'base64url').toString('utf8'));
   payload.licenseId = 'changed after signing';
-  envelope.payload = Buffer.from(JSON.stringify(payload)).toString('base64url');
-  fs.writeFileSync(tampered, JSON.stringify(envelope));
-  assert.match((await session.chooseLicense(tampered)).message, /検証できません/);
-  assert.match((await session.chooseLicense(env.signedFile('another-product', { productId: 'other' }))).message, /検証できません/);
-  assert.match((await session.chooseLicense(env.signedFile('another-format', { formatVersion: 2 }))).message, /検証できません/);
+  const tampered = `INV1.${Buffer.from(JSON.stringify(payload)).toString('base64url')}.${signature}`;
+  assert.match(await session.enterProductKey(tampered), /認証できません/);
+  assert.match(await session.enterProductKey(env.signedKey('another-product', { productId: 'other' })), /認証できません/);
+  assert.match(await session.enterProductKey(env.signedKey('another-format', { formatVersion: 2 })), /認証できません/);
 
-  const replacement = env.signedFile('replacement');
+  const replacement = env.issue('replacement');
   const originalRename = fs.renameSync;
   const failedRename = t.mock.method(fs, 'renameSync', (oldPath, newPath) => {
     if (newPath === env.installed) throw new Error('Simulated license write failure');
     originalRename(oldPath, newPath);
   });
   try {
-    assert.match((await session.chooseLicense(replacement)).message, /保存できませんでした/);
+    assert.match(await session.enterProductKey(replacement), /保存できませんでした/);
   } finally { failedRename.mock.restore(); }
   assert.deepEqual(fs.readdirSync(join(env.profile, 'license')), ['license.json']);
   assert.equal(session.purchasedVisible, true);

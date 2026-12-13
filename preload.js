@@ -13,6 +13,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   onOpenAccountMenu: callback => subscribeToEvent('open-account-menu', callback),
   onOpenUsageHelp: callback => subscribeToEvent('open-usage-help', callback),
   license: {
+    onOpenProductKey: callback => subscribeToEvent('open-product-key', callback),
+    activateProductKey: key => ipcRenderer.invoke('invoice-license:activate', key),
     isPurchased: () => ipcRenderer.invoke('invoice-license:status'),
     onUpdated: callback => subscribeToEvent('invoice-license:updated', callback)
   },
