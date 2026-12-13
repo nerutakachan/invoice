@@ -78,6 +78,9 @@
 #product-key-input {
 	height: auto;
 	resize: vertical;
+	padding: 1em;
+	border-radius: 0.5em;
+	border: 1px solid #9b9b9b;
 }
 #product-key-error {
 	margin: 0;
