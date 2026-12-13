@@ -112,7 +112,10 @@ else app.whenReady().then(async () => {
 		pageUrl: pathToFileURL(invoicePage).href
 	};
 	const userData = app.getPath('userData');
-	const canUseSavedData = registerLicenseIpc(ipcMain, { ...storageSender, userData });
+	const licenseOptions = app.isPackaged === false
+		? { userData: path.join(userData, 'development'), publicKey: require('./scripts/development-license-public-key.cjs') }
+		: { userData };
+	const canUseSavedData = registerLicenseIpc(ipcMain, { ...storageSender, ...licenseOptions });
 	const testDirectory = process.env.INVOICE_STORAGE_TEST_DIRECTORY;
 	const activity = { choosingLocation: false, restoring: false };
 	const restoreLocations = createRestoreLocationSettings(userData, __dirname);

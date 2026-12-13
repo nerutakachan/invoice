@@ -20,6 +20,9 @@ module.exports = async function packageAssets({ appOutDir }) {
     if (!pem.startsWith('-----BEGIN PUBLIC KEY-----')) throw new Error('Use an Ed25519 public key PEM for the license build.');
     const key = createPublicKey(pem);
     if (key.asymmetricKeyType !== 'ed25519') throw new Error('The license public key must be Ed25519.');
+    if (key.equals(createPublicKey(require('./development-license-public-key.cjs')))) {
+      throw new Error('The development license key cannot be embedded in a distribution build.');
+    }
     const source = `'use strict';\nmodule.exports = ${JSON.stringify(key.export({ type: 'spki', format: 'pem' }))};\n`;
     await writeFile(join(app, 'electron', 'license', 'public-key.js'), source);
   }
