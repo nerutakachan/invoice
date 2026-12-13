@@ -16,6 +16,7 @@
 
 	function selectSection(sectionId) {
 		if (!sections.has(sectionId)) return;
+		if (!canUseSavedData() && (sectionId === `storage` || sectionId === `backup`)) return;
 		const tabs = dialog.querySelectorAll(`[data-environment-section]`);
 		for (const tab of tabs) {
 			const isActive = tab.dataset.environmentSection === sectionId;

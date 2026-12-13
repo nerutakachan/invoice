@@ -130,7 +130,7 @@ function createRestoreLocationSettings(userData, applicationRoot) {
   };
 }
 
-function registerStorageLocationIpc(ipcMain, { getWindow, pageUrl, dialog, userData, applicationRoot, activity, isRestorePending }) {
+function registerStorageLocationIpc(ipcMain, { getWindow, pageUrl, dialog, userData, applicationRoot, activity, isRestorePending, canUseSavedData }) {
   const filename = join(userData, SETTINGS_FILE);
   const root = fs.realpathSync(applicationRoot);
 
@@ -139,6 +139,7 @@ function registerStorageLocationIpc(ipcMain, { getWindow, pageUrl, dialog, userD
       const win = getTrustedStorageWindow(event, getWindow, pageUrl);
       if (!win) return failure('UNTRUSTED_SENDER', '管理用フォルダ設定の呼び出し元を確認できません。');
       if (args.length) return failure('INVALID_ARGUMENTS', '管理用フォルダ設定の引数が不正です。');
+      if (!canUseSavedData?.()) return failure('LICENSE_REQUIRED', '管理用フォルダの設定には製品キーの認証が必要です。');
       return operation(event, win);
     });
   }

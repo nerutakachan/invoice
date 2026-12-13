@@ -48,6 +48,7 @@ function getCustomerById(id) {
 }
 
 function createCustomer(data) {
+	if (!canUseSavedData()) return null;
 	const area = managementAreas.find(item => item.id === activeManagementAreaId);
 	if (!area || isLegacyCustomerScopeBlocked()) return null;
 	const normalized = normalizeCustomerData(data || {});
@@ -64,6 +65,7 @@ function createCustomer(data) {
 }
 
 function updateCustomer(id, data) {
+	if (!canUseSavedData()) return null;
 	const customer = customerRecords[findActiveCustomerIndex(id)];
 	if (!customer) return null;
 	const normalized = normalizeCustomerData(data || {});
@@ -73,6 +75,7 @@ function updateCustomer(id, data) {
 }
 
 function deleteCustomer(id) {
+	if (!canUseSavedData()) return false;
 	const index = findActiveCustomerIndex(id);
 	if (index < 0) return false;
 	customerRecords.splice(index, 1);

@@ -1,7 +1,47 @@
 // This script runs before the editor controls are parsed.
 if (window.electronAPI?.storage?.loadAtStartup) document.body.inert = true;
 
-async function restoreOnElectronStartup() {
+let savedDataEnabled = false;
+let checkingSavedDataAccess = false;
+
+function canUseSavedData() {
+	return savedDataEnabled;
+}
+
+async function enableSavedData(keepDraft) {
+	if (savedDataEnabled || checkingSavedDataAccess) return;
+	checkingSavedDataAccess = true;
+	document.body.inert = true;
+	try {
+		if (!await window.electronAPI.license.isPurchased()) return;
+		await restoreOnElectronStartup(keepDraft);
+		savedDataEnabled = true;
+		for (const element of document.querySelectorAll(`[data-saved-data-visible]`)) element.hidden = false;
+		for (const element of document.querySelectorAll(`[data-saved-data-enabled]`)) element.disabled = false;
+		document.getElementById(`invoice-transition-simple-note`).hidden = true;
+		renderCustomerManager();
+		syncIssuerInvoiceSelectors();
+		refreshInvoiceStatus();
+	} finally {
+		checkingSavedDataAccess = false;
+		document.body.inert = false;
+	}
+}
+
+async function initializeSavedDataAccess() {
+	const license = window.electronAPI?.license;
+	if (!license) {
+		document.body.inert = false;
+		return;
+	}
+	const unsubscribe = license.onUpdated(() => {
+		void enableSavedData(true).catch(console.error);
+	});
+	window.addEventListener(`unload`, unsubscribe, { once: true });
+	await enableSavedData(false).catch(console.error);
+}
+
+async function restoreOnElectronStartup(keepDraft) {
 	const storage = window.electronAPI.storage;
 	const status = document.getElementById(`storage-startup-status`);
 	const show = message => {
@@ -27,7 +67,7 @@ async function restoreOnElectronStartup() {
 			return;
 		}
 
-		const restore = loaded.status === `ok` ? restoreStorageDataAtStartup(loaded.data) : null;
+		const restore = loaded.status === `ok` ? restoreStorageDataAtStartup(loaded.data, { keepDraft }) : null;
 		const restored = restore ? restore.valid : loaded.status === `missing` || loaded.status === `empty`;
 		const confirmation = await storage.confirmStartup(loaded.startupToken, restored);
 		if (confirmation.code === `RESTART_REQUIRED` || confirmation.code === `RESTORE_RECOVERY_REQUIRED`) {
@@ -53,7 +93,5 @@ async function restoreOnElectronStartup() {
 	} catch {
 		setStoragePersistenceMode(`blocked`);
 		show(`起動時の読み込みを完了できませんでした。SQLiteへの保存はできません。`);
-	} finally {
-		document.body.inert = false;
 	}
 }

@@ -20,6 +20,7 @@ function getInvoiceRecord(id) {
 }
 
 function saveInvoiceRecord(targetId, stateSnapshot) {
+	if (!canUseSavedData()) return null;
 	const now = new Date().toISOString();
 	const snapshot = cloneInvoiceState(stateSnapshot);
 	if (targetId) {
@@ -42,6 +43,7 @@ function saveInvoiceRecord(targetId, stateSnapshot) {
 }
 
 function removeInvoiceRecord(id) {
+	if (!canUseSavedData()) return false;
 	const index = findActiveInvoiceRecordIndex(id);
 	if (index < 0) return false;
 	invoiceRecords.splice(index, 1);

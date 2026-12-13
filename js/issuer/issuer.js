@@ -25,6 +25,7 @@ function updateIssuerStorageNotice() {
 }
 
 async function saveIssuerStorageChanges() {
+	if (!canUseSavedData()) return;
 	if (!issuerStorageHasChanges() || storageSaveInProgress) return;
 	const result = await persistStorageSnapshot();
 	if (result.status === `ok`) {
@@ -121,6 +122,7 @@ function renderIssuerEditor(issuer) {
 }
 
 function handleCompanyClick(event) {
+	if (!canUseSavedData()) return;
 	const target = event.target.closest(`button`);
 	if (!target || storageSaveInProgress) return;
 	if (target.hasAttribute(`data-issuer-save`)) { void saveIssuerStorageChanges(); return; }
@@ -171,6 +173,7 @@ function handleCompanyClick(event) {
 }
 
 function handleCompanyInput(event) {
+	if (!canUseSavedData()) return;
 	const target = event.target;
 	const issuer = getSelectedIssuer();
 	if (!issuer || storageSaveInProgress) return;

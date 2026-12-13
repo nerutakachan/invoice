@@ -16,7 +16,7 @@ function renderAll() {
 		Orchestration & Initialization
 ================================ */
 async function initApp() {
-	setSaveStatus("メモリ内・サンプル請求書", false, false);
+	refreshInvoiceStatus();
 	syncFormControlsFromState();
 	renderAll();
 
@@ -36,7 +36,7 @@ async function initApp() {
 		});
 	}
 
-	if (window.electronAPI?.storage?.loadAtStartup) await restoreOnElectronStartup();
+	await initializeSavedDataAccess();
 
 	if (window.notebookAppApi && typeof window.notebookAppApi.notifyAppReady === `function`) {
 		window.notebookAppApi.notifyAppReady();

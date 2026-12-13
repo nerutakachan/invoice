@@ -32,7 +32,11 @@
 	font: inherit;
 	cursor: pointer;
 }
-.settings-menu-item:hover {
+.settings-menu-item:disabled {
+	opacity: 0.55;
+	cursor: not-allowed;
+}
+.settings-menu-item:hover:not(:disabled) {
 	background-color: var(--surface-container-high);
 	color: var(--on-surface);
 }

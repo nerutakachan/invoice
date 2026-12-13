@@ -56,6 +56,7 @@ function copyIssuerImageToInvoice(image) {
 }
 
 function applyInvoiceIssuerSelection(value) {
+	if (!canUseSavedData()) return;
 	const selectedValue = String(value || ``);
 	const issuer = findActiveIssuer(selectedValue);
 	if (selectedValue && !issuer) return;
@@ -88,6 +89,7 @@ function applyInvoiceIssuerSelection(value) {
 }
 
 function applyInvoiceIssuerBankAccount(value) {
+	if (!canUseSavedData()) return;
 	const selectedValue = String(value || ``);
 	const issuer = findActiveIssuer(String(appState.meta.issuerSourceId));
 	const account = selectedValue && issuer && Array.isArray(issuer.bankAccounts)

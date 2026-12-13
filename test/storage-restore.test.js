@@ -138,7 +138,7 @@ function connectIpc({ profile, current }, dialog, recoveryPending = false, onRes
   const applicationRoot = resolve(__dirname, '..');
   const restoreLocations = createRestoreLocationSettings(profile, applicationRoot);
   const restoreJournal = createRestoreJournal(profile, restoreLocations, inspectDatabaseFile);
-  const sender = { getWindow: () => window, pageUrl, dialog, activity };
+  const sender = { getWindow: () => window, pageUrl, dialog, activity, canUseSavedData: () => true };
   registerStorageIpc(ipcMain, {
     ...sender, startupLocation: current ? { status: 'ok', directory: current } : { status: 'unconfigured' },
     restoreJournal, restoreLocations, recoveryPending, inspectDatabaseFile, onRestoreCompleted

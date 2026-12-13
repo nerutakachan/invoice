@@ -10,6 +10,7 @@ function renderImageControl(issuer, property, label) {
 }
 
 function handleCompanyChange(event) {
+	if (!canUseSavedData()) return;
 	const target = event.target;
 	const property = target.dataset.imageUpload;
 	const issuer = getSelectedIssuer();

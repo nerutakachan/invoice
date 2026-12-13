@@ -22,7 +22,7 @@ function prepareStorageRestore(source) {
 	return { ...prepared, reservedIds };
 }
 
-function restoreStorageDataAtStartup(source) {
+function restoreStorageDataAtStartup(source, { keepDraft = false } = {}) {
 	const failure = (path, message) => ({ valid: false, errors: [{ path, message }] });
 	const prepared = prepareStorageRestore(source);
 	if (!prepared.valid) return { valid: false, errors: prepared.errors };
@@ -31,7 +31,7 @@ function restoreStorageDataAtStartup(source) {
 		return failure(`$`, `復元済みまたは登録済みのデータがあるため、起動時の復元は実行できません。`);
 	}
 	if (currentInvoiceId !== null || invoiceSaveInProgress || pendingInvoiceTransition ||
-		getInvoiceIsDirty() || getInvoiceSnapshotKey(appState) !== storageStartupInvoiceKey ||
+		(!keepDraft && (getInvoiceIsDirty() || getInvoiceSnapshotKey(appState) !== storageStartupInvoiceKey)) ||
 		document.querySelector(`.modal-backdrop:not([hidden]), #customer-edit-form:not([hidden])`)) {
 		return failure(`$`, `請求書の編集または画面操作の途中に起動時の復元は実行できません。`);
 	}

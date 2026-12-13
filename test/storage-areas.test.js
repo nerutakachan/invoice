@@ -65,6 +65,7 @@ function renderer(source, saveThrough) {
     saveThrough: saveThrough && (data => saveThrough(structuredClone(data)))
   });
   const scripts = [
+    'js/storage/storage-startup.js',
     'js/common/invoice-data.js', 'js/invoice/invoice-state.js', 'js/storage/storage-schema.js', 'js/storage/storage-validator.js',
     'js/common/id.js',
     'js/management/owner-manager.js', 'js/management/area-manager.js', 'js/invoice/invoice-manager.js', 'js/invoice/invoice-ui.js',
@@ -97,6 +98,7 @@ function renderer(source, saveThrough) {
     const source = JSON.parse(input);
   `, context);
   for (const script of scripts) runInContext(fs.readFileSync(join(project, script), 'utf8'), context, { filename: script });
+  runInContext('savedDataEnabled = true', context);
   return expression => {
     const result = runInContext(expression, context);
     return result?.then ? result.then(value => structuredClone(value)) : structuredClone(result);
@@ -115,6 +117,7 @@ function connectStorage(current, backup, restoreLocations, restoreJournal, recov
     ...dialogOverrides
   };
   registerStorageIpc({ handle: (name, callback) => handlers.set(name, callback) }, {
+    canUseSavedData: () => true,
     getWindow: () => window, pageUrl, dialog, inspectDatabaseFile,
     startupLocation: current ? { status: 'ok', directory: current } : { status: 'unconfigured' },
     activity: { choosingLocation: false }, onRestoreCompleted: async () => {},

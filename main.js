@@ -112,6 +112,7 @@ else app.whenReady().then(async () => {
 		pageUrl: pathToFileURL(invoicePage).href
 	};
 	const userData = app.getPath('userData');
+	const canUseSavedData = registerLicenseIpc(ipcMain, { ...storageSender, userData });
 	const testDirectory = process.env.INVOICE_STORAGE_TEST_DIRECTORY;
 	const activity = { choosingLocation: false, restoring: false };
 	const restoreLocations = createRestoreLocationSettings(userData, __dirname);
@@ -127,6 +128,7 @@ else app.whenReady().then(async () => {
 	}
 	const resetStorageStartup = registerStorageIpc(ipcMain, {
 		...storageSender,
+		canUseSavedData,
 		testDirectory,
 		tempDirectory: app.getPath('temp'),
 		startupLocation: testDirectory ? null : getStartupStorageLocation(userData, __dirname),
@@ -141,6 +143,7 @@ else app.whenReady().then(async () => {
 	});
 	registerStorageLocationIpc(ipcMain, {
 		...storageSender,
+		canUseSavedData,
 		dialog,
 		userData,
 		applicationRoot: __dirname,
@@ -150,7 +153,6 @@ else app.whenReady().then(async () => {
 			try { return restoreJournal.blocksLocationChange(); } catch { return true; }
 		}
 	});
-	registerLicenseIpc(ipcMain, { ...storageSender, userData });
 	createWindow(resetStorageStartup);
 
 	app.on('activate', () => {
@@ -164,7 +166,7 @@ app.on('window-all-closed', () => {
 
 ipcMain.on('print-invoice', (event) => {
 	if (finishingRestore) return;
-	const targetWin = BrowserWindow.fromWebContents(event.sender) || win;
+	const targetWin = BrowserWindow.fromWebContents(event.sender) || mainWindow;
 	if (targetWin) {
 		targetWin.webContents.print({
 			silent: false,

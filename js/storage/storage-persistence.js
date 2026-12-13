@@ -22,8 +22,9 @@ function storageFailureMessage(result) {
 }
 
 // Roll back the affected collection on failure; leave the editor/form untouched.
-// For Web and unconfigured Electron, keep the original synchronous memory behavior.
+// A licensed desktop session without a storage folder can still use memory.
 async function persistStorageSnapshot() {
+	if (!canUseSavedData()) return { status: `error`, message: `保存には製品キーの認証が必要です。` };
 	if (storagePersistenceMode === `memory`) return { status: `ok` };
 	if (storagePersistenceMode === `restart-required`) return { status: `error`, message: `復元後の保存にはアプリの再起動が必要です。` };
 	if (storagePersistenceMode !== `ready`) return { status: `error`, message: `起動時の読み込みに失敗したため、保存できません。` };

@@ -29,11 +29,11 @@
             </p>
           </div>
           <div class="header-actions">
-            <button type="button" class="btn btn-secondary" onclick="openInvoiceManager()" aria-haspopup="dialog">
+            <button type="button" class="btn btn-secondary" onclick="openInvoiceManager()" aria-haspopup="dialog" data-saved-data-visible hidden>
               <i data-lucide="files" aria-hidden="true"></i>
               <span>請求書一覧</span>
             </button>
-            <button type="button" id="save-invoice-btn" class="btn btn-primary" onclick="saveCurrentInvoice()">
+            <button type="button" id="save-invoice-btn" class="btn btn-primary" onclick="saveCurrentInvoice()" data-saved-data-visible hidden>
               <i data-lucide="save" aria-hidden="true"></i>
               <span id="storage-save-label">メモリに保存</span>
             </button>
@@ -327,7 +327,7 @@
                 placeholder="例：藤原 拓海"
                 oninput="updateMeta('clientName', this.value)"
               >
-              <button type="button" id="select-customer-btn" class="btn btn-secondary btn-sm customer-apply-trigger" onclick="openCustomerPicker()">顧客マスターから選択</button>
+              <button type="button" data-saved-data-enabled disabled id="select-customer-btn" class="btn btn-secondary btn-sm customer-apply-trigger" onclick="openCustomerPicker()">顧客マスターから選択</button>
             </div>
             <div class="field-block">
               <label for="meta-client-honorific">敬称</label>
@@ -405,7 +405,7 @@
         <div class="modal-section">
           <h3 class="modal-section-title">発行元情報</h3>
           <div class="modal-grid">
-            <div class="field-block field-span-3 issuer-invoice-selector">
+            <div class="field-block field-span-3 issuer-invoice-selector" data-saved-data-visible hidden>
               <label for="meta-issuer-source">請求元を選択</label>
               <select id="meta-issuer-source" class="carbon-input" onchange="applyInvoiceIssuerSelection(this.value)">
                 <option value="">発行者を選択（手入力情報は保持）</option>
@@ -483,7 +483,7 @@
                 oninput="updateMeta('bankInfo', this.value)"
               >
             </div>
-            <div class="field-block field-span-3 issuer-invoice-selector">
+            <div class="field-block field-span-3 issuer-invoice-selector" data-saved-data-visible hidden>
               <label for="meta-issuer-bank-account">発行者の登録口座</label>
               <select id="meta-issuer-bank-account" class="carbon-input" onchange="applyInvoiceIssuerBankAccount(this.value)">
                 <option value="">口座を選択（振込先欄は手入力できます）</option>
@@ -543,8 +543,8 @@
           <div class="settings-menu-tabs" role="tablist" aria-label="設定項目" aria-orientation="vertical">
             <button type="button" class="settings-menu-item is-active" id="settings-tab-invoice" role="tab" aria-selected="true" aria-controls="settings-panel-invoice" data-settings-section="invoice">請求書設定</button>
             <button type="button" class="settings-menu-item" id="settings-tab-preview" role="tab" aria-selected="false" aria-controls="settings-panel-preview" data-settings-section="preview">プレビュー</button>
-            <button type="button" class="settings-menu-item" id="settings-tab-company" role="tab" aria-selected="false" aria-controls="settings-panel-company" data-settings-section="company">事業・個人管理</button>
-            <button type="button" class="settings-menu-item" id="settings-tab-clients" role="tab" aria-selected="false" aria-controls="settings-panel-clients" data-settings-section="clients">取引先管理</button>
+            <button type="button" class="settings-menu-item" id="settings-tab-company" data-saved-data-enabled disabled role="tab" aria-selected="false" aria-controls="settings-panel-company" data-settings-section="company">事業・個人管理</button>
+            <button type="button" class="settings-menu-item" id="settings-tab-clients" data-saved-data-enabled disabled role="tab" aria-selected="false" aria-controls="settings-panel-clients" data-settings-section="clients">取引先管理</button>
           </div>
           <button type="button" class="settings-menu-item" id="open-usage-help" aria-haspopup="dialog" aria-controls="usage-help-dialog">ヘルプ</button>
         </nav>
@@ -713,8 +713,8 @@
           <button type="button" class="settings-menu-item" id="environment-tab-display" role="tab" aria-selected="false" aria-controls="environment-panel-display" data-environment-section="display">画面表示</button>
           <button type="button" class="settings-menu-item" id="environment-tab-operation" role="tab" aria-selected="false" aria-controls="environment-panel-operation" data-environment-section="operation">操作</button>
           <button type="button" class="settings-menu-item" id="environment-tab-print" role="tab" aria-selected="false" aria-controls="environment-panel-print" data-environment-section="print">印刷</button>
-          <button type="button" class="settings-menu-item" id="environment-tab-storage" role="tab" aria-selected="false" aria-controls="environment-panel-storage" data-environment-section="storage">保存・管理</button>
-          <button type="button" class="settings-menu-item" id="environment-tab-backup" role="tab" aria-selected="false" aria-controls="environment-panel-backup" data-environment-section="backup">バックアップ</button>
+          <button type="button" class="settings-menu-item" id="environment-tab-storage" data-saved-data-enabled disabled role="tab" aria-selected="false" aria-controls="environment-panel-storage" data-environment-section="storage">保存・管理</button>
+          <button type="button" class="settings-menu-item" id="environment-tab-backup" data-saved-data-enabled disabled role="tab" aria-selected="false" aria-controls="environment-panel-backup" data-environment-section="backup">バックアップ</button>
           <button type="button" class="settings-menu-item" id="environment-tab-notifications" role="tab" aria-selected="false" aria-controls="environment-panel-notifications" data-environment-section="notifications">通知</button>
         </nav>
         <div class="settings-panel-wrap">
@@ -839,12 +839,13 @@
         </div>
       </div>
       <div class="modal-body">
-        <p id="invoice-transition-storage-note">保存すると、この画面内の請求書一覧に追加または更新されます。端末への永続保存ではありません。</p>
+        <p id="invoice-transition-simple-note">編集中の内容を破棄すると、元には戻せません。</p>
+        <p id="invoice-transition-storage-note" data-saved-data-visible hidden>保存すると、この画面内の請求書一覧に追加または更新されます。端末への永続保存ではありません。</p>
       </div>
       <div class="modal-footer invoice-transition-actions">
         <button type="button" class="btn btn-ghost" onclick="cancelInvoiceTransition()">キャンセル</button>
-        <button type="button" class="btn btn-secondary" onclick="discardAndContinueInvoiceTransition()">変更を破棄して続行</button>
-        <button type="button" id="invoice-transition-save-btn" class="btn btn-primary" onclick="saveAndContinueInvoiceTransition()">保存して続行</button>
+        <button type="button" class="btn btn-secondary" id="invoice-transition-discard-btn" onclick="discardAndContinueInvoiceTransition()">変更を破棄して続行</button>
+        <button type="button" id="invoice-transition-save-btn" data-saved-data-visible hidden class="btn btn-primary" onclick="saveAndContinueInvoiceTransition()">保存して続行</button>
       </div>
     </section>
   </div>

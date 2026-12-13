@@ -24,6 +24,7 @@ function registerLicenseIpc(ipcMain, { getWindow, pageUrl, userData, publicKey }
     }
     return result;
   });
+  return () => purchased;
 }
 
 module.exports = { registerLicenseIpc };

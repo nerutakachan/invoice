@@ -45,6 +45,10 @@ function handleMetaBackdropClick(event) {
 }
 
 function handleGlobalKeydown(event) {
+	if (!canUseSavedData() && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === `s`) {
+		event.preventDefault();
+		return;
+	}
 	if (event.key === `Escape`) {
 		const backdrop = document.getElementById(`meta-modal-backdrop`);
 		if (backdrop && !backdrop.hidden) {

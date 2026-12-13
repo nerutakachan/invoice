@@ -84,7 +84,7 @@ function getTrustedStorageWindow(event, getWindow, pageUrl) {
 
 function registerStorageIpc(ipcMain, {
   getWindow, pageUrl, testDirectory, tempDirectory, startupLocation, inspectDatabaseFile, dialog,
-  restoreLocations, restoreJournal, activity, recoveryPending, recoveryFailure, onRestoreCompleted
+  restoreLocations, restoreJournal, activity, recoveryPending, recoveryFailure, onRestoreCompleted, canUseSavedData
 }) {
   let queue = Promise.resolve();
   let storage;
@@ -127,6 +127,7 @@ function registerStorageIpc(ipcMain, {
         if (!isCurrent()) {
           return failure('UNTRUSTED_SENDER', '保存APIの呼び出し元を確認できません。');
         }
+        if (!canUseSavedData?.()) return failure('LICENSE_REQUIRED', '保存・読込には製品キーの認証が必要です。');
         return operation({ window, isCurrent }, ...args);
       });
       queue = request.then(() => undefined, () => undefined);

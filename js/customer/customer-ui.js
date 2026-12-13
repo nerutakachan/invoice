@@ -77,6 +77,7 @@ function setCustomerFormValues(customer) {
 }
 
 function startCustomerCreate() {
+	if (!canUseSavedData()) return;
 	if (isLegacyCustomerScopeBlocked()) {
 		window.alert(legacyCustomerScopeNotice);
 		return;
@@ -120,7 +121,7 @@ function cancelCustomerEdit() {
 
 async function saveCustomerFromForm(event) {
 	event.preventDefault();
-	if (storageSaveInProgress || issuerStorageHasChanges()) return;
+	if (!canUseSavedData() || storageSaveInProgress || issuerStorageHasChanges()) return;
 	const data = {
 		name: document.getElementById(`customer-name`).value,
 		honorific: document.getElementById(`customer-honorific`).value,
@@ -180,6 +181,7 @@ async function deleteCustomerFromManager(id) {
 }
 
 function openCustomerPicker() {
+	if (!canUseSavedData()) return;
 	const backdrop = document.getElementById(`customer-picker-backdrop`);
 	if (!backdrop) return;
 	customerPickerReturnFocus = document.activeElement;

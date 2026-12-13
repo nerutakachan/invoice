@@ -24,6 +24,7 @@ function closeSettingsModal() {
 
 function selectSettingsSection(sectionId) {
 	if (!SETTINGS_SECTIONS.has(sectionId)) return;
+	if (!canUseSavedData() && (sectionId === `company` || sectionId === `clients`)) return;
 	if (sectionId !== `company` && !canLeaveIssuerSettings()) return;
 	const modal = document.getElementById(`settings-modal-backdrop`);
 	if (!modal) return;

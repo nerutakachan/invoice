@@ -50,6 +50,10 @@ async function saveStateNow() {
 }
 
 function refreshInvoiceStatus(isSaving) {
+	if (!canUseSavedData()) {
+		setSaveStatus(`簡易モード`, false, false);
+		return;
+	}
 	const destination = storagePersistenceMode === `memory` ? `メモリ内` : `ローカル`;
 	if (isSaving) {
 		setSaveStatus(`${destination}に保存中…`, false, true);
@@ -134,6 +138,7 @@ function handleResetClick(btn) {
 }
 
 function openInvoiceManager() {
+	if (!canUseSavedData()) return;
 	const backdrop = document.getElementById(`invoice-manager-backdrop`);
 	if (!backdrop) return;
 	invoiceModalReturnFocus = document.activeElement;
@@ -192,7 +197,7 @@ function renderInvoiceList() {
 }
 
 async function saveCurrentInvoice() {
-	if (invoiceSaveInProgress || storageSaveInProgress || issuerStorageHasChanges()) return false;
+	if (!canUseSavedData() || invoiceSaveInProgress || storageSaveInProgress || issuerStorageHasChanges()) return false;
 	invoiceSaveInProgress = true;
 	const targetId = currentInvoiceId;
 	const stateSnapshot = cloneInvoiceState(appState);
@@ -231,8 +236,8 @@ function requestInvoiceTransition(transition) {
 	pendingInvoiceTransition = transition;
 	const backdrop = document.getElementById(`invoice-transition-backdrop`);
 	if (backdrop) backdrop.hidden = false;
-	const saveButton = document.getElementById(`invoice-transition-save-btn`);
-	if (saveButton) saveButton.focus();
+	const firstButton = document.getElementById(canUseSavedData() ? `invoice-transition-save-btn` : `invoice-transition-discard-btn`);
+	if (firstButton) firstButton.focus();
 	return true;
 }
 
@@ -265,6 +270,7 @@ function createNewInvoice() {
 }
 
 function openInvoiceRecord(id) {
+	if (!canUseSavedData()) return;
 	if (id === currentInvoiceId) {
 		closeInvoiceManager();
 		return;
@@ -285,6 +291,7 @@ function openInvoiceRecord(id) {
 }
 
 function deleteInvoiceRecordFromList(id) {
+	if (!canUseSavedData()) return;
 	const record = getInvoiceRecord(id);
 	if (!record) return;
 	const meta = record.appState.meta || {};
