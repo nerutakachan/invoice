@@ -53,6 +53,7 @@ if ($hosted) {
     denyQaAccess();
 }
 
+$jsonMode = ($_GET['mode'] ?? null) === 'session';
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 if ($method !== 'GET' && $method !== 'POST') {
     header('Allow: GET, POST');
@@ -101,6 +102,25 @@ function redirectToForm(): never
     exit;
 }
 
+function sendSessionState(string $error = ''): never
+{
+    header('Content-Type: application/json; charset=UTF-8');
+    echo json_encode([
+        'displayName' => $_SESSION['account']['display_name'] ?? null,
+        'csrf' => $_SESSION['csrf'] ?? null,
+        'error' => $error,
+    ], JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE);
+    exit;
+}
+
+function finishSessionAction(bool $jsonMode): never
+{
+    if ($jsonMode) {
+        sendSessionState();
+    }
+    redirectToForm();
+}
+
 function escaped(string $value): string
 {
     return htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
@@ -113,14 +133,21 @@ if ($method === 'POST') {
     if (!hash_equals($_SESSION['csrf'], field('csrf'))) {
         http_response_code(403);
         $error = '操作を確認できません。画面を開き直してください。';
+    } elseif ($jsonMode && !in_array($action, ['login', 'logout'], true)) {
+        http_response_code(400);
+        $error = 'この操作は実行できません。';
     } elseif ($action === 'logout' && $signedIn) {
         $_SESSION = [];
         if (!session_destroy()) {
             http_response_code(503);
-            exit('ログアウトを完了できませんでした。');
+            $error = 'ログアウトを完了できませんでした。';
+            if ($jsonMode) {
+                sendSessionState($error);
+            }
+            exit($error);
         }
         setcookie(session_name(), '', $cookie + ['expires' => time() - 3600]);
-        redirectToForm();
+        finishSessionAction($jsonMode);
     } elseif (!$signedIn && ($action === 'register' || $action === 'login')) {
         $name = trim(field('display_name'));
         $email = strtolower(trim(field('email')));
@@ -159,7 +186,7 @@ if ($method === 'POST') {
                         'account' => ['id' => $account['id'], 'display_name' => $account['display_name']],
                         'csrf' => bin2hex(random_bytes(32)),
                     ];
-                    redirectToForm();
+                    finishSessionAction($jsonMode);
                 }
             }
         } catch (RuntimeException $exception) {
@@ -176,6 +203,10 @@ if ($method === 'POST') {
         http_response_code(400);
         $error = '現在の状態でこの操作は実行できません。';
     }
+}
+
+if ($jsonMode) {
+    sendSessionState($error);
 }
 
 $notice = $_SESSION['notice'] ?? '';
@@ -209,7 +240,7 @@ $csrf = escaped($_SESSION['csrf']);
     <?php else: ?>
         <div class="forms">
             <section>
-                <h2>アカウント登録</h2>
+                <h2 id="registration">アカウント登録</h2>
                 <form method="post">
                     <input type="hidden" name="csrf" value="<?= $csrf ?>">
                     <label>表示名 <input name="display_name" autocomplete="name" maxlength="80" required></label>

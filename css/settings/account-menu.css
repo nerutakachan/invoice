@@ -37,3 +37,20 @@
 	opacity: 0.65;
 	cursor: not-allowed;
 }
+
+.account-menu-item:not(:disabled) {
+	color: var(--on-surface);
+	opacity: 1;
+	cursor: pointer;
+}
+
+#cloud-login-form:not([hidden]) {
+	display: grid;
+	gap: var(--space-sm);
+	margin-block: var(--space-sm);
+}
+
+#cloud-login-form label {
+	display: grid;
+	gap: 0.25rem;
+}

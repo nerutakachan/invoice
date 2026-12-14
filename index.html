@@ -693,6 +693,12 @@
     <div class="modal-body">
       <p class="account-menu-help">現在、クラウド機能は準備中です。</p>
       <ul id="account-menu-items" class="account-menu-items"></ul>
+      <form id="cloud-login-form" hidden>
+        <label>メールアドレス <input name="email" type="email" autocomplete="username" maxlength="254" required></label>
+        <label>パスワード <input name="password" type="password" autocomplete="current-password" required></label>
+        <button type="submit" class="btn btn-primary">ログインする</button>
+      </form>
+      <p id="cloud-auth-error" role="alert" hidden></p>
     </div>
   </dialog>
 
@@ -910,6 +916,7 @@
   <script src="js/settings/usage-help.js"></script>
   <script src="js/settings/product-key.js"></script>
   <script src="js/settings/environment-settings.js"></script>
+  <script src="js/settings/cloud-auth-client.js"></script>
   <script src="js/settings/account-menu.js"></script>
   <script src="js/settings/storage-settings.js"></script>
   <script src="js/settings/backup-settings.js"></script>
