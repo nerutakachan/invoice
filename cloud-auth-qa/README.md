@@ -57,3 +57,18 @@
 3. 同じ右上メニューからログアウトします。「ログイン」「未ログイン」に戻り、再読み込みしてもその状態が続くことを確認します。
 
 セッションCookieの有効範囲は `/invoice-cloud-auth-qa/` です。共通画面は同じHTTPSオリジンのPHPに接続します。検証状況は [PROGRESS.md](../PROGRESS.md) に記録します。
+
+## 公開予定の `/invoice/` の配置
+
+サーバーへの反映が承認されたら、以下を同じHTTPSオリジンに配置します。
+
+| 配置するもの | サーバー上の配置先 |
+| --- | --- |
+| 共通の [index.html](../index.html)、`js/`、`css/` | `public_html/invoice/` に相対パスを保って配置 |
+| `cloud-auth-qa/public/index.php` と `style.css` | `public_html/invoice/auth/` |
+| 公開用のDB接続設定 `invoice-auth-config.json` | `public_html` と同じ階層のドメインフォルダー直下 |
+
+1. 旧 `public_html/invoice/index.php` は、配置作業時に公開フォルダー外へ退避します。`/invoice/` の既定ファイルを `index.html` にし、必要ならホスト側で `DirectoryIndex index.html` を指定します。`/invoice/` と `/invoice/index.html` の両方で同じ請求書画面が開くことを確認します。
+2. [設定見本](invoice-cloud-auth-qa-config.example.json) から `invoice-auth-config.json` を用意します。手元の検証では一時MySQLを使います。実サーバーでは公開用DBと利用範囲を決めてから設定を有効にします。従来の検証用設定は `invoice-cloud-auth-qa-config.json` のまま使います。
+3. 公開用画面は `/invoice/auth/index.php?mode=session` で認証状態・ログイン・ログアウトを扱い、登録欄は `/invoice/auth/index.php#registration` で開きます。公開用セッション名は `invoice_cloud_auth`、Cookieの適用範囲は `/invoice/auth/` です。従来の検証用URLとCookieの範囲は維持します。
+4. 公開設定は別工程で確認します。一般利用時は `/invoice/` がBASIC認証なしで開けることを確認し、既存の `/invoice-cloud-auth-qa/` のBASIC認証は維持します。公開用の登録・ログイン・ログアウト、および未ログイン時の作成・印刷をHTTPSで確認します。

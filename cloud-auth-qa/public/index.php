@@ -35,15 +35,25 @@ function hostedQaConfig(string $filename): ?array
     return $config;
 }
 
-$hosted = basename(__DIR__) === 'invoice-cloud-auth-qa' && basename(dirname(__DIR__)) === 'public_html';
+$parent = dirname(__DIR__);
+$isHostedQa = basename(__DIR__) === 'invoice-cloud-auth-qa' && basename($parent) === 'public_html';
+$isPublicAuth = basename(__DIR__) === 'auth' && basename($parent) === 'invoice' &&
+    basename(dirname($parent)) === 'public_html';
+$deployment = match (true) {
+    $isHostedQa => [dirname($parent) . '/invoice-cloud-auth-qa-config.json', 'invoice_cloud_auth_qa', '/invoice-cloud-auth-qa/'],
+    $isPublicAuth => [dirname($parent, 2) . '/invoice-auth-config.json', 'invoice_cloud_auth', '/invoice/auth/'],
+    default => null,
+};
 $https = in_array(strtolower($_SERVER['HTTPS'] ?? ''), ['on', '1'], true);
 $hostedConfig = null;
-if ($hosted) {
+$sessionName = 'invoice_cloud_auth_qa';
+$sessionPath = '/';
+if ($deployment !== null) {
     if (!$https) {
         denyQaAccess();
     }
-    // The host's BASIC authentication protects the entire folder, including CSS.
-    $hostedConfig = hostedQaConfig(dirname(__DIR__, 2) . '/invoice-cloud-auth-qa-config.json');
+    [$configPath, $sessionName, $sessionPath] = $deployment;
+    $hostedConfig = hostedQaConfig($configPath);
     if ($hostedConfig === null) {
         denyQaAccess();
     }
@@ -61,14 +71,22 @@ if ($method !== 'GET' && $method !== 'POST') {
     exit;
 }
 
-$cookie = ['path' => $hosted ? '/invoice-cloud-auth-qa/' : '/',
+$cookie = ['path' => $sessionPath,
            'httponly' => true, 'samesite' => 'Strict', 'secure' => $https];
-session_name('invoice_cloud_auth_qa');
+session_name($sessionName);
 session_set_cookie_params($cookie);
 if (!session_start(['use_strict_mode' => 1, 'use_only_cookies' => 1])) {
     http_response_code(503);
     exit('セッションを開始できませんでした。');
 }
+// PHP may store both deployments' sessions in the same directory.
+if ($_SESSION !== [] && ($_SESSION['deployment'] ?? 'invoice_cloud_auth_qa') !== $sessionName) {
+    session_abort();
+    setcookie($sessionName, '', $cookie + ['expires' => time() - 3600]);
+    http_response_code(403);
+    exit;
+}
+$_SESSION['deployment'] = $sessionName;
 $_SESSION['csrf'] ??= bin2hex(random_bytes(32));
 
 function field(string $name): string
@@ -183,6 +201,7 @@ if ($method === 'POST') {
                         throw new RuntimeException('Session rotation failed.');
                     }
                     $_SESSION = [
+                        'deployment' => $sessionName,
                         'account' => ['id' => $account['id'], 'display_name' => $account['display_name']],
                         'csrf' => bin2hex(random_bytes(32)),
                     ];

@@ -2,9 +2,19 @@
 	const { protocol, hostname, pathname } = window.location;
 	const isLocalQa = protocol === 'http:' && (hostname === '127.0.0.1' || hostname === 'localhost');
 	const isQaPage = /^\/invoice-cloud-auth-qa\/app\/(?:index\.html)?$/.test(pathname);
-	if (window.electronAPI || !isQaPage || (protocol !== 'https:' && !isLocalQa)) return;
+	const isPublicPage = /^\/invoice\/(?:index\.html)?$/.test(pathname);
+	if (window.electronAPI) return;
 
-	const endpoint = new URL('../index.php?mode=session', window.location.href);
+	let authPath;
+	if (isPublicPage && protocol === 'https:') {
+		authPath = '/invoice/auth/index.php';
+	} else if (isQaPage && (protocol === 'https:' || isLocalQa)) {
+		authPath = '/invoice-cloud-auth-qa/index.php';
+	} else {
+		return;
+	}
+
+	const endpoint = authPath + '?mode=session';
 	async function request(body) {
 		const response = await fetch(endpoint, { method: body ? 'POST' : 'GET', body, credentials: 'same-origin', cache: 'no-store' });
 		if (!response.headers.get('Content-Type')?.startsWith('application/json')) {
@@ -23,6 +33,7 @@
 	}
 
 	window.cloudAuthClient = {
+		registrationUrl: authPath + '#registration',
 		getSession: () => request(),
 		login: (email, password) => submit('login', { email, password }),
 		logout: () => submit('logout')

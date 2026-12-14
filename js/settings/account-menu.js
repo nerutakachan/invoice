@@ -56,7 +56,7 @@
 	}));
 
 	if (cloud) {
-		dialog.querySelector(`.account-menu-help`).textContent = `検証用アカウントでログインできます。`;
+		dialog.querySelector(`.account-menu-help`).textContent = `アカウントにログインできます。`;
 		loginForm.parentElement.insertBefore(loginForm, menuItems);
 	}
 
@@ -92,7 +92,7 @@
 			loginForm.elements.email.focus();
 		});
 		actions.get(`アカウント登録`).addEventListener(`click`, () => {
-			window.open(`../index.php#registration`, `_blank`, `noopener`);
+			window.open(cloud.registrationUrl, `_blank`, `noopener`);
 		});
 		actions.get(`ログアウト`).addEventListener(`click`, () => {
 			void changeSession(cloud.logout, { closeOnSuccess: true });
