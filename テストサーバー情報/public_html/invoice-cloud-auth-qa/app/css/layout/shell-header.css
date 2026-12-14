@@ -1,0 +1,145 @@
+/* App Shell Layout: 100vh Bounded on Desktop */
+.app-shell {
+	display: flex;
+	flex-direction: column;
+	min-height: 100vh;
+	background-color: var(--background);
+}
+
+@media (min-width: 1080px) {
+	.app-shell {
+		height: 100vh;
+		overflow: hidden;
+	}
+}
+
+/* Top Header */
+.app-header {
+	border-bottom: var(--rule);
+	background-color: var(--background);
+	padding: var(--space-sm) var(--space-md);
+	flex-shrink: 0;
+}
+.app-header-inner {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: start;
+	gap: var(--space-md);
+}
+.header-main {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-md);
+	min-width: 0;
+}
+.app-title-group {
+	min-width: 0;
+}
+.app-headline {
+	margin: 0;
+	font-family: var(--font-headline);
+	font-weight: 300;
+	font-size: var(--headline-size);
+	line-height: 1.2;
+	letter-spacing: 0;
+	color: var(--on-surface);
+}
+.app-headline strong {
+	font-weight: 600;
+}
+.app-subtitle {
+	margin: var(--space-xs) 0 0 0;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-sm);
+	font-size: var(--label-size);
+	color: var(--on-surface-variant);
+}
+.status-pill {
+	display: inline-flex;
+	align-items: center;
+	height: 22px;
+	padding: 0 var(--space-sm);
+	border-radius: var(--rounded-full);
+	background-color: var(--surface-container);
+	color: var(--on-surface-variant);
+	font-family: var(--font-label);
+	font-size: 0.6875rem;
+	line-height: 1;
+}
+.status-pill.is-saved {
+	background-color: var(--primary-container);
+	color: var(--on-primary-container);
+}
+.status-pill.is-saving {
+	background-color: var(--surface-container-high);
+	color: var(--on-surface);
+}
+
+.header-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-sm);
+}
+
+.header-account-area {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: var(--space-sm);
+	min-width: 0;
+	max-width: min(20rem, 48vw);
+}
+
+.header-settings-btn {
+	flex: none;
+	min-width: 44px;
+	padding-inline: 0;
+}
+
+@media (max-width: 480px) {
+	.app-header-inner {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.header-account-area {
+		grid-row: 1;
+		justify-self: end;
+		max-width: 100%;
+	}
+}
+
+#open-account-menu {
+	min-width: 0;
+	max-width: 100%;
+}
+
+#account-menu-button-label {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+#header-account-status,
+#header-license-status {
+	font-size: var(--label-size);
+	color: var(--on-surface-variant);
+	white-space: nowrap;
+}
+
+#header-account-status {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-xs);
+}
+
+#header-account-status::before {
+	content: "";
+	width: 0.45rem;
+	height: 0.45rem;
+	border-radius: 50%;
+	background: currentColor;
+}
+

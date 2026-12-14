@@ -1,0 +1,32 @@
+/* RIGHT: Editor Pane (100vh Bounded + Internal Scroll) */
+.editor-pane {
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+	background-color: var(--background);
+}
+
+.margin-compact-control {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-xs);
+	font-size: 0.8125rem;
+	color: var(--on-surface);
+}
+.margin-compact-control label {
+	font-family: var(--font-label);
+	font-size: var(--label-size);
+	color: var(--on-surface-variant);
+}
+.margin-compact-input {
+	width: 66px;
+	height: 32px;
+	padding: 0 var(--space-sm);
+	border: 0;
+	border-bottom: var(--field-rule);
+	background-color: var(--surface-container);
+	color: var(--on-surface);
+	font-family: var(--font-label);
+	text-align: right;
+}
+

@@ -1,0 +1,106 @@
+/* In-memory invoice manager */
+.invoice-manager-dialog {
+	width: min(900px, 100%);
+	height: min(760px, 90vh);
+}
+.invoice-manager-body {
+	min-height: 0;
+	flex: 1;
+}
+.invoice-memory-notice {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	padding: var(--space-sm) var(--space-md);
+	border-left: 3px solid var(--warning);
+	background-color: #fff8e1;
+	color: var(--on-surface);
+}
+.invoice-memory-notice span {
+	font-size: var(--label-size);
+	color: var(--on-surface-variant);
+}
+.invoice-manager-toolbar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-sm);
+}
+.invoice-manager-toolbar-actions,
+.invoice-list-item-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-xs);
+}
+.invoice-list {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-sm);
+	overflow-y: auto;
+	min-height: 0;
+}
+.invoice-list-empty {
+	padding: var(--space-xl) var(--space-md);
+	border: var(--rule);
+	color: var(--on-surface-variant);
+	text-align: center;
+}
+.invoice-list-item {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-md);
+	padding: var(--space-md);
+	border: var(--rule);
+	background-color: var(--background);
+}
+.invoice-list-item.is-current {
+	border-left: 3px solid var(--primary);
+	background-color: var(--surface-container-low);
+}
+.invoice-list-item-main {
+	min-width: 0;
+}
+.invoice-list-item-title {
+	font-weight: 600;
+	overflow-wrap: anywhere;
+}
+.invoice-list-item-title span {
+	font-weight: 400;
+}
+.invoice-list-item-subtitle,
+.invoice-list-item-updated {
+	color: var(--on-surface-variant);
+	font-size: var(--label-size);
+	overflow-wrap: anywhere;
+}
+.invoice-list-item-actions {
+	flex-shrink: 0;
+}
+.invoice-transition-backdrop {
+	z-index: 1010;
+}
+.invoice-transition-dialog {
+	width: min(560px, 100%);
+}
+.invoice-transition-actions {
+	justify-content: flex-end;
+}
+@media (max-width: 640px) {
+	.invoice-list-item {
+		align-items: flex-start;
+		flex-direction: column;
+	}
+	.invoice-list-item-actions {
+		width: 100%;
+	}
+	.invoice-transition-actions {
+		justify-content: stretch;
+	}
+	.invoice-transition-actions .btn {
+		flex: 1 1 100%;
+	}
+}
+

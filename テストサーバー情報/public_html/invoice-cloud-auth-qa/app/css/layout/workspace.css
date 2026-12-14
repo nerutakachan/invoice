@@ -1,0 +1,18 @@
+/* Main 2-Pane Split Workspace */
+.workspace-grid {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	flex: 1;
+	min-height: 0;
+}
+.workspace-grid * {
+	min-width: 0;
+}
+
+@media (min-width: 1080px) {
+	.workspace-grid {
+		grid-template-columns: minmax(420px, 0.94fr) minmax(540px, 1.06fr);
+		overflow: hidden;
+	}
+}
+

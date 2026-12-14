@@ -1,0 +1,39 @@
+/* Editor Toolbar */
+.editor-toolbar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-sm);
+	padding: var(--space-sm) var(--space-md);
+	background-color: var(--background);
+	border-bottom: var(--rule);
+	flex-shrink: 0;
+}
+.toolbar-group {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-sm);
+}
+.selection-counter {
+	font-family: var(--font-label);
+	font-size: var(--label-size);
+	color: var(--on-surface-variant);
+	padding: var(--space-xs) var(--space-sm);
+	background-color: var(--surface-container);
+}
+
+/* Inline Bundle Creator Panel */
+.bundle-creator-panel {
+	padding: var(--space-sm) var(--space-md);
+	background-color: var(--surface-container);
+	border-bottom: var(--rule);
+	flex-shrink: 0;
+}
+.bundle-creator-grid {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-end;
+	gap: var(--space-md);
+}
