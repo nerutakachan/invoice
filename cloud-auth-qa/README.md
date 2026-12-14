@@ -47,3 +47,13 @@
 ## 自動確認
 
 ローカル検証用サーバーを起動した状態で、別の端末ウィンドウから `node --test qa-flows.cjs` を実行します。別ポートを使う場合は `INVOICE_CLOUD_QA_TEST_URL` に同じ端末のURLを指定します。PHPがPATHにない場合は `INVOICE_CLOUD_QA_PHP` に実行ファイルを指定します。1件目は `example.test` の架空アカウントで認証手順を確認します。2件目は一時フォルダーにサーバーと同じ配置を作り、画面を開かない条件を確認します。
+
+## 共通の請求書画面でのログイン検証
+
+配置が承認されたら、実装と確認の対象を [PROGRESS.md](../PROGRESS.md) で照合します。BASIC認証を有効にした `public_html/invoice-cloud-auth-qa/` に検証用PHPの `public/index.php` を置き、請求書アプリの `index.html` と参照する `js/`・`css/` をその下の `app/` に相対パスを保って配置します。既存の `style.css`、BASIC認証設定、公開フォルダー外のDB接続設定を使用します。
+
+1. HTTPSで `/invoice-cloud-auth-qa/app/` と `/invoice-cloud-auth-qa/index.php?mode=session` を開き、両方でBASIC認証が要求されることを確認します。
+2. 請求書画面の右上から「アカウント登録」を選ぶと、既存PHPの登録欄が別タブで開きます。架空のアカウントを登録し、元の画面でログインします。誤ったパスワードでは未ログインのまま、正しいパスワードでは右上に表示名が出て、画面を再読み込みしても表示されることを確認します。
+3. 同じ右上メニューからログアウトします。「ログイン」「未ログイン」に戻り、再読み込みしてもその状態が続くことを確認します。
+
+セッションCookieの有効範囲は `/invoice-cloud-auth-qa/` です。共通画面は同じHTTPSオリジンのPHPに接続します。検証状況は [PROGRESS.md](../PROGRESS.md) に記録します。
