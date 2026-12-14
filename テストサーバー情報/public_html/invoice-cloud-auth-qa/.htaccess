@@ -1,5 +1,0 @@
-
-AuthUserFile "/home/ss809640/ss809640.stars.ne.jp/htpasswd/invoice-cloud-auth-qa/.htpasswd"
-AuthName "Member Site"
-AuthType BASIC
-require valid-user
