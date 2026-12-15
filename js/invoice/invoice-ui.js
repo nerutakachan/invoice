@@ -227,16 +227,19 @@ async function saveCurrentInvoice() {
 	return true;
 }
 
-function requestInvoiceTransition(transition) {
+function requestInvoiceTransition(transition, save = null) {
 	if (invoiceSaveInProgress) return false;
 	if (!getInvoiceIsDirty()) {
 		transition();
 		return true;
 	}
-	pendingInvoiceTransition = transition;
+	pendingInvoiceTransition = { transition, save: save ?? saveCurrentInvoice };
 	const backdrop = document.getElementById(`invoice-transition-backdrop`);
+	const saveButton = document.getElementById(`invoice-transition-save-btn`);
+	const canSave = Boolean(save) || canUseSavedData();
+	if (saveButton) saveButton.hidden = !canSave;
 	if (backdrop) backdrop.hidden = false;
-	const firstButton = document.getElementById(canUseSavedData() ? `invoice-transition-save-btn` : `invoice-transition-discard-btn`);
+	const firstButton = canSave ? saveButton : document.getElementById(`invoice-transition-discard-btn`);
 	if (firstButton) firstButton.focus();
 	return true;
 }
@@ -248,18 +251,18 @@ function cancelInvoiceTransition() {
 }
 
 function discardAndContinueInvoiceTransition() {
-	const transition = pendingInvoiceTransition;
+	const transition = pendingInvoiceTransition?.transition;
 	cancelInvoiceTransition();
 	return transition?.();
 }
 
 async function saveAndContinueInvoiceTransition() {
-	if (invoiceSaveInProgress) return;
-	const transition = pendingInvoiceTransition;
-	const saved = await saveCurrentInvoice();
-	if (!saved) return;
+	const pending = pendingInvoiceTransition;
+	if (!pending || invoiceSaveInProgress) return;
+	const saved = await pending.save();
+	if (!saved || pendingInvoiceTransition !== pending) return;
 	cancelInvoiceTransition();
-	return transition?.();
+	return pending.transition();
 }
 
 function createNewInvoice() {

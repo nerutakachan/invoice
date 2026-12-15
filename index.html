@@ -29,9 +29,10 @@
             </p>
           </div>
           <div class="header-actions">
-            <button type="button" id="open-cloud-invoices" class="btn btn-secondary" aria-haspopup="dialog" aria-controls="cloud-invoices-dialog" hidden>
-              検証用クラウド保存
-            </button>
+            <button type="button" id="cloud-invoice-new" class="btn btn-secondary" hidden>新規作成</button>
+            <button type="button" id="cloud-invoice-save" class="btn btn-primary" hidden>保存</button>
+            <button type="button" id="open-cloud-invoices" class="btn btn-secondary" aria-haspopup="dialog" aria-controls="cloud-invoices-dialog" hidden>開く</button>
+            <span id="cloud-invoice-status" role="status" hidden></span>
             <button type="button" class="btn btn-secondary" onclick="openInvoiceManager()" aria-haspopup="dialog" data-saved-data-visible hidden>
               <i data-lucide="files" aria-hidden="true"></i>
               <span>請求書一覧</span>
@@ -685,13 +686,12 @@
 
   <dialog id="cloud-invoices-dialog" class="modal-dialog no-print" aria-labelledby="cloud-invoices-title">
     <div class="modal-header">
-      <h2 id="cloud-invoices-title" class="modal-title">検証用クラウド保存</h2>
+      <h2 id="cloud-invoices-title" class="modal-title">クラウドの請求書を開く</h2>
       <form method="dialog"><button class="btn btn-secondary">閉じる</button></form>
     </div>
     <div class="modal-body">
       <p>編集中の請求書1件を新しく保存します。画像付きの請求書は保存できません。</p>
-      <button type="button" id="cloud-invoice-save" class="btn btn-primary">新規保存</button>
-      <p id="cloud-invoice-status" role="status"></p>
+      <p id="cloud-invoice-list-status" role="status"></p>
       <h3>保存済み請求書</h3>
       <div id="cloud-invoice-list" class="invoice-list"></div>
       <button type="button" id="cloud-invoices-more" class="btn btn-secondary" hidden>さらに表示</button>
@@ -864,6 +864,7 @@
       </div>
       <div class="modal-body">
         <p id="invoice-transition-simple-note">編集中の内容を破棄すると、元には戻せません。</p>
+        <p id="cloud-invoice-transition-status" role="status" hidden></p>
         <p id="invoice-transition-storage-note" data-saved-data-visible hidden>保存すると、この画面内の請求書一覧に追加または更新されます。端末への永続保存ではありません。</p>
       </div>
       <div class="modal-footer invoice-transition-actions">

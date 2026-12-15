@@ -75,14 +75,14 @@
 
 ## 検証用Webの請求書保存・読込
 
-検証専用DBを選択し、既存の `invoice_qa_registered_accounts` を用意した後に [qa-invoices.sql](qa-invoices.sql) を適用します。請求書テーブル `invoice_qa_invoices` に対し、既存の検証用DBユーザーで `SELECT` と `INSERT` ができることを確認します。既存テーブルの変更はありません。
+検証専用DBを選択し、既存の `invoice_qa_registered_accounts` を用意した後に [qa-invoices.sql](qa-invoices.sql) を適用します。検証用DBユーザーで `invoice_qa_invoices` に対する `SELECT`、`INSERT`、`UPDATE` ができることを確認します。上書きに伴うテーブル定義の変更はありません。
 
 | 配置するもの | 検証サーバー上の配置先 |
 | --- | --- |
 | `cloud-auth-qa/public/index.php`、`cloud-auth-qa/public/invoices.php` | `public_html/invoice-cloud-auth-qa/` |
 | 共通の `index.html` | `public_html/invoice-cloud-auth-qa/app/index.html` |
-| `js/invoice/cloud-invoices.js`、`js/settings/cloud-auth-client.js`、`js/settings/account-menu.js` | `public_html/invoice-cloud-auth-qa/app/` 配下に同じ相対パスで配置 |
+| `js/invoice/cloud-invoices.js`、`js/invoice/invoice-ui.js`、`js/settings/cloud-auth-client.js`、`js/settings/account-menu.js` | `public_html/invoice-cloud-auth-qa/app/` 配下に同じ相対パスで配置 |
 
-検証用PHPの `index.php?mode=invoices` はログインセッションと同セッションのCSRFトークンを確認します。新規保存は画像なしの請求書 `appState` 1件をJSONで受け付けます（上限256 KiB）。一覧は新しい順に50件ずつ表示し、取得条件にはセッションのアカウントIDを含めます。別アカウントのIDを指定したときは、存在しないIDと同じ `404` を返します。
+検証用PHPの `index.php?mode=invoices` はログインセッションと同セッションのCSRFトークンを確認します。保存は画像なしの請求書 `appState` 1件をJSONで受け付けます（上限256 KiB）。POSTでIDを省略すると新規保存し、IDを指定すると本人の同じ1件を上書きします。一覧は新規登録が新しい順に50件ずつ表示します。取得や上書きではセッションのアカウントIDも検索条件に含め、別アカウントと存在しない請求書には同じ `404` を返します。
 
 ローカルの結合テストでは一時DBに `schema.sql` と `qa-invoices.sql` を順に適用します。一時ドキュメントルートの `invoice-cloud-auth-qa/` に `public/` の中身、同階層の `app/` に共通HTML・JS・CSSを配置します。`php -S 127.0.0.1:8088 -t <一時ドキュメントルート>` で起動し、`INVOICE_CLOUD_QA_TEST_URL=http://127.0.0.1:8088/invoice-cloud-auth-qa/` を設定して `node --test cloud-auth-qa/qa-flows.cjs` を実行します。ブラウザーではAで入力・保存し、再読み込み後に一覧から開いて入力とプレビュー合計を比較します。Bの一覧にAの請求書が表示されないことも確認します。

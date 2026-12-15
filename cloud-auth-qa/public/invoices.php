@@ -70,6 +70,19 @@ function validateQaInvoiceState(mixed $state): void
     }
 }
 
+function findQaInvoice(PDO $db, string $accountId, string $id): string
+{
+    $stmt = $db->prepare(
+        'SELECT app_state FROM invoice_qa_invoices WHERE account_id = CAST(? AS UNSIGNED) AND id = CAST(? AS UNSIGNED)'
+    );
+    $stmt->execute([$accountId, $id]);
+    $state = $stmt->fetchColumn();
+    if ($state === false) {
+        qaInvoiceResponse(404, ['error' => '請求書が見つかりません。']);
+    }
+    return $state;
+}
+
 function handleQaInvoices(string $method, ?array $hostedConfig): never
 {
     $accountId = (string) ($_SESSION['account']['id'] ?? '');
@@ -81,11 +94,13 @@ function handleQaInvoices(string $method, ?array $hostedConfig): never
         qaInvoiceResponse(403, ['error' => 'ログイン状態を確認できません。画面を再読み込みしてください。']);
     }
 
+    $id = $_GET['id'] ?? null;
+    if ($id !== null && !qaInvoiceId($id)) {
+        qaInvoiceResponse(400, ['error' => '請求書IDの形式が不正です。']);
+    }
+
     try {
         if ($method === 'POST') {
-            if (isset($_GET['id'])) {
-                qaInvoiceResponse(400, ['error' => '新規保存には請求書IDを指定できません。']);
-            }
             if (strtolower(trim(explode(';', $_SERVER['CONTENT_TYPE'] ?? '', 2)[0])) !== 'application/json') {
                 qaInvoiceResponse(415, ['error' => '請求書データはJSONで送信してください。']);
             }
@@ -99,24 +114,24 @@ function handleQaInvoices(string $method, ?array $hostedConfig): never
             }
             validateQaInvoiceState(json_decode($body, false, 16, JSON_THROW_ON_ERROR));
             $db = qaDatabase($hostedConfig);
+            if ($id !== null) {
+                $stmt = $db->prepare(
+                    'UPDATE invoice_qa_invoices SET app_state = ? WHERE account_id = CAST(? AS UNSIGNED) AND id = CAST(? AS UNSIGNED)'
+                );
+                $stmt->execute([$body, $accountId, $id]);
+                if ($stmt->rowCount() === 0) {
+                    // An unchanged snapshot can also report zero affected rows.
+                    findQaInvoice($db, $accountId, $id);
+                }
+                qaInvoiceResponse(200, ['id' => $id]);
+            }
             $stmt = $db->prepare('INSERT INTO invoice_qa_invoices (account_id, app_state) VALUES (?, ?)');
             $stmt->execute([$accountId, $body]);
             qaInvoiceResponse(201, ['id' => $db->lastInsertId()]);
         }
 
-        if (isset($_GET['id'])) {
-            $id = $_GET['id'];
-            if (!qaInvoiceId($id)) {
-                qaInvoiceResponse(400, ['error' => '請求書IDの形式が不正です。']);
-            }
-            $stmt = qaDatabase($hostedConfig)->prepare(
-                'SELECT app_state FROM invoice_qa_invoices WHERE account_id = CAST(? AS UNSIGNED) AND id = CAST(? AS UNSIGNED)'
-            );
-            $stmt->execute([$accountId, $id]);
-            $state = $stmt->fetchColumn();
-            if ($state === false) {
-                qaInvoiceResponse(404, ['error' => '請求書が見つかりません。']);
-            }
+        if ($id !== null) {
+            $state = findQaInvoice(qaDatabase($hostedConfig), $accountId, $id);
             qaInvoiceResponse(200, ['appState' => json_decode($state, false, 16, JSON_THROW_ON_ERROR)]);
         }
 
