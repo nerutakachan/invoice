@@ -72,3 +72,17 @@
 2. [設定見本](invoice-cloud-auth-qa-config.example.json) から `invoice-auth-config.json` を用意します。手元の検証では一時MySQLを使います。実サーバーでは公開用DBと利用範囲を決めてから設定を有効にします。従来の検証用設定は `invoice-cloud-auth-qa-config.json` のまま使います。
 3. 公開用画面は `/invoice/auth/index.php?mode=session` で認証状態・ログイン・ログアウトを扱い、登録欄は `/invoice/auth/index.php#registration` で開きます。公開用セッション名は `invoice_cloud_auth`、Cookieの適用範囲は `/invoice/auth/` です。従来の検証用URLとCookieの範囲は維持します。
 4. 公開設定は別工程で確認します。一般利用時は `/invoice/` がBASIC認証なしで開けることを確認し、既存の `/invoice-cloud-auth-qa/` のBASIC認証は維持します。公開用の登録・ログイン・ログアウト、および未ログイン時の作成・印刷をHTTPSで確認します。
+
+## 検証用Webの請求書保存・読込
+
+検証専用DBを選択し、既存の `invoice_qa_registered_accounts` を用意した後に [qa-invoices.sql](qa-invoices.sql) を適用します。請求書テーブル `invoice_qa_invoices` に対し、既存の検証用DBユーザーで `SELECT` と `INSERT` ができることを確認します。既存テーブルの変更はありません。
+
+| 配置するもの | 検証サーバー上の配置先 |
+| --- | --- |
+| `cloud-auth-qa/public/index.php`、`cloud-auth-qa/public/invoices.php` | `public_html/invoice-cloud-auth-qa/` |
+| 共通の `index.html` | `public_html/invoice-cloud-auth-qa/app/index.html` |
+| `js/invoice/cloud-invoices.js`、`js/settings/cloud-auth-client.js`、`js/settings/account-menu.js` | `public_html/invoice-cloud-auth-qa/app/` 配下に同じ相対パスで配置 |
+
+検証用PHPの `index.php?mode=invoices` はログインセッションと同セッションのCSRFトークンを確認します。新規保存は画像なしの請求書 `appState` 1件をJSONで受け付けます（上限256 KiB）。一覧は新しい順に50件ずつ表示し、取得条件にはセッションのアカウントIDを含めます。別アカウントのIDを指定したときは、存在しないIDと同じ `404` を返します。
+
+ローカルの結合テストでは一時DBに `schema.sql` と `qa-invoices.sql` を順に適用します。一時ドキュメントルートの `invoice-cloud-auth-qa/` に `public/` の中身、同階層の `app/` に共通HTML・JS・CSSを配置します。`php -S 127.0.0.1:8088 -t <一時ドキュメントルート>` で起動し、`INVOICE_CLOUD_QA_TEST_URL=http://127.0.0.1:8088/invoice-cloud-auth-qa/` を設定して `node --test cloud-auth-qa/qa-flows.cjs` を実行します。ブラウザーではAで入力・保存し、再読み込み後に一覧から開いて入力とプレビュー合計を比較します。Bの一覧にAの請求書が表示されないことも確認します。

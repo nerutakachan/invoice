@@ -33,6 +33,7 @@
 	}
 
 	window.cloudAuthClient = {
+		invoiceEndpoint: isQaPage ? authPath + '?mode=invoices' : null,
 		registrationUrl: authPath + '#registration',
 		getSession: () => request(),
 		login: (email, password) => submit('login', { email, password }),

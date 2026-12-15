@@ -33,7 +33,18 @@ function browser(initialCookie = '') {
     csrf = /name="csrf" value="([a-f0-9]{64})"/.exec(html)?.[1] ?? '';
     return { status: response.status, html };
   }
-  return { request, get cookie() { return cookie; } };
+  async function invoices(query = {}, state) {
+    const endpoint = new URL('/invoice-cloud-auth-qa/index.php', url);
+    endpoint.search = new URLSearchParams({ mode: 'invoices', ...query });
+    const response = await fetch(endpoint, {
+      method: state ? 'POST' : 'GET',
+      headers: { Cookie: cookie, 'X-Invoice-CSRF': csrf, ...(state && { 'Content-Type': 'application/json' }) },
+      body: state && JSON.stringify(state)
+    });
+    assert.match(response.headers.get('content-type') ?? '', /^application\/json/);
+    return { status: response.status, body: await response.json() };
+  }
+  return { request, invoices, get cookie() { return cookie; } };
 }
 
 async function register(session, name) {
@@ -65,6 +76,33 @@ test('ローカルで登録・ログイン・表示名の確認・ログアウ�
     assert.doesNotMatch(page.html, /id="signed-in-name"/);
     assert.match(page.html, /name="action" value="login"/);
   }
+});
+
+test('画像なし請求書を保存・取得でき、別のログインセッションには公開しない', async () => {
+  const accounts = await Promise.all(['検証A', '検証B'].map(async name => {
+    const account = browser();
+    const credentials = await register(account, name);
+    assert.equal((await account.request({ ...credentials, action: 'login' })).status, 303);
+    assert.equal((await account.request()).status, 200);
+    return account;
+  }));
+  const [a, b] = accounts;
+  const state = {
+    meta: { clientName: '架空の請求先', subject: '検証用請求書', issuerLogo: null, issuerSeal: '' },
+    items: [{ id: 1, name: '検証明細', cost: 1750, bundleId: null }],
+    bundles: []
+  };
+  const saved = await a.invoices({}, state);
+  assert.equal(saved.status, 201);
+  assert.match(saved.body.id, /^[1-9][0-9]*$/);
+  const reloaded = browser(a.cookie);
+  assert.equal((await reloaded.request()).status, 200);
+  assert.deepEqual((await reloaded.invoices()).body.invoices.map(invoice => invoice.id), [saved.body.id]);
+  assert.deepEqual(await reloaded.invoices({ id: saved.body.id }), { status: 200, body: { appState: state } });
+  assert.deepEqual(await b.invoices(), { status: 200, body: { invoices: [], nextBefore: null } });
+  assert.equal((await b.invoices({ id: saved.body.id })).status, 404);
+  assert.equal((await browser().invoices({ id: saved.body.id })).status, 401);
+  assert.equal((await b.invoices({}, { ...state, meta: { ...state.meta, issuerSeal: { dataUrl: 'data:image/png;base64,AA==' } } })).status, 422);
 });
 
 test('サーバー向けの設定なし・無効・不正・HTTPでは画面を開かない', t => {

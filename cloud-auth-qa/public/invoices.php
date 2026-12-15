@@ -1,0 +1,149 @@
+<?php
+declare(strict_types=1);
+
+function qaInvoiceResponse(int $status, array $body): never
+{
+    http_response_code($status);
+    header('Content-Type: application/json; charset=UTF-8');
+    echo json_encode($body, JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE);
+    exit;
+}
+
+function qaInvoiceId(mixed $id): bool
+{
+    return is_string($id) && preg_match('/\A[1-9][0-9]{0,19}\z/', $id) === 1
+        && (strlen($id) < 20 || strcmp($id, '18446744073709551615') <= 0);
+}
+
+function qaInvoiceEntryIds(array $entries): array
+{
+    $ids = [];
+    foreach ($entries as $entry) {
+        if (!$entry instanceof stdClass || !is_int($entry->id ?? null) ||
+            $entry->id < 1 || $entry->id >= 9007199254740991 || isset($ids[$entry->id])) {
+            throw new InvalidArgumentException('明細またはセット項目のIDが不正です。');
+        }
+        $ids[$entry->id] = true;
+    }
+    return $ids;
+}
+
+function qaInvoiceScalarFields(stdClass $record): bool
+{
+    foreach (get_object_vars($record) as $value) {
+        if ($value !== null && !is_scalar($value)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+function validateQaInvoiceState(mixed $state): void
+{
+    if (!($state instanceof stdClass) || !(($state->meta ?? null) instanceof stdClass) ||
+        !is_array($state->items ?? null) || !is_array($state->bundles ?? null)) {
+        throw new InvalidArgumentException('請求書データの形式が不正です。');
+    }
+    foreach (['issuerLogo', 'issuerSeal'] as $field) {
+        $image = $state->meta->$field ?? null;
+        if ($image !== null && $image !== '') {
+            throw new InvalidArgumentException('画像付きの請求書は保存できません。');
+        }
+    }
+    $options = clone $state;
+    unset($options->meta, $options->items, $options->bundles);
+    if (!qaInvoiceScalarFields($options) || !qaInvoiceScalarFields($state->meta)) {
+        throw new InvalidArgumentException('請求書データの形式が不正です。');
+    }
+    qaInvoiceEntryIds($state->items);
+    $bundleIds = qaInvoiceEntryIds($state->bundles);
+    foreach ($state->items as $entry) {
+        $bundleId = $entry->bundleId ?? null;
+        if (!qaInvoiceScalarFields($entry) || ($bundleId !== null && (!is_int($bundleId) || !isset($bundleIds[$bundleId])))) {
+            throw new InvalidArgumentException('明細の形式またはセット項目への参照が不正です。');
+        }
+    }
+    foreach ($state->bundles as $entry) {
+        if (!qaInvoiceScalarFields($entry)) {
+            throw new InvalidArgumentException('セット項目の形式が不正です。');
+        }
+    }
+}
+
+function handleQaInvoices(string $method, ?array $hostedConfig): never
+{
+    $accountId = (string) ($_SESSION['account']['id'] ?? '');
+    if (!qaInvoiceId($accountId)) {
+        qaInvoiceResponse(401, ['error' => 'ログインしてください。']);
+    }
+    $csrf = $_SERVER['HTTP_X_INVOICE_CSRF'] ?? '';
+    if (!hash_equals($_SESSION['csrf'], $csrf)) {
+        qaInvoiceResponse(403, ['error' => 'ログイン状態を確認できません。画面を再読み込みしてください。']);
+    }
+
+    try {
+        if ($method === 'POST') {
+            if (isset($_GET['id'])) {
+                qaInvoiceResponse(400, ['error' => '新規保存には請求書IDを指定できません。']);
+            }
+            if (strtolower(trim(explode(';', $_SERVER['CONTENT_TYPE'] ?? '', 2)[0])) !== 'application/json') {
+                qaInvoiceResponse(415, ['error' => '請求書データはJSONで送信してください。']);
+            }
+            $maxBytes = 256 * 1024;
+            $body = file_get_contents('php://input', false, null, 0, $maxBytes + 1);
+            if ($body === false) {
+                qaInvoiceResponse(400, ['error' => '請求書データを受信できませんでした。']);
+            }
+            if (strlen($body) > $maxBytes) {
+                qaInvoiceResponse(413, ['error' => '請求書データが保存できるサイズを超えています。']);
+            }
+            validateQaInvoiceState(json_decode($body, false, 16, JSON_THROW_ON_ERROR));
+            $db = qaDatabase($hostedConfig);
+            $stmt = $db->prepare('INSERT INTO invoice_qa_invoices (account_id, app_state) VALUES (?, ?)');
+            $stmt->execute([$accountId, $body]);
+            qaInvoiceResponse(201, ['id' => $db->lastInsertId()]);
+        }
+
+        if (isset($_GET['id'])) {
+            $id = $_GET['id'];
+            if (!qaInvoiceId($id)) {
+                qaInvoiceResponse(400, ['error' => '請求書IDの形式が不正です。']);
+            }
+            $stmt = qaDatabase($hostedConfig)->prepare(
+                'SELECT app_state FROM invoice_qa_invoices WHERE account_id = CAST(? AS UNSIGNED) AND id = CAST(? AS UNSIGNED)'
+            );
+            $stmt->execute([$accountId, $id]);
+            $state = $stmt->fetchColumn();
+            if ($state === false) {
+                qaInvoiceResponse(404, ['error' => '請求書が見つかりません。']);
+            }
+            qaInvoiceResponse(200, ['appState' => json_decode($state, false, 16, JSON_THROW_ON_ERROR)]);
+        }
+
+        $before = $_GET['before'] ?? null;
+        if ($before !== null && !qaInvoiceId($before)) {
+            qaInvoiceResponse(400, ['error' => '一覧の位置が不正です。']);
+        }
+        $sql = "SELECT CAST(id AS CHAR) AS id, created_at AS createdAt,
+                    JSON_UNQUOTE(JSON_EXTRACT(app_state, '$.meta.invoiceNo')) AS invoiceNo,
+                    JSON_UNQUOTE(JSON_EXTRACT(app_state, '$.meta.clientName')) AS clientName,
+                    JSON_UNQUOTE(JSON_EXTRACT(app_state, '$.meta.subject')) AS subject
+                FROM invoice_qa_invoices WHERE account_id = CAST(? AS UNSIGNED)";
+        $stmt = qaDatabase($hostedConfig)->prepare($sql . ($before === null ? '' : ' AND id < CAST(? AS UNSIGNED)') .
+            ' ORDER BY id DESC LIMIT 51');
+        $stmt->execute($before === null ? [$accountId] : [$accountId, $before]);
+        $invoices = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        $nextBefore = null;
+        if (count($invoices) > 50) {
+            array_pop($invoices);
+            $nextBefore = $invoices[49]['id'];
+        }
+        qaInvoiceResponse(200, ['invoices' => $invoices, 'nextBefore' => $nextBefore]);
+    } catch (InvalidArgumentException $exception) {
+        qaInvoiceResponse(422, ['error' => $exception->getMessage()]);
+    } catch (JsonException) {
+        qaInvoiceResponse(422, ['error' => '請求書データのJSONが不正です。']);
+    } catch (PDOException) {
+        qaInvoiceResponse(503, ['error' => '検証用の請求書保存先を利用できません。']);
+    }
+}

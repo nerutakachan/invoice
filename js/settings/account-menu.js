@@ -73,9 +73,13 @@
 		errorMessage.hidden = true;
 		updateActions();
 		try {
-			({ name } = await operation());
+			const session = await operation();
+			({ name } = session);
 			ready = true;
 			renderAccountState({ name });
+			if (cloud.invoiceEndpoint) {
+				document.dispatchEvent(new CustomEvent('qa-cloud-session', { detail: name ? session.csrf : null }));
+			}
 			if (closeOnSuccess) dialog.close();
 		} catch (error) {
 			errorMessage.textContent = error.message;

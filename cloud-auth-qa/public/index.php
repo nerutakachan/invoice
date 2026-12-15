@@ -114,6 +114,15 @@ function qaDatabase(?array $hostedConfig): PDO
     return new PDO($dsn, $user, $password, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_EMULATE_PREPARES => false]);
 }
 
+if (($_GET['mode'] ?? null) === 'invoices') {
+    if (($deployment !== null && !$isHostedQa) ||
+        parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH) !== '/invoice-cloud-auth-qa/index.php') {
+        denyQaAccess();
+    }
+    require __DIR__ . '/invoices.php';
+    handleQaInvoices($method, $hostedConfig);
+}
+
 function redirectToForm(): never
 {
     header('Location: ./', true, 303);
