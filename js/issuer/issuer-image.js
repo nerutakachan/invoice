@@ -29,15 +29,36 @@ function handleCompanyChange(event) {
 
 function openImageCropper(dataUrl, property, fileName, issuer = getSelectedIssuer()) {
 	if (!issuer || issuer !== getSelectedIssuer() || !issuerImageFields.has(property)) return;
+	openImageCropperForTarget(dataUrl, property, fileName, {
+		isCurrent: () => issuer === getSelectedIssuer(),
+		canConfirm: () => !storageSaveInProgress,
+		onConfirm(crop) {
+			beginIssuerStorageEdit();
+			issuer[property] = { dataUrl: crop.dataUrl, sourceDataUrl: dataUrl, name: fileName };
+			renderCompanySettings();
+			if (property === `seal`) showCroppedSealNotice(issuer[property]);
+		},
+		onCancel() {
+			const input = document.querySelector(`[data-image-upload]`);
+			if (input) input.value = ``;
+		}
+	});
+}
+
+function openImageCropperForTarget(dataUrl, property, fileName, target) {
 	const image = new Image();
 	image.onload = () => {
-		if (issuer === getSelectedIssuer()) createCropDialog(image, dataUrl, property, fileName, issuer);
+		if (target.isCurrent()) createCropDialog(image, property, fileName, target);
 	};
-	image.onerror = () => window.alert(`画像を開けませんでした。`);
+	image.onerror = () => {
+		if (!target.isCurrent()) return;
+		if (target.onError) target.onError(`画像を開けませんでした。`);
+		else window.alert(`画像を開けませんでした。`);
+	};
 	image.src = dataUrl;
 }
 
-function createCropDialog(image, sourceDataUrl, property, fileName, issuer) {
+function createCropDialog(image, property, fileName, target) {
 	closeCropDialog(false);
 	const overlay = document.createElement(`div`);
 	overlay.className = `crop-modal-backdrop no-print`;
@@ -45,7 +66,7 @@ function createCropDialog(image, sourceDataUrl, property, fileName, issuer) {
 		<section class="crop-dialog" role="dialog" aria-modal="true" aria-labelledby="crop-dialog-title">
 			<header class="crop-dialog-header"><div><h2 id="crop-dialog-title">${property === `logo` ? `ロゴ` : `印影`}を切り抜く</h2><p>${escapeHtml(fileName)} · 範囲をドラッグし、角を動かして調整できます。</p></div><button type="button" class="modal-close-btn" data-crop-cancel aria-label="切り抜きを閉じる">×</button></header>
 			<div class="crop-dialog-content"><div class="crop-canvas-wrap"><canvas class="crop-canvas" width="900" height="540" aria-label="切り抜き範囲を調整する画像"></canvas></div>
-				<div class="crop-preview-wrap"><h3>切り抜きプレビュー</h3><canvas class="crop-preview" width="360" height="240"></canvas><label>切り抜き範囲 <input type="range" min="10" max="100" value="70" data-crop-zoom></label><span>スライダーで範囲を拡大・縮小できます。</span></div></div>
+				<div class="crop-preview-wrap"><h3>切り抜きプレビュー</h3><canvas class="crop-preview" width="360" height="240"></canvas><label>切り抜き範囲 <input type="range" min="10" max="100" value="70" data-crop-zoom></label><span>スライダーで範囲を拡大・縮小できます。</span><p data-crop-error role="alert" hidden></p></div></div>
 			<footer class="crop-dialog-footer"><button type="button" class="btn btn-secondary" data-crop-cancel>キャンセル</button><div><button type="button" class="btn btn-ghost" data-crop-reset>切り抜き直す</button><button type="button" class="btn btn-primary" data-crop-confirm>切り抜きを確定</button></div></footer>
 		</section>`;
 	document.body.appendChild(overlay);
@@ -57,7 +78,7 @@ function createCropDialog(image, sourceDataUrl, property, fileName, issuer) {
 	const imageRect = { x: (canvas.width - image.naturalWidth * fitScale) / 2, y: (canvas.height - image.naturalHeight * fitScale) / 2, width: image.naturalWidth * fitScale, height: image.naturalHeight * fitScale };
 	let crop = { x: image.naturalWidth * 0.15, y: image.naturalHeight * 0.15, width: image.naturalWidth * 0.7, height: image.naturalHeight * 0.7 };
 	let drag = null;
-	activeCropContext = { overlay, sourceDataUrl, property, image, redraw: null };
+	activeCropContext = { overlay, onCancel: target.onCancel };
 
 	function clampCrop() {
 		crop.width = Math.max(Math.min(8, image.naturalWidth), Math.min(crop.width, image.naturalWidth));
@@ -93,7 +114,6 @@ function createCropDialog(image, sourceDataUrl, property, fileName, issuer) {
 		const previewHeight = crop.height * previewScale;
 		previewCtx.drawImage(image, crop.x, crop.y, crop.width, crop.height, (preview.width - previewWidth) / 2, (preview.height - previewHeight) / 2, previewWidth, previewHeight);
 	}
-	activeCropContext.redraw = paint;
 	function pointerPoint(event) {
 		const bounds = canvas.getBoundingClientRect();
 		return { x: (event.clientX - bounds.left) * canvas.width / bounds.width, y: (event.clientY - bounds.top) * canvas.height / bounds.height };
@@ -164,20 +184,25 @@ function createCropDialog(image, sourceDataUrl, property, fileName, issuer) {
 	overlay.querySelectorAll(`[data-crop-cancel]`).forEach(button => button.addEventListener(`click`, () => closeCropDialog(false)));
 	overlay.addEventListener(`click`, event => { if (event.target === overlay) closeCropDialog(false); });
 	overlay.querySelector(`[data-crop-confirm]`).addEventListener(`click`, () => {
-		if (issuer !== getSelectedIssuer() || storageSaveInProgress) {
+		if (!target.isCurrent() || target.canConfirm?.() === false) {
 			closeCropDialog(false);
 			return;
 		}
-		const out = document.createElement(`canvas`);
-		out.width = Math.max(1, Math.round(crop.width));
-		out.height = Math.max(1, Math.round(crop.height));
-		out.getContext(`2d`).drawImage(image, crop.x, crop.y, crop.width, crop.height, 0, 0, out.width, out.height);
-		const cropped = { dataUrl: out.toDataURL(`image/png`), sourceDataUrl, name: fileName };
-		beginIssuerStorageEdit();
-		issuer[property] = cropped;
-		closeCropDialog(true);
-		renderCompanySettings();
-		if (property === `seal` && cropped) showCroppedSealNotice(cropped);
+		const width = Math.max(1, Math.round(crop.width));
+		const height = Math.max(1, Math.round(crop.height));
+		try {
+			target.validateDimensions?.(width, height);
+			const out = document.createElement(`canvas`);
+			out.width = width;
+			out.height = height;
+			out.getContext(`2d`).drawImage(image, crop.x, crop.y, crop.width, crop.height, 0, 0, width, height);
+			target.onConfirm({ dataUrl: out.toDataURL(`image/png`) });
+			closeCropDialog(true);
+		} catch (error) {
+			const notice = overlay.querySelector(`[data-crop-error]`);
+			notice.textContent = error.message;
+			notice.hidden = false;
+		}
 	});
 	paint();
 	overlay.querySelector(`[data-crop-cancel]`).focus();
@@ -195,11 +220,9 @@ function showCroppedSealNotice(cropped) {
 
 function closeCropDialog(confirmed) {
 	if (!activeCropContext) return;
-	activeCropContext.overlay.remove();
+	const { overlay, onCancel } = activeCropContext;
+	overlay.remove();
 	activeCropContext = null;
-	if (!confirmed) {
-		const input = document.querySelector(`[data-image-upload]`);
-		if (input) input.value = ``;
-	}
+	if (!confirmed) onCancel?.();
 }
 

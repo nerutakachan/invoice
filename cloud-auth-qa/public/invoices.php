@@ -38,21 +38,62 @@ function qaInvoiceScalarFields(stdClass $record): bool
     return true;
 }
 
+function validateQaInvoiceImage(mixed $image): void
+{
+    if ($image === null || $image === '') {
+        return;
+    }
+    $prefix = 'data:image/png;base64,';
+    if (!$image instanceof stdClass || count(get_object_vars($image)) !== 1 ||
+        !is_string($image->dataUrl ?? null) || !str_starts_with($image->dataUrl, $prefix)) {
+        throw new InvalidArgumentException('ロゴと印影は表示用のPNG画像で送信してください。');
+    }
+    $encoded = substr($image->dataUrl, strlen($prefix));
+    $maxBytes = 64 * 1024;
+    if (strlen($encoded) > 4 * intdiv($maxBytes + 2, 3)) {
+        throw new InvalidArgumentException('ロゴ・印影は1画像につき64 KiBまでです。');
+    }
+    $bytes = base64_decode($encoded, true);
+    if ($bytes === false || base64_encode($bytes) !== $encoded) {
+        throw new InvalidArgumentException('画像データの形式が不正です。');
+    }
+    if (strlen($bytes) > $maxBytes) {
+        throw new InvalidArgumentException('ロゴ・印影は1画像につき64 KiBまでです。');
+    }
+    $size = @getimagesizefromstring($bytes);
+    if ($size === false || $size[2] !== IMAGETYPE_PNG) {
+        throw new InvalidArgumentException('有効なPNG画像を指定してください。');
+    }
+    if (min($size[0], $size[1]) < 1 || max($size[0], $size[1]) > 1024) {
+        throw new InvalidArgumentException('ロゴ・印影は縦横それぞれ1,024pxまでです。');
+    }
+    if (!function_exists('imagecreatefromstring')) {
+        qaInvoiceResponse(503, ['error' => '検証用の画像保存先を利用できません。']);
+    }
+    if (@imagecreatefromstring($bytes) === false) {
+        throw new InvalidArgumentException('PNG画像を読み込めませんでした。');
+    }
+}
+
 function validateQaInvoiceState(mixed $state): void
 {
     if (!($state instanceof stdClass) || !(($state->meta ?? null) instanceof stdClass) ||
         !is_array($state->items ?? null) || !is_array($state->bundles ?? null)) {
         throw new InvalidArgumentException('請求書データの形式が不正です。');
     }
-    foreach (['issuerLogo', 'issuerSeal'] as $field) {
-        $image = $state->meta->$field ?? null;
-        if ($image !== null && $image !== '') {
-            throw new InvalidArgumentException('画像付きの請求書は保存できません。');
+    $meta = clone $state->meta;
+    validateQaInvoiceImage($meta->issuerLogo ?? null);
+    validateQaInvoiceImage($meta->issuerSeal ?? null);
+    if (($meta->issuerSeal ?? null) instanceof stdClass) {
+        $width = $meta->issuerSealDisplayWidth ?? null;
+        if (!is_int($width) || $width < 16 || $width > 96) {
+            throw new InvalidArgumentException('印影の表示幅は16〜96pxで指定してください。');
         }
     }
+    unset($meta->issuerLogo, $meta->issuerSeal);
     $options = clone $state;
     unset($options->meta, $options->items, $options->bundles);
-    if (!qaInvoiceScalarFields($options) || !qaInvoiceScalarFields($state->meta)) {
+    if (!qaInvoiceScalarFields($options) || !qaInvoiceScalarFields($meta)) {
         throw new InvalidArgumentException('請求書データの形式が不正です。');
     }
     qaInvoiceEntryIds($state->items);

@@ -13,6 +13,14 @@
 	const localStatus = document.getElementById('save-status-pill');
 	const list = document.getElementById('cloud-invoice-list');
 	const more = document.getElementById('cloud-invoices-more');
+	const images = document.getElementById('cloud-invoice-images');
+	const imageStatus = document.getElementById('cloud-invoice-image-status');
+	const sealWidth = document.getElementById('cloud-invoice-seal-width');
+	const imageFields = [
+		{ kind: 'logo', key: 'issuerLogo', label: 'ロゴ' },
+		{ kind: 'seal', key: 'issuerSeal', label: '印影' }
+	];
+	const pngPrefix = 'data:image/png;base64,';
 	let csrf = null;
 	let openedCloudInvoice = null;
 	let nextBefore = null;
@@ -22,7 +30,7 @@
 		if (csrf === event.detail) return;
 		csrf = event.detail;
 		openedCloudInvoice = null;
-		for (const control of [create, save, trigger, status]) control.hidden = !csrf;
+		for (const control of [create, save, trigger, status, images]) control.hidden = !csrf;
 		localStatus.hidden = Boolean(csrf);
 		status.textContent = csrf ? '検証用クラウド' : '';
 		clearList();
@@ -35,9 +43,13 @@
 		for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value);
 		const headers = { 'X-Invoice-CSRF': csrf };
 		if (snapshot) headers['Content-Type'] = 'application/json';
+		const body = snapshot ? JSON.stringify(snapshot) : undefined;
+		if (body && new Blob([body]).size > 256 * 1024) {
+			throw new Error('請求書データ全体は256 KiBまでです。');
+		}
 		const response = await fetch(url, {
 			method: snapshot ? 'POST' : 'GET',
-			body: snapshot ? JSON.stringify(snapshot) : undefined,
+			body,
 			headers, credentials: 'same-origin', cache: 'no-store'
 		});
 		if (!response.headers.get('Content-Type')?.startsWith('application/json')) {
@@ -87,20 +99,108 @@
 	function saveInvoice(message = status) {
 		return run(async () => {
 			const state = appState;
-			const snapshot = cloneInvoiceState(state);
-			if (snapshot.meta.issuerLogo || snapshot.meta.issuerSeal) {
-				throw new Error('画像付きの請求書は保存できません。');
+			const baseline = cloneInvoiceState(state);
+			const snapshot = { ...baseline, meta: { ...baseline.meta } };
+			for (const { key } of imageFields) {
+				const image = snapshot.meta[key];
+				if (image) snapshot.meta[key] = { dataUrl: checkedPng(image.dataUrl) };
+			}
+			if (snapshot.meta.issuerSeal) {
+				snapshot.meta.issuerSealDisplayWidth = Number(snapshot.meta.issuerSealDisplayWidth) || 32;
 			}
 			hydrateSavedState(snapshot);
 			const id = openedCloudInvoice?.state === state ? openedCloudInvoice.id : null;
 			const saved = await request(id ? { id } : {}, snapshot);
 			if (appState === state) {
 				openedCloudInvoice = { id: saved.id, state };
-				setInvoiceBaseline(snapshot);
+				setInvoiceBaseline(baseline);
 			}
 			message.textContent = id ? '請求書を上書き保存しました。' : '請求書を新規保存しました。';
 		}, message);
 	}
+
+	function checkedPng(dataUrl) {
+		if (typeof dataUrl !== 'string' || !dataUrl.startsWith(pngPrefix)) {
+			throw new Error('ロゴと印影は表示用のPNG画像で保存してください。');
+		}
+		const encoded = dataUrl.slice(pngPrefix.length);
+		const padding = encoded.endsWith('==') ? 2 : Number(encoded.endsWith('='));
+		if (encoded.length * 3 / 4 - padding > 64 * 1024) {
+			throw new Error('ロゴ・印影は1画像につき64 KiBまでです。切り抜き範囲を小さくしてください。');
+		}
+		return dataUrl;
+	}
+
+	function syncImageControls() {
+		sealWidth.value = Number(appState.meta.issuerSealDisplayWidth) || 32;
+		sealWidth.disabled = !appState.meta.issuerSeal;
+		for (const { kind, key } of imageFields) {
+			document.getElementById(`cloud-invoice-${kind}-remove`).hidden = !appState.meta[key];
+		}
+		imageStatus.textContent = '';
+	}
+
+	for (const { kind, key, label } of imageFields) {
+		const input = document.getElementById(`cloud-invoice-${kind}`);
+		const remove = document.getElementById(`cloud-invoice-${kind}-remove`);
+		let selection = 0;
+		input.addEventListener('change', () => {
+			const file = input.files[0];
+			input.value = '';
+			if (!csrf || !file) return;
+			if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
+				imageStatus.textContent = 'PNG、JPEG、WebPの画像を選んでください。';
+				return;
+			}
+			const state = appState;
+			const session = csrf;
+			const token = ++selection;
+			const isCurrent = () => csrf === session && appState === state && selection === token &&
+				!document.getElementById('meta-modal-backdrop').hidden;
+			const reader = new FileReader();
+			const showError = message => { if (isCurrent()) imageStatus.textContent = message; };
+			reader.onerror = () => showError('画像を読み込めませんでした。');
+			reader.onload = () => {
+				if (!isCurrent()) return;
+				openImageCropperForTarget(String(reader.result), kind, file.name, {
+					isCurrent,
+					onError: showError,
+					validateDimensions(width, height) {
+						if (Math.max(width, height) > 1024) {
+							throw new Error('ロゴ・印影は縦横それぞれ1,024pxまでです。切り抜き範囲を小さくしてください。');
+						}
+					},
+					onConfirm(crop) {
+						state.meta[key] = { dataUrl: checkedPng(crop.dataUrl) };
+						if (kind === 'seal') state.meta.issuerSealDisplayWidth = Number(sealWidth.value);
+						syncImageControls();
+						imageStatus.textContent = label + 'を請求書に反映しました。';
+						paginateAndRenderInvoice();
+						scheduleSave();
+					}
+				});
+			};
+			reader.readAsDataURL(file);
+		});
+		remove.addEventListener('click', () => {
+			if (!csrf) return;
+			selection++;
+			appState.meta[key] = null;
+			syncImageControls();
+			paginateAndRenderInvoice();
+			scheduleSave();
+			input.focus();
+		});
+	}
+	sealWidth.addEventListener('change', () => {
+		if (!csrf || !appState.meta.issuerSeal) return;
+		const width = Math.round(Math.min(96, Math.max(16, Number(sealWidth.value) || 32)));
+		sealWidth.value = width;
+		appState.meta.issuerSealDisplayWidth = width;
+		paginateAndRenderInvoice();
+		scheduleSave();
+	});
+	document.getElementById('open-meta-modal-btn').addEventListener('click', syncImageControls);
 
 	function requestCloudTransition(transition) {
 		const session = csrf;
