@@ -191,12 +191,19 @@ function createCropDialog(image, property, fileName, target) {
 		const width = Math.max(1, Math.round(crop.width));
 		const height = Math.max(1, Math.round(crop.height));
 		try {
-			target.validateDimensions?.(width, height);
-			const out = document.createElement(`canvas`);
-			out.width = width;
-			out.height = height;
-			out.getContext(`2d`).drawImage(image, crop.x, crop.y, crop.width, crop.height, 0, 0, width, height);
-			target.onConfirm({ dataUrl: out.toDataURL(`image/png`) });
+			function renderPng(outputWidth, outputHeight) {
+				const out = document.createElement(`canvas`);
+				out.width = outputWidth;
+				out.height = outputHeight;
+				const context = out.getContext(`2d`);
+				if (outputWidth !== width || outputHeight !== height) context.imageSmoothingQuality = `high`;
+				context.drawImage(image, crop.x, crop.y, crop.width, crop.height, 0, 0, outputWidth, outputHeight);
+				return out.toDataURL(`image/png`);
+			}
+			const dataUrl = target.renderCroppedPng
+				? target.renderCroppedPng(width, height, renderPng)
+				: renderPng(width, height);
+			target.onConfirm({ dataUrl });
 			closeCropDialog(true);
 		} catch (error) {
 			const notice = overlay.querySelector(`[data-crop-error]`);

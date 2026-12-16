@@ -21,6 +21,8 @@
 		{ kind: 'seal', key: 'issuerSeal', label: '印影' }
 	];
 	const pngPrefix = 'data:image/png;base64,';
+	const maxImageBytes = 64 * 1024;
+	const maxImageSide = 1024;
 	let csrf = null;
 	let openedCloudInvoice = null;
 	let nextBefore = null;
@@ -119,16 +121,49 @@
 		}, message);
 	}
 
-	function checkedPng(dataUrl) {
-		if (typeof dataUrl !== 'string' || !dataUrl.startsWith(pngPrefix)) {
+	function pngByteLength(dataUrl) {
+		if (typeof dataUrl !== 'string' || !dataUrl.startsWith(pngPrefix) || dataUrl.length === pngPrefix.length) {
 			throw new Error('ロゴと印影は表示用のPNG画像で保存してください。');
 		}
 		const encoded = dataUrl.slice(pngPrefix.length);
 		const padding = encoded.endsWith('==') ? 2 : Number(encoded.endsWith('='));
-		if (encoded.length * 3 / 4 - padding > 64 * 1024) {
-			throw new Error('ロゴ・印影は1画像につき64 KiBまでです。切り抜き範囲を小さくしてください。');
+		return encoded.length * 3 / 4 - padding;
+	}
+
+	function checkedPng(dataUrl) {
+		if (pngByteLength(dataUrl) > maxImageBytes) {
+			throw new Error('ロゴ・印影は1画像につき64 KiBまでです。画像を選び直してください。');
 		}
 		return dataUrl;
+	}
+
+	function renderCroppedPng(width, height, renderPng) {
+		const longestSide = Math.max(width, height);
+		function renderAt(size) {
+			const scale = size / longestSide;
+			return renderPng(Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale)));
+		}
+
+		const largestSize = Math.min(longestSide, maxImageSide);
+		const largestPng = renderAt(largestSize);
+		if (pngByteLength(largestPng) <= maxImageBytes) return largestPng;
+
+		// Try larger versions again after finding a fit. Each attempt uses the same crop.
+		let smallest = 1;
+		let largest = largestSize - 1;
+		let bestPng;
+		while (smallest <= largest) {
+			const size = Math.floor((smallest + largest) / 2);
+			const candidate = renderAt(size);
+			if (pngByteLength(candidate) <= maxImageBytes) {
+				bestPng = candidate;
+				smallest = size + 1;
+			} else {
+				largest = size - 1;
+			}
+		}
+		if (!bestPng) throw new Error('画像を64 KiB以内に縮小できませんでした。');
+		return bestPng;
 	}
 
 	function syncImageControls() {
@@ -165,11 +200,7 @@
 				openImageCropperForTarget(String(reader.result), kind, file.name, {
 					isCurrent,
 					onError: showError,
-					validateDimensions(width, height) {
-						if (Math.max(width, height) > 1024) {
-							throw new Error('ロゴ・印影は縦横それぞれ1,024pxまでです。切り抜き範囲を小さくしてください。');
-						}
-					},
+					renderCroppedPng,
 					onConfirm(crop) {
 						state.meta[key] = { dataUrl: checkedPng(crop.dataUrl) };
 						if (kind === 'seal') state.meta.issuerSealDisplayWidth = Number(sealWidth.value);
