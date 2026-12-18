@@ -168,7 +168,7 @@ function handleCompanyClick(event) {
 		renderCompanySettings();
 	} else if (issuerImageFields.has(target.dataset.imageRecrop)) {
 		const image = issuer[target.dataset.imageRecrop];
-		if (image) openImageCropper(image.sourceDataUrl, target.dataset.imageRecrop, image.name);
+		if (image) void recropIssuerImage(issuer, target.dataset.imageRecrop, image);
 	}
 }
 

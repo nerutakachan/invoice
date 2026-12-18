@@ -4,7 +4,7 @@ let businessSettingsByArea = Object.create(null);
 
 // Validate and detach data before passing it to a storage or application boundary.
 function prepareStorageData(data) {
-	const validation = validateStorageData(data);
+	const validation = validateStorageData(data, { allowImageReferences: Boolean(window.electronAPI?.images) });
 	return {
 		...validation,
 		data: validation.valid ? cloneStateValue(data) : null

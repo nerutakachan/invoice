@@ -1,7 +1,8 @@
-const { app, BrowserWindow, Menu, ipcMain, dialog } = require('electron');
+const { app, BrowserWindow, Menu, ipcMain, dialog, nativeImage } = require('electron');
 const path = require('path');
 const { pathToFileURL } = require('url');
 const { registerStorageIpc } = require('./electron/storage/storage-ipc');
+const { createElectronImageDecoder } = require('./electron/storage/image-ipc');
 const { registerStorageLocationIpc, getStartupStorageLocation, inspectDatabaseFile, createRestoreLocationSettings } = require('./electron/storage/storage-location');
 const { createRestoreJournal } = require('./electron/storage/storage-restore');
 const { finishRestore } = require('./electron/restore-completion');
@@ -132,6 +133,7 @@ else app.whenReady().then(async () => {
 	const resetStorageStartup = registerStorageIpc(ipcMain, {
 		...storageSender,
 		canUseSavedData,
+		decodeImage: createElectronImageDecoder(nativeImage, BrowserWindow, app.getPath('temp')),
 		testDirectory,
 		tempDirectory: app.getPath('temp'),
 		startupLocation: testDirectory ? null : getStartupStorageLocation(userData, __dirname),

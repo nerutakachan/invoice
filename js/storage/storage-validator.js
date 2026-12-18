@@ -8,7 +8,7 @@ function isStorageObject(value) {
 	return prototype === Object.prototype || prototype === null;
 }
 
-function validateStorageData(data) {
+function validateStorageData(data, { allowImageReferences = false } = {}) {
 	if (!isStorageObject(data)) {
 		return { valid: false, errors: [{ path: `$`, message: `保存データはオブジェクトで指定してください。` }] };
 	}
@@ -18,13 +18,13 @@ function validateStorageData(data) {
 	switch (data.schemaVersion) {
 		case 1:
 		case 2:
-			return validateStorageRecords(data);
+			return validateStorageRecords(data, allowImageReferences);
 		default:
 			return { valid: false, errors: [{ path: `schemaVersion`, message: `形式バージョン ${data.schemaVersion} には対応していません。` }] };
 	}
 }
 
-function validateStorageRecords(data) {
+function validateStorageRecords(data, allowImageReferences) {
 	const accountScoped = data.schemaVersion === 2;
 	const areaLabel = accountScoped ? `アカウント` : `管理領域`;
 	const { EMPTY_INVOICE_META, isInvoiceEntryId, hydrateSavedState } = storageValidatorInvoiceData;
@@ -94,6 +94,13 @@ function validateStorageRecords(data) {
 		if (value === undefined || value === null) return;
 		if (!isStorageObject(value)) {
 			addError(path, `画像データはオブジェクトで指定してください。`);
+			return;
+		}
+		if (allowImageReferences && Object.hasOwn(value, `imageRef`)) {
+			checkFields(value, path, [`imageRef`], id => text(id) && /^[0-9a-f-]{36}$/.test(id), `画像の参照ID`, true);
+			checkFields(value, path, [`hasOriginal`], boolean, `真偽値`, true);
+			checkFields(value, path, [`name`], text, `文字列`);
+			checkFields(value, path, [`dataUrl`], url => text(url) && url.startsWith(`data:image/`), `画像のデータURL`);
 			return;
 		}
 		checkFields(value, path, [`dataUrl`], url => text(url) && url.startsWith(`data:image/`), `画像のデータURL`, true);

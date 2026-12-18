@@ -48,6 +48,7 @@ function syncIssuerInvoiceSelectors() {
 
 function copyIssuerImageToInvoice(image) {
 	if (!image || !image.dataUrl) return null;
+	if (image.imageRef) return { ...image };
 	return {
 		dataUrl: String(image.dataUrl),
 		sourceDataUrl: String(image.sourceDataUrl || ``),

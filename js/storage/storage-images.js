@@ -1,0 +1,58 @@
+﻿// Desktop image transport. Rendered crops stay in the editor; durable saves carry
+// only main-process-issued references. Web and memory-only editing keep DataURLs.
+function forEachStoredImage(data, visit) {
+	for (const issuer of data.issuers) {
+		for (const field of ['logo', 'seal']) {
+			if (issuer[field] && typeof issuer[field] === 'object') visit(issuer, field, issuer.areaId);
+		}
+	}
+	for (const invoice of data.invoices) {
+		const meta = invoice.appState?.meta;
+		for (const field of ['issuerLogo', 'issuerSeal']) {
+			if (meta?.[field] && typeof meta[field] === 'object') visit(meta, field, invoice.areaId);
+		}
+	}
+}
+
+function binaryFromImageDataUrl(url) {
+	const comma = url.indexOf(',');
+	const mime = url.slice(5, comma).split(';')[0];
+	const decoded = atob(url.slice(comma + 1));
+	const bytes = Uint8Array.from(decoded, char => char.charCodeAt(0));
+	return { mime, bytes };
+}
+
+async function getStoredImageDataUrl(areaId, imageRef, kind) {
+	const result = await window.electronAPI.images.get(areaId, imageRef, kind);
+	if (result.status !== 'ok') throw new Error(result.message || '画像を読み込めませんでした。');
+	const canonical = await new Promise((resolve, reject) => {
+		const reader = new FileReader();
+		reader.onload = () => resolve(String(reader.result).split(',')[1]);
+		reader.onerror = () => reject(new Error('画像を読み込めませんでした。'));
+		reader.readAsDataURL(new Blob([result.bytes]));
+	});
+	return result.header + (result.unpadded ? canonical.replace(/=+$/, '') : canonical);
+}
+
+async function loadStorageImageReferences(data) {
+	const activeArea = data.areas.find(area => area.id === data.userEnvironmentSettings.lastManagementAreaId) ?? data.areas[0];
+	const images = [];
+	forEachStoredImage(data, (record, field, areaId) => {
+		if (areaId === activeArea.id && record[field].imageRef) images.push(record[field]);
+	});
+	const crops = new Map();
+	for (const image of images) {
+		if (!crops.has(image.imageRef)) crops.set(image.imageRef, await getStoredImageDataUrl(activeArea.id, image.imageRef, 'cropped'));
+		image.dataUrl = crops.get(image.imageRef);
+	}
+	return data;
+}
+
+function storageImageReferencesForSave(data) {
+	forEachStoredImage(data, (record, field) => {
+		const image = record[field];
+		if (!image.imageRef) throw new Error('画像の登録が必要です。');
+		record[field] = { imageRef: image.imageRef };
+	});
+	return data;
+}

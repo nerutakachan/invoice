@@ -326,7 +326,9 @@ if (process.argv[2] === '--interrupt') {
     assert.equal(loaded.data.issuers[0].name, 'restored');
     assert.equal((await restarted(':startup-confirm', loaded.startupToken, true)).status, 'ok');
     assert.equal(journal.hasJob(), false);
-    assert.equal((await restarted(':save', data('saved after restart', restoredImage))).status, 'ok');
+    loaded.data.issuers[0].name = 'saved after restart';
+    loaded.data.issuers[0].logo = { imageRef: loaded.data.issuers[0].logo.imageRef };
+    assert.equal((await restarted(':save', loaded.data)).status, 'ok');
   });
 
   test('管理用フォルダ未設定のIPCはフォルダ選択から開始する', async t => {

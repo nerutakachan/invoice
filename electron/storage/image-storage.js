@@ -27,22 +27,22 @@ function imageExtension(bytes) {
 }
 
 function mapImages(data, transform) {
-  function mapFields(record, fields) {
+  function mapFields(record, fields, areaId, recordId) {
     if (!record || typeof record !== 'object' || Array.isArray(record)) return record;
     const result = { ...record };
     for (const field of fields) {
       const image = record[field];
-      if (image && typeof image === 'object' && !Array.isArray(image)) result[field] = transform(image);
+      if (image && typeof image === 'object' && !Array.isArray(image)) result[field] = transform(image, areaId, field, recordId);
     }
     return result;
   }
   return {
     ...data,
-    issuers: data.issuers.map(issuer => mapFields(issuer, ['logo', 'seal'])),
+    issuers: data.issuers.map(issuer => mapFields(issuer, ['logo', 'seal'], issuer.areaId, issuer.id)),
     invoices: data.invoices.map(invoice => {
       const state = invoice.appState;
       if (!state || !Object.hasOwn(state, 'meta')) return invoice;
-      return { ...invoice, appState: { ...state, meta: mapFields(state.meta, ['issuerLogo', 'issuerSeal']) } };
+      return { ...invoice, appState: { ...state, meta: mapFields(state.meta, ['issuerLogo', 'issuerSeal'], invoice.areaId, invoice.id) } };
     })
   };
 }
@@ -76,24 +76,30 @@ function createImageStore(directory) {
     return bytes;
   }
 
+  function readReference(value, cache = new Map(), onImage) {
+    const { path, header, byteLength, unpadded } = value;
+    if (typeof path !== 'string' || typeof header !== 'string' || !header.endsWith(',') || !IMAGE_HEADER.test(header) ||
+        !Number.isSafeInteger(byteLength) || byteLength <= 0 || typeof unpadded !== 'boolean') {
+      throw new Error('Invalid image metadata.');
+    }
+    if (!cache.has(path)) {
+      const bytes = readBytes(path, byteLength);
+      if (onImage) onImage(path, bytes);
+      cache.set(path, { bytes });
+    }
+    const entry = cache.get(path);
+    if (entry.bytes.length !== byteLength) throw new Error('Inconsistent image file size.');
+    return entry;
+  }
+
   function hydrate(data, onImage) {
     const cache = new Map();
     function read(value) {
       if (!value || typeof value !== 'object') return value; // Legacy inline DataURL.
-      const { path, header, byteLength, unpadded } = value;
-      if (typeof path !== 'string' || typeof header !== 'string' || !header.endsWith(',') || !IMAGE_HEADER.test(header) ||
-          !Number.isSafeInteger(byteLength) || byteLength <= 0 || typeof unpadded !== 'boolean') {
-        throw new Error('Invalid image metadata.');
-      }
-      if (!cache.has(path)) {
-        const bytes = readBytes(path, byteLength);
-        if (onImage) onImage(path, bytes);
-        cache.set(path, bytes);
-      }
-      const bytes = cache.get(path);
-      if (bytes.length !== byteLength) throw new Error('Inconsistent image file size.');
-      const base64 = bytes.toString('base64');
-      return header + (unpadded ? base64.replace(/=+$/, '') : base64);
+      const { header, unpadded } = value;
+      const entry = readReference(value, cache, onImage);
+      entry.base64 ??= entry.bytes.toString('base64');
+      return header + (unpadded ? entry.base64.replace(/=+$/, '') : entry.base64);
     }
     try {
       return mapImages(data, image => {
@@ -178,7 +184,7 @@ function createImageStore(directory) {
     }
   }
 
-  return { hydrate, prepare };
+  return { hydrate, prepare, readReference };
 }
 
-module.exports = { createImageStore, isStorageImagePath };
+module.exports = { createImageStore, isStorageImagePath, mapImages };

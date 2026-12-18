@@ -112,7 +112,7 @@ function encodeData(data) {
   };
 }
 
-function readSnapshot(db, version, validateStorageData, images, onImage, selectData) {
+function readSnapshot(db, version, validateStorageData, images, onImage, selectData, onRawSnapshot) {
   const metadata = db.prepare('SELECT common_version, extra_json FROM storage_metadata WHERE singleton = 1').get();
   if (metadata) requireMatchingVersion(metadata.common_version, version);
   const settings = db.prepare('SELECT scope, payload_json FROM settings').all();
@@ -148,8 +148,10 @@ function readSnapshot(db, version, validateStorageData, images, onImage, selectD
     data.businessSettingsByArea = Object.fromEntries(accountSettings.map(({ area_id, payload_json }) =>
       [area_id, decodeObject(payload_json, `businessSettingsByArea.${area_id}`)]));
   }
-  const snapshot = images.hydrate(selectData ? selectData(data) : data, onImage);
+  const selected = selectData ? selectData(data) : data;
+  const snapshot = images.hydrate(selected, onImage);
   checkCommonData(snapshot, validateStorageData);
+  onRawSnapshot?.(selected);
   return snapshot;
 }
 
@@ -229,12 +231,12 @@ function createSqliteStorage(directory, { validateStorageData } = {}) {
     else withDatabase(filename, true, db => inTransaction(db, 'BEGIN', () => verifySqliteSchema(db, version)));
   }
 
-  function load({ imageDirectory, onImage, selectData } = {}) {
+  function load({ imageDirectory, onImage, selectData, onRawSnapshot } = {}) {
     if (isMissing(filename)) return { status: 'missing', data: null };
     return withDatabase(filename, true, db => inTransaction(db, 'BEGIN', () => {
       const version = verifySqliteSchema(db);
       const imageSource = imageDirectory ? createImageStore(imageDirectory) : images;
-      const data = readSnapshot(db, version, validateStorageData, imageSource, onImage, selectData);
+      const data = readSnapshot(db, version, validateStorageData, imageSource, onImage, selectData, onRawSnapshot);
       return data === null ? { status: 'empty', data: null, schemaVersion: version } : { status: 'ok', data };
     }));
   }

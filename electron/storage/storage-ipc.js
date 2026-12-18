@@ -5,6 +5,7 @@ const { randomUUID } = require('node:crypto');
 const { isAbsolute, join, relative, sep } = require('node:path');
 const { isDeepStrictEqual } = require('node:util');
 const { createSqliteStorage } = require('./sqlite-storage');
+const { createImageSession } = require('./image-ipc');
 const { createStorageBackup, inspectStorageBackup, isBackupAreaId, ACCOUNT_BACKUP_FORMAT_VERSION } = require('./storage-backup');
 const { planStorageRestore, sameDirectory } = require('./storage-restore');
 const { sqliteStorageError } = require('./sqlite-schema');
@@ -84,7 +85,7 @@ function getTrustedStorageWindow(event, getWindow, pageUrl) {
 
 function registerStorageIpc(ipcMain, {
   getWindow, pageUrl, testDirectory, tempDirectory, startupLocation, inspectDatabaseFile, dialog,
-  restoreLocations, restoreJournal, activity, recoveryPending, recoveryFailure, onRestoreCompleted, canUseSavedData
+  restoreLocations, restoreJournal, activity, recoveryPending, recoveryFailure, onRestoreCompleted, canUseSavedData, decodeImage
 }) {
   let queue = Promise.resolve();
   let storage;
@@ -97,6 +98,7 @@ function registerStorageIpc(ipcMain, {
   let expectedPrevious;
   let selectedBackup;
   let restoreCompleted = false;
+  const imageSession = createImageSession(decodeImage);
 
   const restartRequired = () => failure('RESTART_REQUIRED', '復元後のデータを使うにはアプリの再起動が必要です。');
   function stopAfterRecoveryError(error) {
@@ -155,9 +157,10 @@ function registerStorageIpc(ipcMain, {
 
   function loadStorage() {
     openStorage();
-    const result = storage.load();
+    let rawData;
+    const result = storage.load({ onRawSnapshot: data => { rawData = data; } });
     if (!testDirectory && result.status === 'missing' && databaseExpected) throw new Error('The database disappeared.');
-    return result;
+    return { result, rawData };
   }
 
   function loadFailure(error) {
@@ -189,12 +192,13 @@ function registerStorageIpc(ipcMain, {
     }
     if (startupState !== 'pending') return failure('STARTUP_ALREADY_REQUESTED', '起動時の読み込みはすでに開始されています。');
     try {
-      const result = loadStorage();
+      const { result, rawData } = loadStorage();
       if (recoveryPending && result.status !== 'ok') return undoAfterStartupFailure();
       expectedPrevious = result.data;
+      const data = imageSession.load(rawData ?? null);
       startupToken = randomUUID();
       startupState = 'awaiting_confirmation';
-      return { ...result, startupToken };
+      return { ...result, data, startupToken };
     } catch (error) {
       startupState = 'failed';
       if (recoveryPending) return undoAfterStartupFailure();
@@ -225,13 +229,49 @@ function registerStorageIpc(ipcMain, {
     const blocked = accessFailure();
     if (blocked) return blocked;
     try {
-      const result = loadStorage();
+      const { result, rawData } = loadStorage();
       if (result.status !== 'missing') readFailed = false;
-      return result;
+      return { ...result, data: imageSession.load(rawData ?? null) };
     } catch (error) {
       readFailed = true;
       if (!testDirectory) startupState = 'failed';
       return loadFailure(error);
+    }
+  });
+
+  handle('invoice-storage:image-stage', 2, async ({ isCurrent }, areaId, original) => {
+    const blocked = accessFailure();
+    if (blocked) return blocked;
+    if (readFailed) return failure('LOAD_REQUIRED', '読み込みに失敗したため画像を登録できません。');
+    try {
+      openStorage();
+      return { status: 'ok', ...await imageSession.stage(areaId, original, isCurrent) };
+    } catch (error) {
+      return failure(error.code || 'INVALID_IMAGE', error.code ? error.message : '原画像を読み込めませんでした。');
+    }
+  });
+
+  handle('invoice-storage:image-register', 5, async ({ isCurrent }, areaId, role, original, cropped, name) => {
+    const blocked = accessFailure();
+    if (blocked) return blocked;
+    if (readFailed) return failure('LOAD_REQUIRED', '読み込みに失敗したため画像を登録できません。');
+    try {
+      openStorage();
+      return { status: 'ok', ...await imageSession.register(directory, areaId, role, original, cropped, name, isCurrent) };
+    } catch (error) {
+      return failure(error.code || 'IMAGE_WRITE_FAILED', error.code ? error.message : '画像を登録できませんでした。');
+    }
+  });
+
+  handle('invoice-storage:image-get', 3, (_, areaId, imageRef, kind) => {
+    const blocked = accessFailure();
+    if (blocked && blocked.code !== 'STARTUP_PENDING') return blocked;
+    if (startupState !== 'awaiting_confirmation' && blocked) return blocked;
+    try {
+      openStorage();
+      return { status: 'ok', ...imageSession.get(directory, areaId, imageRef, kind) };
+    } catch (error) {
+      return failure(error.code || 'IMAGE_READ_FAILED', error.code ? error.message : '画像を取得できませんでした。');
     }
   });
 
@@ -243,10 +283,12 @@ function registerStorageIpc(ipcMain, {
       const invalid = checkSavePayload(data);
       if (invalid) return failure(invalid, invalid === 'PAYLOAD_LIMIT' ? '保存データがサイズまたは構造の上限を超えています。' : '保存データの形式が不正です。');
       openStorage();
-      storage.save(data, testDirectory ? undefined : expectedPrevious);
+      const restored = imageSession.restore(directory, data);
+      storage.save(restored, testDirectory ? undefined : expectedPrevious);
+      imageSession.saved(restored);
       if (!testDirectory) {
         databaseExpected = true;
-        expectedPrevious = data;
+        expectedPrevious = restored;
       }
       return { status: 'ok' };
     } catch (error) {
@@ -259,6 +301,7 @@ function registerStorageIpc(ipcMain, {
       if (['SQLITE_IMAGE_READ_FAILED', 'SQLITE_IMAGE_WRITE_FAILED', 'SQLITE_INVALID_IMAGE_DATA'].includes(error.code)) {
         return failure(error.code, error.message);
       }
+      if (error.code === 'INVALID_IMAGE') return failure(error.code, error.message);
       return failure('SAVE_FAILED', 'データを保存できませんでした。');
     }
   });
@@ -409,6 +452,7 @@ function registerStorageIpc(ipcMain, {
     startupState = 'pending';
     startupToken = undefined;
     expectedPrevious = undefined;
+    imageSession.reset();
     selectedBackup = undefined;
   };
 }

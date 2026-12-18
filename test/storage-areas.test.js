@@ -18,6 +18,8 @@ const { registerStorageIpc } = require('../electron/storage/storage-ipc');
 const { validateStorageData } = require('../js/storage/storage-validator');
 const { diagnoseLegacyAccounts } = require('../js/storage/legacy-account-diagnostic');
 const { createAccountMigrationCandidate, readLegacyMigrationSource } = require('../electron/storage/account-migration');
+const { mapImages } = require('../electron/storage/image-storage');
+const { imageDimensions } = require('../electron/storage/image-ipc');
 
 const project = join(__dirname, '..');
 const time = '2026-01-01T00:00:00.000Z';
@@ -59,10 +61,10 @@ function tempDirectories(t) {
   }));
 }
 
-function renderer(source, saveThrough) {
+function renderer(source, saveThrough, references = false) {
   const context = createContext({
     input: JSON.stringify(source), crypto: webcrypto,
-    saveThrough: saveThrough && (data => saveThrough(structuredClone(data)))
+    saveThrough: saveThrough && (data => saveThrough(structuredClone(data))), references
   });
   const scripts = [
     'js/storage/storage-startup.js',
@@ -70,7 +72,7 @@ function renderer(source, saveThrough) {
     'js/common/id.js',
     'js/management/owner-manager.js', 'js/management/area-manager.js', 'js/invoice/invoice-manager.js', 'js/invoice/invoice-ui.js',
     'js/customer/customer-manager.js', 'js/customer/customer-ui.js', 'js/issuer/issuer.js', 'js/issuer/issuer-invoice.js', 'js/issuer/issuer-image.js', 'js/storage/storage-data.js',
-    'js/storage/storage-persistence.js', 'js/storage/storage-restore.js'
+    'js/storage/storage-images.js', 'js/storage/storage-persistence.js', 'js/storage/storage-restore.js'
   ];
   runInContext(`
     const pane = () => ({
@@ -85,7 +87,7 @@ function renderer(source, saveThrough) {
     const document = { body: { inert: false }, addEventListener() {}, querySelector: () => null, querySelectorAll: () => [], getElementById: id => elements[id] };
     const window = {
       alert() {}, confirm: () => true, addEventListener() {},
-      electronAPI: { storage: { save(data) {
+      electronAPI: { images: references ? {} : undefined, storage: { save(data) {
         return saveThrough ? saveThrough(data) : Promise.resolve({ status: 'ok' });
       } } }
     };
@@ -105,6 +107,22 @@ function renderer(source, saveThrough) {
   };
 }
 
+async function hydrateFixtureImages(ipc, data) {
+  const area = data.areas.find(area => area.id === data.userEnvironmentSettings.lastManagementAreaId) ?? data.areas[0];
+  const images = [];
+  mapImages(data, (image, areaId) => { if (areaId === area.id) images.push(image); return image; });
+  for (const image of images) {
+    assert.ok(image.imageRef);
+    const result = await ipc('image-get', area.id, image.imageRef, 'cropped');
+    assert.equal(result.status, 'ok');
+    const encoded = Buffer.from(result.bytes).toString('base64');
+    image.dataUrl = result.header + (result.unpadded ? encoded.replace(/=+$/, '') : encoded);
+  }
+  return data;
+}
+
+const wireSnapshot = data => mapImages(data, image => ({ imageRef: image.imageRef }));
+
 function connectStorage(current, backup, restoreLocations, restoreJournal, recoveryPending, dialogOverrides) {
   const handlers = new Map();
   const pageUrl = 'file:///areas-test.html';
@@ -118,6 +136,7 @@ function connectStorage(current, backup, restoreLocations, restoreJournal, recov
   };
   registerStorageIpc({ handle: (name, callback) => handlers.set(name, callback) }, {
     canUseSavedData: () => true,
+    decodeImage: imageDimensions,
     getWindow: () => window, pageUrl, dialog, inspectDatabaseFile,
     startupLocation: current ? { status: 'ok', directory: current } : { status: 'unconfigured' },
     activity: { choosingLocation: false }, onRestoreCompleted: async () => {},
@@ -135,6 +154,66 @@ test('従来の1領域データを同じ形式で保存し、起動時に読み�
   const render = renderer(data);
   assert.equal(render('restoreStorageDataAtStartup(source)').valid, true);
   assert.deepEqual(render('buildStorageDataForSave().data'), original);
+});
+
+test('画像IPCは所属と用途を確認し、不正参照や旧画像本体の保存を拒否する', async t => {
+  const { current } = tempDirectories(t);
+  const original = snapshot(2);
+  storage(current).save(original);
+  const before = fileHashes(current);
+  const ipc = connectStorage(current);
+  const startup = await ipc('startup-load');
+  const [a, b] = startup.data.areas;
+  const [first, second] = startup.data.issuers;
+  assert.equal((await ipc('image-get', a.id, first.logo.imageRef, 'cropped')).status, 'ok');
+  assert.equal((await ipc('image-get', b.id, second.logo.imageRef, 'cropped')).code, 'INVALID_IMAGE');
+  assert.equal((await ipc('image-get', a.id, second.logo.imageRef, 'cropped')).code, 'INVALID_IMAGE');
+  assert.equal((await ipc('startup-confirm', startup.startupToken, true)).status, 'ok');
+  const changed = wireSnapshot(startup.data);
+  changed.issuers[0].logo = { imageRef: second.logo.imageRef };
+  assert.equal((await ipc('save', changed)).code, 'INVALID_IMAGE');
+  changed.issuers[0].logo = { imageRef: first.logo.imageRef };
+  changed.issuers[0].seal = changed.issuers[0].logo;
+  assert.equal((await ipc('save', changed)).code, 'INVALID_IMAGE');
+  const removed = wireSnapshot(startup.data);
+  removed.issuers[1].logo = null;
+  assert.equal((await ipc('save', removed)).code, 'INVALID_IMAGE');
+  assert.equal((await ipc('save', original)).code, 'INVALID_IMAGE');
+  assert.equal((await ipc('save', { ...wireSnapshot(startup.data), extra: 'x'.repeat(16 * 1024 * 1024) })).code, 'PAYLOAD_LIMIT');
+  const png = { mime: 'image/png', bytes: new Uint8Array(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aJesAAAAASUVORK5CYII=', 'base64')) };
+  const staged = await ipc('image-stage', a.id, png);
+  assert.equal(staged.status, 'ok');
+  const failWrite = t.mock.method(fs, 'linkSync', () => { throw new Error('Simulated image write failure'); });
+  try {
+    assert.equal((await ipc('image-register', a.id, 'logo', staged.sourceRef, png, 'fixture.png')).code, 'SQLITE_IMAGE_WRITE_FAILED');
+  } finally { failWrite.mock.restore(); }
+  assert.deepEqual(fileHashes(current), before);
+});
+
+test('旧SQLiteの埋め込みDataURLを読み取り専用で開き、明示保存で従来の画像参照へ変換する', async t => {
+  const { current } = tempDirectories(t);
+  const original = snapshot(1);
+  storage(current).save(original);
+  const db = new DatabaseSync(join(current, 'invoice.sqlite'));
+  try {
+    for (const table of ['issuers', 'invoices']) {
+      const row = db.prepare('SELECT id, payload_json FROM ' + table).get();
+      const payload = JSON.parse(row.payload_json);
+      if (table === 'issuers') payload.logo = logo;
+      else payload.appState.meta.issuerLogo = logo;
+      db.prepare('UPDATE ' + table + ' SET payload_json = ? WHERE id = ?').run(JSON.stringify(payload), row.id);
+    }
+  } finally { db.close(); }
+  const before = fileHashes(current);
+  const ipc = connectStorage(current);
+  const loaded = await ipc('startup-load');
+  const data = await hydrateFixtureImages(ipc, loaded.data);
+  assert.equal(data.issuers[0].logo.dataUrl, logo.dataUrl);
+  assert.equal(data.invoices[0].appState.meta.issuerLogo.dataUrl, logo.dataUrl);
+  assert.deepEqual(fileHashes(current), before);
+  assert.equal((await ipc('startup-confirm', loaded.startupToken, true)).status, 'ok');
+  assert.equal((await ipc('save', wireSnapshot(data))).status, 'ok');
+  assert.deepEqual(storage(current).load().data, original);
 });
 
 test('3領域を含む保存スナップショットと起動時の準備でID・所属・共通顧客を維持する', t => {
@@ -183,7 +262,7 @@ test('旧形式の複数領域では所属不明の顧客を操作せず、保�
   const ipc = connectStorage(current);
   const loaded = await ipc('startup-load');
   assert.equal(loaded.status, 'ok');
-  const render = renderer(loaded.data);
+  const render = renderer(await hydrateFixtureImages(ipc, loaded.data), undefined, true);
   assert.equal(render('restoreStorageDataAtStartup(source)').valid, true);
   render('renderInvoiceList(); renderCompanySettings(); syncIssuerInvoiceSelectors()');
   assert.equal(render('activeManagementAreaId'), original.areas[1].id);
@@ -197,9 +276,10 @@ test('旧形式の複数領域では所属不明の顧客を操作せず、保�
   assert.deepEqual(render('listCustomers("")'), []);
   assert.deepEqual(render(`[getCustomerById(source.customers[0].id), updateCustomer(source.customers[0].id, {name:'変更'}),
     deleteCustomer(source.customers[0].id), createCustomer({name:'新規'})]`), [null, null, false, null]);
-  assert.deepEqual(render('buildStorageDataForSave().data'), original);
+  assert.deepEqual(wireSnapshot(render('buildStorageDataForSave().data')), wireSnapshot(loaded.data));
   assert.equal((await ipc('startup-confirm', loaded.startupToken, true)).status, 'ok');
-  assert.equal((await ipc('save', render('buildStorageDataForSave().data'))).status, 'ok');
+  assert.equal((await ipc('save', wireSnapshot(render('buildStorageDataForSave().data')))).status, 'ok');
+  assert.deepEqual(storage(current).load().data, original);
 });
 
 test('通常の復元操作と再起動確認で、複数領域のバックアップを利用できる', async t => {
@@ -224,8 +304,8 @@ test('通常の復元操作と再起動確認で、複数領域のバックア�
   fs.writeFileSync(journalFile, JSON.stringify(legacyJob));
   const restarted = connectStorage(current, backup, locations, journal, await journal.recoverAtStartup());
   const loaded = await restarted('startup-load');
-  assert.deepEqual(loaded.data, multiple);
-  const render = renderer(loaded.data);
+  assert.deepEqual(storage(current).load().data, multiple);
+  const render = renderer(await hydrateFixtureImages(restarted, loaded.data), undefined, true);
   assert.equal(render('restoreStorageDataAtStartup(source)').valid, true);
   assert.equal(render('activeManagementAreaId'), multiple.areas[1].id);
   assert.equal((await restarted('startup-confirm', loaded.startupToken, true)).status, 'ok');
@@ -604,7 +684,7 @@ test('形式1・2は起動時に従来の領域を開き、請求書保存で別
         async function start() {
           const ipc = connectStorage(current);
           const loaded = await ipc('startup-load');
-          const render = renderer(loaded.data, snapshot => ipc('save', snapshot));
+          const render = renderer(await hydrateFixtureImages(ipc, loaded.data), snapshot => ipc('save', snapshot), true);
           assert.equal(render('restoreStorageDataAtStartup(source)').valid, true);
           assert.equal((await ipc('startup-confirm', loaded.startupToken, true)).status, 'ok');
           render('storagePersistenceMode = "ready"');
@@ -653,8 +733,11 @@ test('形式2はメインプロセスで選択中の所属を確認し、2アカ
   const imageSets = [];
   for (const [index, area] of data.areas.entries()) {
     if (index > 0) {
+      const changed = wireSnapshot(startup.data);
+      changed.userEnvironmentSettings = { ...changed.userEnvironmentSettings, lastManagementAreaId: area.id };
       data.userEnvironmentSettings.lastManagementAreaId = area.id;
-      assert.equal((await ipc('save', data)).status, 'ok');
+      const saved = await ipc('save', changed);
+      assert.equal(saved.status, 'ok', JSON.stringify(saved));
       assert.equal((await ipc('backup-account', first.id)).code, 'INVALID_BACKUP_AREA');
     }
     const sourceBefore = fileHashes(source);
@@ -728,10 +811,10 @@ test('形式2を管理用フォルダ未設定のPCで復元し、再起動で�
   const restarted = connectStorage(startup.directory, backup, locations, restartedJournal, true);
   const loaded = await restarted('startup-load');
   assert.equal(loaded.status, 'ok');
-  assert.deepEqual(loaded.data.invoices, [data.invoices[1]]);
+  assert.deepEqual(storage(restored).load().data.invoices, [data.invoices[1]]);
   assert.deepEqual(loaded.data.customers, [data.customers[1]]);
-  assert.deepEqual(loaded.data.issuers, [data.issuers[1]]);
-  const render = renderer(loaded.data);
+  assert.deepEqual(storage(restored).load().data.issuers, [data.issuers[1]]);
+  const render = renderer(await hydrateFixtureImages(restarted, loaded.data), undefined, true);
   assert.equal(render('restoreStorageDataAtStartup(source)').valid, true);
   assert.equal(render('activeManagementAreaId'), area.id);
   assert.deepEqual(render('listInvoiceRecords().map(record => record.id)'), [data.invoices[1].id]);

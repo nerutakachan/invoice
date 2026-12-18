@@ -67,7 +67,15 @@ async function restoreOnElectronStartup(keepDraft) {
 			return;
 		}
 
-		const restore = loaded.status === `ok` ? restoreStorageDataAtStartup(loaded.data, { keepDraft }) : null;
+		let restore = null;
+		if (loaded.status === `ok`) {
+			try {
+				const data = window.electronAPI.images ? await loadStorageImageReferences(loaded.data) : loaded.data;
+				restore = restoreStorageDataAtStartup(data, { keepDraft });
+			} catch (error) {
+				restore = { valid: false, errors: [{ message: error.message }] };
+			}
+		}
 		const restored = restore ? restore.valid : loaded.status === `missing` || loaded.status === `empty`;
 		const confirmation = await storage.confirmStartup(loaded.startupToken, restored);
 		if (confirmation.code === `RESTART_REQUIRED` || confirmation.code === `RESTORE_RECOVERY_REQUIRED`) {

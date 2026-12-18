@@ -36,7 +36,8 @@ async function persistStorageSnapshot() {
 	try {
 		const prepared = buildStorageDataForSave();
 		if (!prepared.valid) return { status: `error`, message: prepared.errors[0]?.message || `保存データが不正です。` };
-		const result = await window.electronAPI.storage.save(prepared.data);
+		const data = window.electronAPI.images ? storageImageReferencesForSave(prepared.data) : prepared.data;
+		const result = await window.electronAPI.storage.save(data);
 		if (result.status === `ok`) {
 			const status = document.getElementById(`storage-startup-status`);
 			if (status) { status.hidden = false; status.textContent = `管理用フォルダに保存しました。`; }

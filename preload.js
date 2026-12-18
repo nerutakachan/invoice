@@ -24,6 +24,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
     loadAtStartup: () => ipcRenderer.invoke('invoice-storage:startup-load'),
     confirmStartup: (token, restored) => ipcRenderer.invoke('invoice-storage:startup-confirm', token, restored)
   },
+  images: {
+    stage: (areaId, original) => ipcRenderer.invoke('invoice-storage:image-stage', areaId, original),
+    register: (areaId, role, original, cropped, name) => ipcRenderer.invoke('invoice-storage:image-register', areaId, role, original, cropped, name),
+    get: (areaId, imageRef, kind) => ipcRenderer.invoke('invoice-storage:image-get', areaId, imageRef, kind)
+  },
   storageLocation: {
     get: () => ipcRenderer.invoke('invoice-storage-location:get'),
     choose: () => ipcRenderer.invoke('invoice-storage-location:choose')

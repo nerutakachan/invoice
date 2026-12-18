@@ -1,4 +1,5 @@
 let activeCropContext = null;
+let issuerImageSelection = 0;
 
 function renderImageControl(issuer, property, label) {
 	const image = issuer[property];
@@ -9,7 +10,7 @@ function renderImageControl(issuer, property, label) {
 		${image ? `<button type="button" class="btn btn-ghost btn-sm" data-image-recrop="${property}">切り抜き直す</button>` : ``}</div>`;
 }
 
-function handleCompanyChange(event) {
+async function handleCompanyChange(event) {
 	if (!canUseSavedData()) return;
 	const target = event.target;
 	const property = target.dataset.imageUpload;
@@ -21,8 +22,29 @@ function handleCompanyChange(event) {
 		window.alert(`画像ファイルを選択してください。`);
 		return;
 	}
+	const selection = ++issuerImageSelection;
+	const isCurrent = () => selection === issuerImageSelection && issuer === getSelectedIssuer() &&
+		target.isConnected !== false && document.getElementById(`settings-modal-backdrop`)?.hidden !== true;
+	let sourceRef;
+	if (storagePersistenceMode === `ready` && window.electronAPI?.images) {
+		try {
+			if (file.size > 32 * 1024 * 1024) throw new Error(`画像の容量が現在の取り込み上限32 MiBを超えています。`);
+			const result = await window.electronAPI.images.stage(issuer.areaId, { mime: file.type, bytes: new Uint8Array(await file.arrayBuffer()) });
+			if (result.status !== `ok`) throw new Error(result.message || `画像を登録できませんでした。`);
+			sourceRef = result.sourceRef;
+		} catch (error) {
+			if (isCurrent()) {
+				target.value = ``;
+				window.alert(error.message);
+			}
+			return;
+		}
+	}
+	if (!isCurrent()) return;
 	const reader = new FileReader();
-	reader.onload = () => openImageCropper(String(reader.result), property, file.name, issuer);
+	reader.onload = () => {
+		if (isCurrent()) openImageCropper(String(reader.result), property, file.name, issuer, sourceRef);
+	};
 	reader.onerror = () => window.alert(`画像を読み込めませんでした。`);
 	reader.readAsDataURL(file);
 }
@@ -36,7 +58,7 @@ function renderIssuerCroppedPng(property, width, height, renderPng) {
 	return renderPng(Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale)));
 }
 
-function openImageCropper(dataUrl, property, fileName, issuer = getSelectedIssuer()) {
+function openImageCropper(dataUrl, property, fileName, issuer = getSelectedIssuer(), sourceRef) {
 	if (!issuer || issuer !== getSelectedIssuer() || !issuerImageFields.has(property)) return;
 	openImageCropperForTarget(dataUrl, property, fileName, {
 		isCurrent: () => issuer === getSelectedIssuer(),
@@ -45,16 +67,39 @@ function openImageCropper(dataUrl, property, fileName, issuer = getSelectedIssue
 			return renderIssuerCroppedPng(property, width, height, renderPng);
 		},
 		onConfirm(crop) {
-			beginIssuerStorageEdit();
-			issuer[property] = { dataUrl: crop.dataUrl, sourceDataUrl: dataUrl, name: fileName };
-			renderCompanySettings();
-			if (property === `seal`) showCroppedSealNotice(issuer[property]);
+			function commit(image) {
+				if (issuer !== getSelectedIssuer()) throw new Error(`編集中の発行者が変わりました。`);
+				beginIssuerStorageEdit();
+				issuer[property] = image;
+				renderCompanySettings();
+				if (property === `seal`) showCroppedSealNotice(image);
+			}
+			if (storagePersistenceMode === `ready` && window.electronAPI?.images) {
+				return window.electronAPI.images.register(issuer.areaId, property, sourceRef || binaryFromImageDataUrl(dataUrl), binaryFromImageDataUrl(crop.dataUrl), fileName)
+					.then(result => {
+						if (result.status !== `ok`) throw new Error(result.message || `画像を登録できませんでした。`);
+						const { imageRef, hasOriginal, name } = result;
+						commit({ imageRef, hasOriginal, name, dataUrl: crop.dataUrl });
+					});
+			}
+			commit({ dataUrl: crop.dataUrl, sourceDataUrl: dataUrl, name: fileName });
 		},
 		onCancel() {
 			const input = document.querySelector(`[data-image-upload]`);
 			if (input) input.value = ``;
 		}
 	});
+}
+
+async function recropIssuerImage(issuer, property, image) {
+	try {
+		const source = image.imageRef ? await getStoredImageDataUrl(issuer.areaId, image.imageRef, `original`) : image.sourceDataUrl;
+		if (issuer === getSelectedIssuer() && issuer[property] === image && document.getElementById(`settings-modal-backdrop`)?.hidden !== true) {
+			openImageCropper(source, property, image.name, issuer, image.imageRef);
+		}
+	} catch (error) {
+		window.alert(error.message);
+	}
 }
 
 function openImageCropperForTarget(dataUrl, property, fileName, target) {
@@ -71,6 +116,7 @@ function openImageCropperForTarget(dataUrl, property, fileName, target) {
 }
 
 function createCropDialog(image, property, fileName, target) {
+	if (activeCropContext?.confirming) return;
 	closeCropDialog(false);
 	const overlay = document.createElement(`div`);
 	overlay.className = `crop-modal-backdrop no-print`;
@@ -196,6 +242,7 @@ function createCropDialog(image, property, fileName, target) {
 	overlay.querySelectorAll(`[data-crop-cancel]`).forEach(button => button.addEventListener(`click`, () => closeCropDialog(false)));
 	overlay.addEventListener(`click`, event => { if (event.target === overlay) closeCropDialog(false); });
 	overlay.querySelector(`[data-crop-confirm]`).addEventListener(`click`, () => {
+		if (activeCropContext?.confirming) return;
 		if (!target.isCurrent() || target.canConfirm?.() === false) {
 			closeCropDialog(false);
 			return;
@@ -215,8 +262,20 @@ function createCropDialog(image, property, fileName, target) {
 			const dataUrl = target.renderCroppedPng
 				? target.renderCroppedPng(width, height, renderPng)
 				: renderPng(width, height);
-			target.onConfirm({ dataUrl });
-			closeCropDialog(true);
+			const result = target.onConfirm({ dataUrl });
+			if (result?.then) {
+				const context = activeCropContext;
+				context.confirming = true;
+				const controls = overlay.querySelectorAll(`button, input`);
+				controls.forEach(control => control.disabled = true);
+				result.then(() => closeCropDialog(true), error => {
+					context.confirming = false;
+					controls.forEach(control => control.disabled = false);
+					const notice = overlay.querySelector(`[data-crop-error]`);
+					notice.textContent = error.message;
+					notice.hidden = false;
+				});
+			} else closeCropDialog(true);
 		} catch (error) {
 			const notice = overlay.querySelector(`[data-crop-error]`);
 			notice.textContent = error.message;
@@ -239,6 +298,7 @@ function showCroppedSealNotice(cropped) {
 
 function closeCropDialog(confirmed) {
 	if (!activeCropContext) return;
+	if (activeCropContext.confirming && !confirmed) return;
 	const { overlay, onCancel } = activeCropContext;
 	overlay.remove();
 	activeCropContext = null;
