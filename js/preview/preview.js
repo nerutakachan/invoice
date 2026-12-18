@@ -114,11 +114,9 @@ function refreshInvoiceIssuerSealStatus() {
 	inspectInvoicePreviewImage(dataUrl, true).promise.then(function (result) {
 		if (!appState.meta.issuerSeal || appState.meta.issuerSeal.dataUrl !== dataUrl) return;
 		const retainedNotice = !appState.meta.issuerSourceId ? `発行者選択は解除されていますが、請求書の画像スナップショットは維持されています。` : ``;
-		status.textContent = result.loaded && result.transparent
-			? `${retainedNotice}${retainedNotice ? ` ` : ``}透過画像を印鑑として表示します。`
-			: result.inspectionFailed || !result.loaded
-				? `${retainedNotice}${retainedNotice ? ` ` : ``}画像を確認できないため印鑑は表示されません。印刷後に押印してください。`
-				: `${retainedNotice}${retainedNotice ? ` ` : ``}透過画像ではないため印鑑は表示されません。印刷後に押印してください。`;
+		status.textContent = result.loaded && !result.inspectionFailed
+			? `${retainedNotice}${retainedNotice ? ` ` : ``}印鑑を乗算で表示します。白背景の画像も使用できます。`
+			: `${retainedNotice}${retainedNotice ? ` ` : ``}画像を確認できないため印鑑は表示されません。印刷後に押印してください。`;
 	});
 }
 
@@ -159,14 +157,14 @@ function buildPageHeaderHtml(pageIndex, totalPages, totals) {
 	const sealWidth = Math.max(16, Math.min(96, Number(m.issuerSealDisplayWidth) || 32));
 	const sealWidthMm = m.issuerSealDisplayWidthMm;
 	const sealError = getQaSealPrintError(m);
-	const useMillimeters = Boolean(!sealError && window.cloudAuthClient?.invoiceEndpoint && sealImage?.loaded && sealImage.transparent &&
+	const useMillimeters = Boolean(!sealError && window.cloudAuthClient?.invoiceEndpoint && sealImage?.loaded && !sealImage.inspectionFailed &&
 		Number.isInteger(sealWidthMm) && sealWidthMm >= 5 && sealWidthMm <= 30);
 	const sealStyle = useMillimeters
 		? `--issuer-seal-width:${sealWidthMm}mm;--issuer-seal-height:${sealWidthMm * sealImage.height / sealImage.width}mm`
 		: `--issuer-seal-width:${sealWidth}px`;
 	const sealHtml = sealError
 		? `<span class="doc-invalid-seal" role="alert">${escapeHtml(sealError)}</span>`
-		: sealImage && sealImage.loaded && sealImage.transparent
+		: sealImage && sealImage.loaded && !sealImage.inspectionFailed
 		? `<img class="doc-issuer-seal" src="${escapeHtml(m.issuerSeal.dataUrl)}" width="${sealImage.width}" height="${sealImage.height}" alt="発行者印鑑">`
 		: ``;
 	const representativeText = String(m.representative || ``).trim();

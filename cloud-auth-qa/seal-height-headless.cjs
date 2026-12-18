@@ -77,11 +77,15 @@ async function connect(tab) {
   return { send, run, close: () => socket.close() };
 }
 
-function syntheticPng(width, height) {
+function syntheticPng(width, height, whiteBackground = false) {
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
   const context = canvas.getContext('2d');
+  if (whiteBackground) {
+    context.fillStyle = '#ffffff';
+    context.fillRect(0, 0, width, height);
+  }
   context.fillStyle = '#990000';
   context.fillRect(width * .3, height * .3, width * .4, height * .4);
   return canvas.toDataURL('image/png');
@@ -123,16 +127,17 @@ test('QA seal initial value, physical height, and print protection', { timeout: 
   const openMeta = () => click('open-meta-modal-btn');
   const closeMeta = () => run('closeMetaModal();setInvoiceBaseline()');
   const confirm = () => click('cloud-invoice-seal-width-confirm');
-  const getImage = (w, h) => run('(' + syntheticPng.toString() + ')(' + w + ',' + h + ')');
+  const getImage = (w, h, white = false) => run('(' + syntheticPng.toString() + ')(' + w + ',' + h + ',' + white + ')');
   async function openInvoice(subject) {
     await run('window.fixturePreviousState=appState');
     await click('open-cloud-invoices');
     await wait(element('cloud-invoice-list') + '.textContent.includes(' + JSON.stringify(subject) + ')', 'list');
     await run('[...document.querySelectorAll("#cloud-invoice-list button")].find(b=>b.closest(".invoice-list-item").textContent.includes(' + JSON.stringify(subject) + ')).click()');
     await wait('appState!==window.fixturePreviousState && appState.meta.subject===' + JSON.stringify(subject), 'opened');
+    await run('waitForInvoicePagination()');
   }
-  async function crop(w, h, expected, cancel = false) {
-    const image = await getImage(w, h);
+  async function crop(w, h, expected, cancel = false, white = false) {
+    const image = await getImage(w, h, white);
     await run('(async()=>{const blob=await (await fetch(' + JSON.stringify(image) + ')).blob();const dt=new DataTransfer();dt.items.add(new File([blob],"fixture.png",{type:"image/png"}));const input=document.getElementById("cloud-invoice-seal");input.files=dt.files;input.dispatchEvent(new Event("change",{bubbles:true}));})()');
     await wait('Boolean(document.querySelector("[data-crop-confirm]"))', 'crop');
     await run('document.querySelector("[data-crop-' + (cancel ? 'cancel' : 'confirm') + ']").click()');
@@ -153,7 +158,7 @@ test('QA seal initial value, physical height, and print protection', { timeout: 
   const square = await run('appState.meta.issuerSeal.dataUrl');
   const squareSize = await run('(async()=>{const i=new Image();i.src=appState.meta.issuerSeal.dataUrl;await i.decode();return [i.width,i.height]})()');
   assert.deepEqual(squareSize, [414, 414]);
-  await setWidth(29); await crop(200, 400, 'reject');
+  await setWidth(29); await crop(200, 400, 'reject', false, true);
   assert.equal(await current(), 30); assert.equal(await remembered(), '30');
   assert.equal(await run('appState.meta.issuerSeal.dataUrl'), square);
   await setWidth(25); await crop(500, 500, 'accept', true);
@@ -169,7 +174,7 @@ test('QA seal initial value, physical height, and print protection', { timeout: 
   await closeMeta(); await openInvoice('Empty mm'); await openMeta();
   assert.equal(await value(), '17'); assert.equal(await remembered(), '30');
   await setWidth(30); await crop(500, 250, 'accept'); assert.equal(await current(), 30);
-  await setWidth(15); await crop(250, 500, 'accept'); assert.equal(await current(), 15);
+  await setWidth(15); await crop(250, 500, 'accept', false, true); assert.equal(await current(), 15);
   await setWidth(16); await confirm();
   await wait(element('cloud-invoice-image-status')+'.textContent.includes("高さは30mmまで")', 'changed width rejected');
   assert.equal(await current(), 15); assert.equal(await remembered(), '15');
@@ -179,15 +184,31 @@ test('QA seal initial value, physical height, and print protection', { timeout: 
 
   const tall = await getImage(20, 700);
   const old = await getImage(500, 500);
+  const white = await getImage(500, 500, true);
+  const whiteTall = await getImage(20, 700, true);
   records.set('3', invoice('Legacy seal', { issuerSeal: { dataUrl: old }, issuerSealDisplayWidth: 56 }));
-  records.set('4', invoice('Oversized saved seal', { issuerSeal: { dataUrl: tall }, issuerSealDisplayWidthMm: 30 }));
-  records.set('5', invoice('Valid seal', { issuerSeal: { dataUrl: old }, issuerSealDisplayWidthMm: 30 }));
+  records.set('4', invoice('Oversized saved seal', { issuerSeal: { dataUrl: whiteTall }, issuerSealDisplayWidthMm: 30 }));
+  records.set('5', invoice('Valid seal', { issuerSeal: { dataUrl: white }, issuerSealDisplayWidthMm: 30, issuerLogo: { dataUrl: old } }));
+  records.set('6', invoice('Opaque legacy seal', { issuerSeal: { dataUrl: white }, issuerSealDisplayWidth: 56 }));
+  records.set('7', invoice('Transparent oversized seal', { issuerSeal: { dataUrl: tall }, issuerSealDisplayWidthMm: 30 }));
+  records.set('8', invoice('Invalid seal', { issuerSeal: { dataUrl: 'data:image/png;base64,AA==' }, issuerSealDisplayWidth: 56 }));
   await openInvoice('Legacy seal');
   await wait('Boolean(document.querySelector("#paper-frame .doc-issuer-seal"))', 'legacy image');
   assert.equal(await run('parseFloat(getComputedStyle(document.querySelector("#paper-frame .doc-issuer-seal")).width)'), 56);
+  assert.deepEqual(await run('(()=>{const s=getComputedStyle(document.querySelector("#paper-frame .doc-issuer-seal"));return [s.mixBlendMode,s.opacity]})()'), ['multiply', '1']);
+  await openInvoice('Opaque legacy seal');
+  await wait('Boolean(document.querySelector("#paper-frame .doc-issuer-seal"))', 'opaque legacy image');
+  assert.equal(await run('parseFloat(getComputedStyle(document.querySelector("#paper-frame .doc-issuer-seal")).width)'), 56);
+  assert.equal(await run('appState.meta.issuerSeal.dataUrl'), white);
+  assert.equal(await current(), undefined);
+  await openInvoice('Invalid seal');
+  await run('waitForInvoicePagination()');
+  assert.equal(await run('Boolean(document.querySelector("#paper-frame .doc-issuer-seal"))'), false);
+  await openInvoice('Transparent oversized seal');
+  await wait('Boolean(document.querySelector("#paper-frame .doc-invalid-seal"))', 'transparent oversized warning');
   await openInvoice('Oversized saved seal');
   await wait('Boolean(document.querySelector("#paper-frame .doc-invalid-seal"))', 'warning');
-  assert.equal(await current(), 30); assert.equal(await run('appState.meta.issuerSeal.dataUrl'), tall);
+  assert.equal(await current(), 30); assert.equal(await run('appState.meta.issuerSeal.dataUrl'), whiteTall);
   assert.equal(await run('Boolean(document.querySelector("#paper-frame .doc-issuer-seal"))'), false);
   await run('window.alert=message=>window.testAlert=message;window.print=()=>window.testPrinted=true;printInvoice()');
   await wait('Boolean(window.testAlert)', 'blocked print');
@@ -203,6 +224,8 @@ test('QA seal initial value, physical height, and print protection', { timeout: 
   assert.equal(await remembered(), '5');
   await openInvoice('Valid seal');
   await wait('Boolean(document.querySelector("#paper-frame .doc-issuer-seal"))', 'valid image');
+  assert.equal(await run('appState.meta.issuerSeal.dataUrl'), white);
+  assert.deepEqual(await run('(()=>{const seal=getComputedStyle(document.querySelector("#paper-frame .doc-issuer-seal"));const logo=getComputedStyle(document.querySelector("#paper-frame .doc-issuer-logo"));return [seal.mixBlendMode,seal.opacity,logo.mixBlendMode,logo.opacity]})()'), ['multiply', '1', 'normal', '1']);
   for (const paper of ['A4', 'B5']) {
     await run('setPaperSize(' + JSON.stringify(paper) + ')');
     await wait('Boolean(document.querySelector("#paper-frame .doc-issuer-seal"))', 'paper preview');

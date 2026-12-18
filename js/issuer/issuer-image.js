@@ -220,7 +220,7 @@ function showCroppedSealNotice(cropped) {
 	if (!notice) return;
 	inspectInvoicePreviewImage(cropped.dataUrl, true).promise.then(result => {
 		if (notice.isConnected && result.loaded && !result.inspectionFailed && !result.transparent) {
-			notice.textContent = `この切り抜き画像には透過部分がないため、請求書には表示されません。画像は登録できます。`;
+			notice.textContent = `白背景の画像も乗算で印影として表示できます。背景に色や影がある場合はプレビューで確認してください。`;
 		}
 	});
 }
