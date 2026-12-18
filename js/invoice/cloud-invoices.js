@@ -98,7 +98,7 @@
 		const { appState: saved } = await request({ id });
 		const state = hydrateSavedState(saved);
 		applyInvoiceState(state, null);
-		openedCloudInvoice = { id, state, legacySealWidth: saved.meta?.issuerSealDisplayWidth };
+		openedCloudInvoice = { id, state };
 		status.textContent = '請求書を開きました。';
 	}
 
@@ -118,7 +118,7 @@
 			const id = openedCloudInvoice?.state === state ? openedCloudInvoice.id : null;
 			const saved = await request(id ? { id } : {}, snapshot);
 			if (appState === state) {
-				openedCloudInvoice = { id: saved.id, state, legacySealWidth: snapshot.meta.issuerSealDisplayWidth };
+				openedCloudInvoice = { id: saved.id, state };
 				setInvoiceBaseline(baseline);
 			}
 			message.textContent = id ? '請求書を上書き保存しました。' : '請求書を新規保存しました。';
@@ -186,8 +186,7 @@
 
 	function initialSealWidth(meta) {
 		if (validSealWidthMm(meta.issuerSealDisplayWidthMm)) return meta.issuerSealDisplayWidthMm;
-		const savedPx = openedCloudInvoice?.state === appState ? Number(openedCloudInvoice.legacySealWidth) : NaN;
-		if (meta.issuerSeal || (savedPx >= 16 && savedPx <= 96)) {
+		if (meta.issuerSeal?.dataUrl) {
 			const px = Math.max(16, Math.min(96, Number(meta.issuerSealDisplayWidth) || 32));
 			return Math.max(5, Math.min(30, Math.round(px * 25.4 / 96)));
 		}
@@ -251,8 +250,14 @@
 					isCurrent,
 					onError: showError,
 					renderCroppedPng(width, height, renderPng) {
-						const targetWidth = kind === 'seal' ? Math.ceil(readSealWidth() / 25.4 * 350) : width;
-						return renderCroppedPng(width, height, renderPng, targetWidth);
+						if (kind !== 'seal') return renderCroppedPng(width, height, renderPng);
+						const widthMm = readSealWidth();
+						const error = qaSealHeightError(widthMm, width, height);
+						if (error) throw new Error(error);
+						const targetWidth = Math.ceil(widthMm / 25.4 * 350);
+						// Round pixel dimensions within the validated physical height limit.
+						return renderCroppedPng(width, height, (w, h) =>
+							renderPng(w, Math.min(h, Math.floor(30 * w / widthMm))), targetWidth);
 					},
 					onConfirm(crop) {
 						const width = kind === 'seal' ? readSealWidth() : null;
@@ -277,20 +282,36 @@
 			input.focus();
 		});
 	}
-	sealWidthConfirm.addEventListener('click', () => {
+	sealWidthConfirm.addEventListener('click', async () => {
 		if (!csrf || !appState.meta.issuerSeal) return;
 		if (!validSealWidthMm(sealWidth.valueAsNumber)) {
 			imageStatus.textContent = '印影の表示幅は5〜30mmの整数で指定してください。';
 			sealWidth.focus();
 			return;
 		}
-		confirmSealWidth(appState.meta, readSealWidth());
+		const width = readSealWidth();
+		const state = appState;
+		const seal = state.meta.issuerSeal;
+		const session = csrf;
+		const image = await inspectInvoicePreviewImage(seal.dataUrl, true).promise;
+		if (csrf !== session || appState !== state || state.meta.issuerSeal !== seal ||
+			sealWidth.valueAsNumber !== width || document.getElementById('meta-modal-backdrop').hidden) return;
+		const error = image.loaded ? qaSealHeightError(width, image.width, image.height) : '印影画像の寸法を確認できませんでした。';
+		if (error) {
+			imageStatus.textContent = error;
+			return;
+		}
+		confirmSealWidth(state.meta, width);
 		syncImageControls();
 		imageStatus.textContent = '印影の表示幅を確定しました。';
 		paginateAndRenderInvoice();
 		scheduleSave();
 	});
 	document.getElementById('open-meta-modal-btn').addEventListener('click', () => syncImageControls());
+	window.addEventListener('beforeprint', () => {
+		document.body.classList.toggle('qa-invalid-seal-print', Boolean(getQaSealPrintError(appState.meta)));
+	});
+	window.addEventListener('afterprint', () => document.body.classList.remove('qa-invalid-seal-print'));
 
 	function requestCloudTransition(transition) {
 		const session = csrf;

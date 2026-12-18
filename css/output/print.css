@@ -39,5 +39,13 @@
 		page-break-after: auto;
 		break-after: auto;
 	}
+	body.qa-invalid-seal-print .paper-sheet {
+		display: none !important;
+	}
+	body.qa-invalid-seal-print .paper-frame::before {
+		content: "印影の寸法を確認してください。印影を調整してから印刷してください。";
+		display: block;
+		padding: 16px;
+	}
 }
 

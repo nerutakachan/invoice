@@ -121,6 +121,27 @@ test('旧pxと新mmの印影幅を区別して保存・取得し、不正なmm�
   const legacy = await account.invoices({}, state);
   assert.equal(legacy.status, 201);
   assert.deepEqual((await account.invoices({ id: legacy.body.id })).body.appState, state);
+  const tall = {
+    ...state,
+    meta: {
+      ...state.meta,
+      issuerSeal: { dataUrl: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAAECAIAAAArjXluAAAACXBIWXMAAA7EAAAOxAGVKw4bAAAAC0lEQVQImWNgwA0AABwAAUzphykAAAAASUVORK5CYII=' }
+    }
+  };
+  assert.equal((await account.invoices({}, tall)).status, 201);
+  for (const width of [5, 15]) {
+    const invoice = { ...tall, meta: { ...tall.meta, issuerSealDisplayWidthMm: width } };
+    assert.equal((await account.invoices({}, invoice)).status, 201);
+  }
+  for (const width of [16, 30]) {
+    const invoice = { ...tall, meta: { ...tall.meta, issuerSealDisplayWidthMm: width } };
+    const rejected = await account.invoices({ id: legacy.body.id }, invoice);
+    assert.equal(rejected.status, 422);
+    assert.match(rejected.body.error, /高さは30mmまで/);
+  }
+  const wide = { ...state, meta: { ...state.meta, issuerSealDisplayWidthMm: 30,
+    issuerSeal: { dataUrl: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAIAAADwyuo0AAAACXBIWXMAAA7EAAAOxAGVKw4bAAAAC0lEQVQImWNgwAUAABoAAaQ3efYAAAAASUVORK5CYII=' } } };
+  assert.equal((await account.invoices({}, wide)).status, 201);
   for (const width of [5, 21, 30]) {
     const invoice = { ...state, meta: { ...state.meta, issuerSealDisplayWidthMm: width } };
     const saved = await account.invoices({}, invoice);

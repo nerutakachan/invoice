@@ -8,6 +8,12 @@
  * - Electron環境: OS標準の印刷ダイアログを起動（Chromiumエラー画面の発生を回避）
  */
 function dispatchInvoicePrint() {
+  const sealError = typeof getQaSealPrintError === 'function' && typeof appState !== 'undefined'
+    ? getQaSealPrintError(appState.meta) : '';
+  if (sealError) {
+    window.alert(sealError);
+    return;
+  }
   // Electron環境（メインプロセス / プリロード経由）かどうかを判定
   const isElectron = typeof process !== 'undefined' && process.versions && !!process.versions.electron 
                      || /electron/i.test(navigator.userAgent);

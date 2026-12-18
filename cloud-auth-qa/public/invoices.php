@@ -38,10 +38,10 @@ function qaInvoiceScalarFields(stdClass $record): bool
     return true;
 }
 
-function validateQaInvoiceImage(mixed $image): void
+function validateQaInvoiceImage(mixed $image): ?array
 {
     if ($image === null || $image === '') {
-        return;
+        return null;
     }
     $prefix = 'data:image/png;base64,';
     if (!$image instanceof stdClass || count(get_object_vars($image)) !== 1 ||
@@ -73,6 +73,7 @@ function validateQaInvoiceImage(mixed $image): void
     if (@imagecreatefromstring($bytes) === false) {
         throw new InvalidArgumentException('PNG画像を読み込めませんでした。');
     }
+    return $size;
 }
 
 function validateQaInvoiceState(mixed $state): void
@@ -83,11 +84,14 @@ function validateQaInvoiceState(mixed $state): void
     }
     $meta = clone $state->meta;
     validateQaInvoiceImage($meta->issuerLogo ?? null);
-    validateQaInvoiceImage($meta->issuerSeal ?? null);
+    $sealSize = validateQaInvoiceImage($meta->issuerSeal ?? null);
     if (property_exists($meta, 'issuerSealDisplayWidthMm')) {
         $widthMm = $meta->issuerSealDisplayWidthMm;
         if (!is_int($widthMm) || $widthMm < 5 || $widthMm > 30) {
             throw new InvalidArgumentException('印影の表示幅は5〜30mmの整数で指定してください。');
+        }
+        if ($sealSize !== null && $widthMm * $sealSize[1] > 30 * $sealSize[0]) {
+            throw new InvalidArgumentException('印影の高さは30mmまでです。表示幅または切り抜き範囲を調整してください。');
         }
     }
     if (($meta->issuerSeal ?? null) instanceof stdClass) {
