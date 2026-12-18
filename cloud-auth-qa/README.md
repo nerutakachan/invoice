@@ -93,6 +93,8 @@
 
 印影の乗算表示はWeb版とElectron版の共通帳票に適用します。検証サーバーでの差し替え対象は `app/js/preview/preview.js`、`app/js/issuer/issuer-image.js`、`app/css/invoice/document.css` です。透過PNGと白背景PNGを使用でき、既存の画像・幅・高さ・容量の検査を適用します。
 
+2026-12-18の利用者報告により、印影関連の変更をスターサーバーの検証環境に配置し、手動確認の範囲で問題がなかったことを確認しています。実機プリンターでの物理寸法・色再現性とElectronのmm指定は今後の確認・開発項目です。詳細は [PROGRESS.md](../PROGRESS.md) と [ROADMAP.md](../ROADMAP.md) を参照してください。
+
 POSTでIDを省略すると新規保存し、IDを指定すると本人の同じ1件を上書きします。一覧は新規登録が新しい順に50件ずつ表示し、画像データを含めません。取得や上書きではセッションのアカウントIDも検索条件に含め、別アカウントと存在しない請求書には同じ `404` を返します。
 
 ローカルの結合テストでは一時DBに `schema.sql` と `qa-invoices.sql` を順に適用します。一時ドキュメントルートの `invoice-cloud-auth-qa/` に `public/` の中身、同階層の `app/` に共通HTML・JS・CSSを配置します。`php -S 127.0.0.1:8088 -t <一時ドキュメントルート>` で起動し、`INVOICE_CLOUD_QA_TEST_URL=http://127.0.0.1:8088/invoice-cloud-auth-qa/` を設定して `node --test cloud-auth-qa/qa-flows.cjs` を実行します。ブラウザーではAで入力・保存し、再読み込み後に一覧から開いて入力とプレビュー合計を比較します。Bの一覧にAの請求書が表示されないことも確認します。
