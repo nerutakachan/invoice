@@ -27,11 +27,23 @@ function handleCompanyChange(event) {
 	reader.readAsDataURL(file);
 }
 
+// Size the selected crop for the largest printed image at 600 dpi.
+// This policy is independent of the invoice's current display size.
+function renderIssuerCroppedPng(property, width, height, renderPng) {
+	const maxWidth = property === `logo` ? 750 : 709;
+	const maxHeight = property === `logo` ? 350 : 709;
+	const scale = Math.min(1, maxWidth / width, maxHeight / height);
+	return renderPng(Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale)));
+}
+
 function openImageCropper(dataUrl, property, fileName, issuer = getSelectedIssuer()) {
 	if (!issuer || issuer !== getSelectedIssuer() || !issuerImageFields.has(property)) return;
 	openImageCropperForTarget(dataUrl, property, fileName, {
 		isCurrent: () => issuer === getSelectedIssuer(),
 		canConfirm: () => !storageSaveInProgress,
+		renderCroppedPng(width, height, renderPng) {
+			return renderIssuerCroppedPng(property, width, height, renderPng);
+		},
 		onConfirm(crop) {
 			beginIssuerStorageEdit();
 			issuer[property] = { dataUrl: crop.dataUrl, sourceDataUrl: dataUrl, name: fileName };
