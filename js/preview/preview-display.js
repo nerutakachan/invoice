@@ -66,7 +66,7 @@ function syncPreviewControlsFromState() {
 	const printLabel = document.getElementById(`print-btn-label`);
 	const printPageStyle = document.getElementById(`print-page-style`);
 	if (printLabel) {
-		printLabel.textContent = `${appState.paperSize}印刷 / PDF保存`;
+		printLabel.textContent = `${appState.paperSize}印刷`;
 	}
 	if (printPageStyle) {
 		const { printSize } = PAPER_DIMENSIONS[appState.paperSize];
