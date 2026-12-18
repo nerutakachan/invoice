@@ -87,6 +87,8 @@
 
 切り抜き確定時に表示用PNGが上限を超える場合、ブラウザーで選択範囲全体を縮小してから保存します。この変更の差し替え対象は、`public_html/invoice-cloud-auth-qa/app/` 配下の `js/invoice/cloud-invoices.js` と `js/issuer/issuer-image.js` です。
 
+印影のmm設定では `issuerSealDisplayWidthMm` を追加し、PHPが5〜30の整数を検証します。切り抜き時に350dpi相当を目標に縮小し、旧pxの請求書は従来の幅で表示します。この工程の差し替え対象は `app/index.html`、`app/js/invoice/cloud-invoices.js`、`app/js/preview/preview.js`、`app/css/invoice/document.css`、検証用直下の `invoices.php` です。
+
 POSTでIDを省略すると新規保存し、IDを指定すると本人の同じ1件を上書きします。一覧は新規登録が新しい順に50件ずつ表示し、画像データを含めません。取得や上書きではセッションのアカウントIDも検索条件に含め、別アカウントと存在しない請求書には同じ `404` を返します。
 
 ローカルの結合テストでは一時DBに `schema.sql` と `qa-invoices.sql` を順に適用します。一時ドキュメントルートの `invoice-cloud-auth-qa/` に `public/` の中身、同階層の `app/` に共通HTML・JS・CSSを配置します。`php -S 127.0.0.1:8088 -t <一時ドキュメントルート>` で起動し、`INVOICE_CLOUD_QA_TEST_URL=http://127.0.0.1:8088/invoice-cloud-auth-qa/` を設定して `node --test cloud-auth-qa/qa-flows.cjs` を実行します。ブラウザーではAで入力・保存し、再読み込み後に一覧から開いて入力とプレビュー合計を比較します。Bの一覧にAの請求書が表示されないことも確認します。

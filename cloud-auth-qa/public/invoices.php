@@ -84,6 +84,12 @@ function validateQaInvoiceState(mixed $state): void
     $meta = clone $state->meta;
     validateQaInvoiceImage($meta->issuerLogo ?? null);
     validateQaInvoiceImage($meta->issuerSeal ?? null);
+    if (property_exists($meta, 'issuerSealDisplayWidthMm')) {
+        $widthMm = $meta->issuerSealDisplayWidthMm;
+        if (!is_int($widthMm) || $widthMm < 5 || $widthMm > 30) {
+            throw new InvalidArgumentException('印影の表示幅は5〜30mmの整数で指定してください。');
+        }
+    }
     if (($meta->issuerSeal ?? null) instanceof stdClass) {
         $width = $meta->issuerSealDisplayWidth ?? null;
         if (!is_int($width) || $width < 16 || $width > 96) {

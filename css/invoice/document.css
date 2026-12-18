@@ -92,6 +92,24 @@
 	z-index: 1;
 	pointer-events: none;
 }
+.doc-representative-wrap.is-mm {
+	display: inline-flex;
+	align-items: center;
+	box-sizing: border-box;
+	max-width: 100%;
+	padding-right: calc(var(--issuer-seal-width) - 8px);
+	min-height: var(--issuer-seal-height);
+}
+.doc-representative-wrap.is-mm > span {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+.doc-representative-wrap.is-mm .doc-issuer-seal {
+	left: auto;
+	right: 0;
+	max-width: none;
+	max-height: none;
+}
 .doc-client-name {
 	display: flex;
 	align-items: baseline;

@@ -105,6 +105,35 @@ test('画像なし請求書を保存・取得でき、別のログインセッ�
   assert.equal((await b.invoices({}, { ...state, meta: { ...state.meta, issuerSeal: { dataUrl: 'data:image/png;base64,AA==' } } })).status, 422);
 });
 
+test('旧pxと新mmの印影幅を区別して保存・取得し、不正なmmを拒否する', async () => {
+  const account = browser();
+  const credentials = await register(account, '印影サイズ検証');
+  assert.equal((await account.request({ ...credentials, action: 'login' })).status, 303);
+  assert.equal((await account.request()).status, 200);
+  const state = {
+    meta: {
+      issuerSeal: { dataUrl: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAACXBIWXMAAA7EAAAOxAGVKw4bAAAAC0lEQVQImWNgQAYAAA4AAbGa6gYAAAAASUVORK5CYII=' },
+      issuerSealDisplayWidth: 56
+    },
+    items: [],
+    bundles: []
+  };
+  const legacy = await account.invoices({}, state);
+  assert.equal(legacy.status, 201);
+  assert.deepEqual((await account.invoices({ id: legacy.body.id })).body.appState, state);
+  for (const width of [5, 21, 30]) {
+    const invoice = { ...state, meta: { ...state.meta, issuerSealDisplayWidthMm: width } };
+    const saved = await account.invoices({}, invoice);
+    assert.equal(saved.status, 201);
+    assert.deepEqual((await account.invoices({ id: saved.body.id })).body.appState, invoice);
+  }
+  for (const width of [4, 31, 5.5, '21', null]) {
+    const invoice = { ...state, meta: { ...state.meta, issuerSealDisplayWidthMm: width } };
+    assert.equal((await account.invoices({ id: legacy.body.id }, invoice)).status, 422);
+  }
+  assert.deepEqual((await account.invoices({ id: legacy.body.id })).body.appState, state);
+});
+
 test('サーバー向けの設定なし・無効・不正・HTTPでは画面を開かない', t => {
   const root = mkdtempSync(join(realpathSync(tmpdir()), 'invoice-auth-hosted-test-'));
   t.after(() => {

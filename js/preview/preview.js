@@ -142,12 +142,18 @@ function buildPageHeaderHtml(pageIndex, totalPages, totals) {
 		: ``;
 	const sealImage = m.issuerSeal && m.issuerSeal.dataUrl ? getInvoicePreviewImageResult(m.issuerSeal.dataUrl, true) : null;
 	const sealWidth = Math.max(16, Math.min(96, Number(m.issuerSealDisplayWidth) || 32));
+	const sealWidthMm = m.issuerSealDisplayWidthMm;
+	const useMillimeters = Boolean(window.cloudAuthClient?.invoiceEndpoint && sealImage?.loaded && sealImage.transparent &&
+		Number.isInteger(sealWidthMm) && sealWidthMm >= 5 && sealWidthMm <= 30);
+	const sealStyle = useMillimeters
+		? `--issuer-seal-width:${sealWidthMm}mm;--issuer-seal-height:${sealWidthMm * sealImage.height / sealImage.width}mm`
+		: `--issuer-seal-width:${sealWidth}px`;
 	const sealHtml = sealImage && sealImage.loaded && sealImage.transparent
 		? `<img class="doc-issuer-seal" src="${escapeHtml(m.issuerSeal.dataUrl)}" width="${sealImage.width}" height="${sealImage.height}" alt="発行者印鑑">`
 		: ``;
 	const representativeText = String(m.representative || ``).trim();
 	const representativeRow = representativeText || sealHtml
-		? `<tr><th>代表者:</th><td><span class="doc-representative-wrap" style="--issuer-seal-width:${sealWidth}px"><span>${escapeHtml(m.representative || ``)}</span>${sealHtml}</span></td></tr>`
+		? `<tr><th>代表者:</th><td><span class="doc-representative-wrap${useMillimeters ? ` is-mm` : ``}" style="${sealStyle}"><span>${escapeHtml(m.representative || ``)}</span>${sealHtml}</span></td></tr>`
 		: ``;
 
 	if (pageIndex === 0) {
