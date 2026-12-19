@@ -209,7 +209,7 @@ function buildPageHeaderHtml(pageIndex, totalPages, totals) {
 								<tbody>
 									<tr><th>発行者</th><td>${escapeHtml(m.issuerName)}</td></tr>
 									${representativeRow}
-									<tr><th>連絡先住所</th><td>${m.postalCode ? `〒${escapeHtml(m.postalCode)}<br>` : ``}${escapeHtml(m.address)}</td></tr>
+									<tr><th>住所</th><td>${m.postalCode ? `〒${escapeHtml(m.postalCode)}<br>` : ``}${escapeHtml(m.address)}</td></tr>
 									<tr><th>電話番号</th><td>${escapeHtml(m.phone)}</td></tr>
 									<tr><th>登録番号</th><td>${escapeHtml(m.regNo)}</td></tr>
 								</tbody>
