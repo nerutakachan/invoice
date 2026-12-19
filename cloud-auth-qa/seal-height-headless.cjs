@@ -8,6 +8,7 @@ const http = require('node:http');
 const os = require('node:os');
 const { spawn } = require('node:child_process');
 const { test } = require('node:test');
+const { sealLayoutScenario, sealLayoutGeometry, compareSealLayout } = require('./seal-layout-fixture.cjs');
 
 const repo = path.join(__dirname, '..');
 const prefix = '/invoice-cloud-auth-qa/';
@@ -236,6 +237,41 @@ test('QA seal initial value, physical height, and print protection', { timeout: 
     const pdf = await send('Page.printToPDF', { printBackground: true, preferCSSPageSize: true });
     assert.ok(Buffer.from(pdf.data, 'base64').includes(Buffer.from('/Subtype /Image')));
   }
+  const layoutIssues = [];
+  const installLayoutFixture = () => run('window.sealLayoutGeometry = ' + sealLayoutGeometry.toString() + '; window.sealLayoutScenario = ' + sealLayoutScenario.toString());
+  const layoutArtifacts = process.env.INVOICE_LAYOUT_ARTIFACT_DIR;
+  const baselineCss = process.env.INVOICE_LAYOUT_BASELINE_CSS;
+  async function exportLayout(name) {
+    await send('Emulation.setEmulatedMedia', { media:'print' });
+    try {
+      const pdf = await send('Page.printToPDF', { printBackground:true, preferCSSPageSize:true });
+      fs.writeFileSync(path.join(layoutArtifacts, name + '.pdf'), Buffer.from(pdf.data, 'base64'));
+    } finally {
+      await send('Emulation.setEmulatedMedia', { media:'screen' });
+    }
+  }
+  await installLayoutFixture();
+  for (const paper of ['A4','B5']) {
+    const options = { paper, long:true, logo:true, count:80 };
+    const base = await run('sealLayoutScenario(' + JSON.stringify({ ...options, variant:'none' }) + ')');
+    for (const variant of ['5','21','30','tall','wide','legacy']) {
+      const current = await run('sealLayoutScenario(' + JSON.stringify({ ...options, variant }) + ')');
+      layoutIssues.push(...compareSealLayout(base, current, variant).map(issue => `${paper}/${variant}: ${issue}`));
+    }
+    if (layoutArtifacts) {
+      for (const scenario of [{ variant:'none' },{ variant:'5' },{ variant:'21' },{ variant:'30' },{ variant:'tall' },{ variant:'wide' },{ variant:'legacy' },{ variant:'30',long:true,logo:true,count:80 }]) {
+        await run('sealLayoutScenario(' + JSON.stringify({ paper,...scenario }) + ')');
+        await exportLayout(`web-after-${paper}-${scenario.count ? 'multiple' : scenario.variant}`);
+      }
+      if (baselineCss) {
+        const css = fs.readFileSync(baselineCss,'utf8');
+        await run('(()=>{const el=document.createElement("style");el.id="layout-baseline";el.textContent=' + JSON.stringify(css) + ';document.head.append(el)})()');
+        await run('sealLayoutScenario(' + JSON.stringify({ paper, variant:'30' }) + ')');
+        await exportLayout(`web-before-${paper}-30`);
+        await run('document.getElementById("layout-baseline").remove()');
+      }
+    }
+  }
   await send('Page.navigate', { url: 'http://127.0.0.1:' + server.address().port + '/invoice/' });
   await wait('location.pathname==="/invoice/" && typeof appState!=="undefined" && typeof printInvoice==="function"', 'simple web');
   assert.equal(await run('typeof window.cloudAuthClient'), 'undefined');
@@ -245,5 +281,13 @@ test('QA seal initial value, physical height, and print protection', { timeout: 
   assert.equal(await run('parseFloat(getComputedStyle(document.querySelector("#paper-frame .doc-issuer-seal")).width)'), 56);
   await run('window.print=()=>window.testPrinted=true;printInvoice()');
   await wait('window.testPrinted===true', 'simple print');
+  await installLayoutFixture();
+  for (const paper of ['A4','B5']) {
+    const options = { paper, long:true, logo:true };
+    const base = await run('sealLayoutScenario(' + JSON.stringify({ ...options, variant:'none' }) + ')');
+    const current = await run('sealLayoutScenario(' + JSON.stringify({ ...options, variant:'legacy' }) + ')');
+    layoutIssues.push(...compareSealLayout(base, current, 'legacy').map(issue => `Web簡易版/${paper}: ${issue}`));
+  }
+  assert.equal(layoutIssues.length, 0, layoutIssues.join('\n'));
 });
 

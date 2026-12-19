@@ -6,6 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { test } = require('node:test');
+const { sealLayoutScenario, sealLayoutGeometry, compareSealLayout } = require('../cloud-auth-qa/seal-layout-fixture.cjs');
 
 // Actual Electron renderer, Canvas, layout and PDF. Saved-data access and the
 // native print dialog are simulated here; durable IPC is covered separately.
@@ -206,6 +207,28 @@ test('Electron seal mm dimensions, height protection, legacy snapshots and prefe
         const blocked = await win.webContents.printToPDF({printBackground:true,preferCSSPageSize:true});
         assert.ok(blocked.subarray(0,4).equals(Buffer.from('%PDF')));
         assert.equal(blocked.includes(Buffer.from('/Subtype /Image')),false);
+        const artifactDir = process.env.INVOICE_LAYOUT_ARTIFACT_DIR;
+        if (artifactDir) {
+          const fs = require('node:fs');
+          const path = require('node:path');
+          const wc = win.webContents;
+          await wc.executeJavaScript('window.sealLayoutGeometry = ' + ${JSON.stringify(sealLayoutGeometry.toString())} + '; window.sealLayoutScenario = ' + ${JSON.stringify(sealLayoutScenario.toString())} + '; void 0');
+          for (const paper of ['A4','B5']) {
+            const run = () => wc.executeJavaScript('sealLayoutScenario('+JSON.stringify({paper,variant:'30'})+')');
+            const exportPdf = async name => {
+              const pdf = await wc.printToPDF({printBackground:true,preferCSSPageSize:true});
+              fs.writeFileSync(path.join(artifactDir,name+'.pdf'),pdf);
+            };
+            await run();
+            await exportPdf('electron-after-'+paper+'-30');
+            if (process.env.INVOICE_LAYOUT_BASELINE_CSS) {
+              const key = await wc.insertCSS(fs.readFileSync(process.env.INVOICE_LAYOUT_BASELINE_CSS,'utf8'));
+              await run();
+              await exportPdf('electron-before-'+paper+'-30');
+              await wc.removeInsertedCSS(key);
+            }
+          }
+        }
       }
       await win.webContents.session.flushStorageData();
       console.log('RESULT:' + JSON.stringify(result));
@@ -224,4 +247,62 @@ test('Electron seal mm dimensions, height protection, legacy snapshots and prefe
   }
   assert.equal(boot(false).remembered, 15);
   assert.equal(boot(true).remembered, 15);
+});
+
+test('Electron issuer overlay preserves invoice geometry and page breaks at all seal sizes', { timeout: 150000 }, t => {
+  const root = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'invoice-layout-'));
+  t.after(() => {
+    assert.equal(fs.realpathSync(root), root);
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+  });
+  const artifactDir = process.env.INVOICE_LAYOUT_ARTIFACT_DIR;
+  const fixture = path.join(root, 'layout.cjs');
+  const page = path.resolve(__dirname, '..', 'index.html');
+  fs.writeFileSync(fixture, `
+    const {app, BrowserWindow} = require('electron');
+    const fs = require('node:fs');
+    const path = require('node:path');
+    app.setPath('userData', ${JSON.stringify(path.join(root, 'profile'))});
+    app.whenReady().then(async () => {
+      const win = new BrowserWindow({show:false, width:1440, height:1000, webPreferences:{backgroundThrottling:false}});
+      win.webContents.session.webRequest.onBeforeRequest({urls:['http://*/*','https://*/*']}, (_,cb)=>cb({cancel:true}));
+      await win.loadFile(${JSON.stringify(page)});
+      const wc = win.webContents;
+      await wc.executeJavaScript('window.electronAPI = {storage:{}}; window.sealLayoutGeometry = ' + ${JSON.stringify(sealLayoutGeometry.toString())} + '; window.sealLayoutScenario = ' + ${JSON.stringify(sealLayoutScenario.toString())} + '; void 0');
+      const artifacts = ${JSON.stringify(artifactDir || null)};
+      const results = [];
+      wc.debugger.attach('1.3');
+      const run = scenario => wc.executeJavaScript('sealLayoutScenario(' + JSON.stringify(scenario) + ')');
+      for (const paper of ['A4','B5']) {
+        for (const options of [{}, {long:true,logo:true}, {count:80,logo:true}, {emptyRepresentative:true}]) {
+          const name = options.emptyRepresentative ? 'empty-representative' : options.count ? 'multiple' : options.long ? 'long-logo' : 'standard';
+          const noSeal = await run({paper, variant:'none', ...options});
+          for (const variant of ['5','21','30','tall','wide','legacy']) {
+            const screen = await run({paper,variant,...options});
+            await wc.debugger.sendCommand('Emulation.setEmulatedMedia',{media:'print'});
+            const print = await wc.executeJavaScript('sealLayoutGeometry()');
+            await wc.debugger.sendCommand('Emulation.setEmulatedMedia',{media:''});
+            results.push({paper,name,variant,noSeal,screen,print});
+          }
+        }
+      }
+      if (artifacts) fs.writeFileSync(path.join(artifacts,'geometry.json'),JSON.stringify(results,null,2));
+      console.log('RESULT:'+JSON.stringify(results));
+      app.exit(0);
+    }).catch(error=>{console.error(error);app.exit(1);});
+  `);
+  const environment = { ...process.env };
+  delete environment.ELECTRON_RUN_AS_NODE;
+  const result = spawnSync(require('electron'), [fixture, '--disable-background-networking'], { env: environment, encoding: 'utf8', timeout: 135000, maxBuffer: 8 * 1024 * 1024, windowsHide: true });
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stderr + result.stdout.slice(0, 500));
+  const cases = JSON.parse(result.stdout.match(/^RESULT:(.+)$/m)[1]);
+  assert.equal(cases.length, 48);
+  const issues = cases.flatMap(({ paper, name, variant, noSeal, screen, print }) => {
+    const failures = compareSealLayout(noSeal, screen, variant);
+    const printIssues = compareSealLayout(screen, print, variant);
+    if (screen.seal && print.seal && ['x','y'].some(key => Math.abs(screen.seal[key]-print.seal[key])>1)) printIssues.push('印影の印刷位置が変化');
+    return [...failures, ...printIssues.map(message => '印刷: '+message)].map(message => `${paper}/${name}/${variant}: ${message}`);
+  });
+  assert.equal(issues.length, 0, issues.join('\n'));
 });
