@@ -264,6 +264,21 @@ function qaImageAsset(PDO $db, string $accountId, string $id): array
     return $asset;
 }
 
+function qaImageVersion(PDO $db, string $accountId, string $root, string $id): array
+{
+    $stmt = $db->prepare('SELECT id, kind, original_id, processed_id FROM invoice_qa_image_versions
+        WHERE account_id = CAST(? AS UNSIGNED) AND id = ?');
+    $stmt->execute([$accountId, $id]);
+    $version = $stmt->fetch(PDO::FETCH_ASSOC);
+    if ($version === false) qaImageFail(404, '画像が見つかりません。');
+    $original = qaImageAsset($db, $accountId, $version['original_id']);
+    $processed = qaImageAsset($db, $accountId, $version['processed_id']);
+    $directory = qaImageAccountDirectory($root, $accountId, false);
+    qaImageCheckFile($directory, $original);
+    qaImageCheckFile($directory, $processed);
+    return ['id' => $id, 'kind' => $version['kind'], 'original' => $original, 'processed' => $processed];
+}
+
 function qaImageRegisterAsset(PDO $db, string $accountId, string $directory, string $temporary, array $metadata, bool $original): array
 {
     $existing = qaImageSelectAsset($db, $accountId, 'sha256', $metadata['sha256']);
@@ -375,17 +390,7 @@ function handleQaImages(string $method, ?array $hostedConfig, ?string $hostedPub
             qaImageResponse(200, qaImageRegister($db, $accountId, $directory, $originalId, $kind));
         }
         if ($action === 'version') {
-            $stmt = $db->prepare('SELECT id, kind, original_id, processed_id FROM invoice_qa_image_versions
-                WHERE account_id = CAST(? AS UNSIGNED) AND id = ?');
-            $stmt->execute([$accountId, $id]);
-            $version = $stmt->fetch(PDO::FETCH_ASSOC);
-            if ($version === false) qaImageFail(404, '画像が見つかりません。');
-            $original = qaImageAsset($db, $accountId, $version['original_id']);
-            $processed = qaImageAsset($db, $accountId, $version['processed_id']);
-            $directory = qaImageAccountDirectory($root, $accountId, false);
-            qaImageCheckFile($directory, $original);
-            qaImageCheckFile($directory, $processed);
-            qaImageResponse(200, ['version' => ['id' => $id, 'kind' => $version['kind'], 'original' => $original, 'processed' => $processed]]);
+            qaImageResponse(200, ['version' => qaImageVersion($db, $accountId, $root, $id)]);
         }
         $asset = $action === 'hash' ? qaImageSelectAsset($db, $accountId, 'sha256', $hash) : qaImageAsset($db, $accountId, $id);
         if ($asset === null) qaImageFail(404, '画像が見つかりません。');

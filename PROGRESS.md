@@ -154,3 +154,11 @@ WindowsのPATH、主なプログラム・一時配置先、稼働中のプロセ
 ### 未対応課題：保存失敗時に以前の成功案内が残る
 
 前回のアプリヘッダー検証（HEADER-02）で、保存成功後に別の保存を失敗させると、`save-status-pill` は「保存に失敗しました」に更新されるが、`storage-startup-status` は直前の「管理用フォルダに保存しました。」を保持する既存動作を確認した。保存結果が一見矛盾するため、保存結果案内の更新・消去条件を整理する候補とする。今回の作業は記録のみで、修正・再検証は別途承認後とする。
+
+## Web請求書の画像参照（第5工程、2026-12-19）
+
+基準main・c3c0e2b（開始時差分なし、ローカルorigin/mainと一致）。検証用Webの新規画像登録・再切り抜きは共通600dpi加工を利用し、元画像を画像APIで検査・登録してから切り抜きを開く。加工済みPNGを別登録し、成功時に画面のDataURLと組IDを確定する。請求書JSONに保存する画像は {versionId} で、本人・用途・原画像/加工済みファイル整合性・印影幅と高さをPHPで検証する。開く際に組と加工済み画像を取得後に請求書を切り替え、再切り抜き時は保存済み原画像を使用する。旧Base64画像・寸法・請求書履歴と既存DB/画像を保持し、自動移行・自動削除はなし。失敗やキャンセルで未参照の画像が残る可能性は第4工程の設計どおり。新規参照方式では旧Base64の64 KiB・1,024px用縮小を行わず、画像APIの16 MiB・1,600万画素・メモリ予算、請求書JSONの256 KiB、旧Base64検査値は維持。表示幅変更は画像を再加工しない。Electron・Web簡易版の利用範囲、帳票とアプリヘッダー、DBスキーマは従来のまま。
+
+検証はPHP 8.4.29/MySQL 8.4.13.1/Node v26.14.0・既存の専用ローカル環境と専用Chrome/Electronプロファイルを使用。PHP2ファイルの構文チェック合格。追加QA-IMG-06・07は画像参照ID、64 KiB超加工PNG、過去請求書、旧Base64、所有者/用途/高さ/ファイル欠落時の保護。追加QA-IMG-WEB-01は実Chrome・PHP/DBで合成登録からログイン、ロゴ/印影登録、保存、再読み込み、原画像再切り抜き、印影幅変更、同じ1件の上書き、PDFを確認。WEB-01は実Chrome・模擬APIで画像取得/保存/登録失敗と下書き保護を拡張。対象19件の最終結果は合格19・失敗0・スキップ0（内訳: QA-01〜04 4件、QA-IMG-01〜07 7件、QA-IMG-WEB-01 1件、WEB-01 1件、HEADER-01/02 2件、IMG-01/02・SEAL-01/02 4件）。初回のChrome既定パス不一致は実行ファイル指定で回復、並行Electron起動のタイムアウト2件は直列再実行で合格。再読み込みテストの待機条件もページ更新を確認するよう修正し合格。対象外58件は再実行していない。
+
+実行コマンドはTESTING.md参照。API11件は Invoke-InvoiceQA.ps1、画像API7件は専用DBで node --test cloud-auth-qa/qa-images-flows.cjs、実Chrome結合は Invoke-InvoiceQA.ps1 -Tests qa-image-browser.cjs。WEB-01・HEADER-01/02は node --test cloud-auth-qa/seal-height-headless.cjs cloud-auth-qa/header-layout-headless.cjs（Chromeのパスを指定してWEB-01を単独再実行）、Electron画像・印影は node --test test/issuer-image.test.js test/seal-width.test.js test/storage-image-ipc.test.js（タイムアウト時は node --test --test-concurrency=1 test/issuer-image.test.js test/seal-width.test.js で再実行）。実PHP/DBのログは検証環境 runs/qa-20261219-213352-ff56d443/logs/qa-flows.cjs.log と runs/qa-20261219-213615-396384e0/logs/qa-images-flows.cjs.log、実Chrome/PHP/DBの最終ログは runs/qa-20261219-214200-4b61588f/logs/qa-image-browser.cjs.log。既存ローカル環境の起動スクリプトに -Tests 選択引数を追加して実Chrome結合テストの単独実行を確認した。通常のAPI11件実行の入口は従来どおり。PHP・MySQL停止と一時ドライブ解除を確認。実サーバーのGD対応・実際のメモリ/HTTP上限・負荷/ファイルシステム条件・スターサーバー配置、実機プリンターの寸法・色再現性は未確認。第6工程への着手、Gitコミット・同期、サーバー反映は行っていない。

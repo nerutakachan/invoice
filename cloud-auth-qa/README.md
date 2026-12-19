@@ -83,11 +83,11 @@
 | 共通の `index.html` | `public_html/invoice-cloud-auth-qa/app/index.html` |
 | `js/invoice/cloud-invoices.js`、`js/invoice/invoice-ui.js`、`js/issuer/issuer-image.js`、`js/settings/cloud-auth-client.js`、`js/settings/account-menu.js` | `public_html/invoice-cloud-auth-qa/app/` 配下に同じ相対パスで配置 |
 
-検証用PHPの `index.php?mode=invoices` はログインセッションと同セッションのCSRFトークンを確認します。保存は請求書 `appState` 1件をJSONで受け付けます（上限256 KiB）。ロゴ・印影は表示用PNGに限り、デコード後1点64 KiB、縦横それぞれ1,024pxまでです。画像のデコード検査にPHPのGD拡張を使うため、配置前にPNG読み込みを有効にしてください。画像付き保存でもテーブル定義は同じです。
+検証用PHPの `index.php?mode=invoices` はログインセッションと同セッションのCSRFトークンを確認します。保存は請求書 `appState` 1件をJSONで受け付けます（上限256 KiB）。従来のBase64形式のロゴ・印影は表示用PNGに限り、デコード後1点64 KiB、縦横それぞれ1,024pxまでです。第5工程の画像参照方式は後述を参照してください。画像のデコード検査にPHPのGD拡張を使うため、配置前にPNG読み込みを有効にしてください。画像付き保存でもテーブル定義は同じです。
 
-切り抜き確定時に表示用PNGが上限を超える場合、ブラウザーで選択範囲全体を縮小してから保存します。この変更の差し替え対象は、`public_html/invoice-cloud-auth-qa/app/` 配下の `js/invoice/cloud-invoices.js` と `js/issuer/issuer-image.js` です。
+第5工程以前の切り抜き確定では、表示用PNGが上限を超える場合にブラウザーで選択範囲全体を縮小してから保存していました。この変更の差し替え対象は、`public_html/invoice-cloud-auth-qa/app/` 配下の `js/invoice/cloud-invoices.js` と `js/issuer/issuer-image.js` です。
 
-印影のmm設定では `issuerSealDisplayWidthMm` を追加し、PHPが5〜30の整数を検証します。切り抜き時に350dpi相当を目標に縮小し、旧pxの請求書は従来の幅で表示します。この工程の差し替え対象は `app/index.html`、`app/js/invoice/cloud-invoices.js`、`app/js/preview/preview.js`、`app/css/invoice/document.css`、検証用直下の `invoices.php` です。
+印影のmm設定では `issuerSealDisplayWidthMm` を追加し、PHPが5〜30の整数を検証します。当時の切り抜きでは350dpi相当を目標に縮小しました。旧pxの請求書は従来の幅で表示します。この工程の差し替え対象は `app/index.html`、`app/js/invoice/cloud-invoices.js`、`app/js/preview/preview.js`、`app/css/invoice/document.css`、検証用直下の `invoices.php` です。
 
 初期値と印影高さ制限の修正では新mm形式の高さを30mm以内とし、上限超過の保存済み画像の印刷を保護します。差し替え対象は `app/js/invoice/cloud-invoices.js`、`app/js/preview/preview.js`、`app/js/output/print.js`、`app/css/output/print.css`、検証用直下の `invoices.php` です。ローカルのChrome回帰テストは `node --test cloud-auth-qa/seal-height-headless.cjs` で実行できます。既定パス以外のChromeを使う場合は `INVOICE_QA_CHROME` に実行ファイルを指定します。
 
@@ -103,7 +103,7 @@ POSTでIDを省略すると新規保存し、IDを指定すると本人の同じ
 
 ## Web画像ファイル管理基盤（第4工程）
 
-検証用URLの `index.php?mode=images` に独立したAPIを追加しました。現行の請求書保存、既存のBase64画像、共通画面は従来どおりです。画像管理APIを使用する前に以下を使い捨てのローカル環境で検証します。
+検証用URLの `index.php?mode=images` に独立したAPIを追加しました。第4工程では請求書保存、既存のBase64画像、共通画面を従来どおり使用しました。画像管理APIを使用する前に以下を使い捨てのローカル環境で検証します。
 
 1. PHP 8.2以降、PDO MySQL、GD（利用する画像形式を実際にデコードできること）、MySQL 8系を用意し、専用DBへ `schema.sql`、`qa-invoices.sql`、[qa-images.sql](qa-images.sql) を適用します。画像テーブルのSELECT・INSERT、原画像フラグのUPDATE、登録アカウント行の `SELECT ... FOR UPDATE` に必要な権限を確認します。実障害の結合テストでは専用DBでTRIGGER権限も必要です。
 2. ドキュメントルート外の絶対パスに専用画像ディレクトリを作成し、PHP実行ユーザーだけが書き込める状態にします（POSIXではルート0700を推奨）。リンクや相対パス、公開領域の内部・祖先、存在しない保存先は拒否されます。同一ディレクトリ内のハードリンク、`fsync`、ファイルのアクセス制御が利用可能かを確認します。
@@ -144,3 +144,18 @@ node --test cloud-auth-qa/qa-images-flows.cjs
 ```
 
 テストは一時ファイル・PHPサーバー・セッションを自ら用意します。今回はPHP、MySQL/MariaDB環境が確認できず新規5件と既存のPHP結合4件は未実行です。スターサーバー固有のPHPメモリ・HTTP制限、GD形式対応、ファイルシステム機能、アクセス権と実際の負荷は未確認です。
+
+## Web請求書の画像参照（第5工程）
+
+検証用Webの新規登録・再切り抜きは、共通の600dpi相当の加工（印影709×709px、ロゴ750×350px以内、非拡大・縦横比・透過保持）を使用します。画像APIへ原画像をバイナリ送信してサーバー検査を済ませてから切り抜きを開き、加工PNGも個別に送信します。請求書JSONの issuerLogo / issuerSeal ごとに {"versionId":"<組のID>"} を入れます。表示幅は既存のmm/px項目を使用します。読み込み時は画像APIから本人の組情報・加工済みバイナリを取得してプレビューを復元し、原画像は再切り抜き時に取得します。旧Base64画像はそのまま保持し、原画像がない旧画像は元ファイルを選び直します。
+
+画像APIは第4工程の上限（16 MiB・1,600万画素とメモリ予算）を継続し、請求書JSONは256 KiB、旧Base64画像は64 KiB・1,024pxを維持します。新規参照画像はBase64による容量縮小を必要としません。PHPは組の所有者・用途・ファイル整合性・印影高さを検査し、別アカウントのIDを拒否します。不完全な画像登録や請求書保存失敗時に既存請求書を変更しません。登録済みの未参照画像は自動削除しません。DBの追加変更は不要ですが、第4工程のqa-images.sql適用と公開領域外画像ディレクトリの設定が前提です。
+
+検証サーバーへの配置時は、既存のBASIC認証を維持し、検証用直下の images.php と invoices.php、app/index.html、app/js/settings/cloud-auth-client.js、app/js/invoice/cloud-image-client.js、app/js/invoice/cloud-invoices.js を同じ相対パスで揃えます。画像API設定とテーブルが未導入の場合は第4工程の配置手順も実施してください。今回はローカルのみで、実サーバーでの上限・負荷・ファイルシステム条件は未確認です。
+ローカル実PHP/DBのAPIテストは既存の常設環境で qa-flows.cjs（4件）と qa-images-flows.cjs（7件）を実行します。実Chrome・PHP・MySQLを通した画面結合テストは専用のローカルQAサーバーと専用DBに対して qa-image-browser.cjs を実行します。常設環境を使う場合は、PowerShell 7で以下のコマンドを実行すると起動、専用DB初期化、1件の画面テスト、停止が行われます。
+
+```powershell
+& 'D:\素材\請求書のソフト\ローカル検証環境\Invoke-InvoiceQA.ps1' -Tests 'qa-image-browser.cjs'
+```
+
+合成アカウントの登録、画面からのログイン、画像登録・新規保存、再読み込み、画像の組IDの確認、原画像再切り抜き、印影幅変更、上書き、PDF出力を実環境で確認します。Chromeの既定パスが異なる場合は INVOICE_QA_CHROME で指定してください。

@@ -40,6 +40,8 @@
 
 アプリヘッダーの配置検証で HEADER-01、HEADER-02 を独立のヘッドレススクリプトに追加した。既存63件と合わせた回帰対象は65件、PHP/DB独立9件を含む台帳は74件。実行は `node --test test/*.test.js cloud-auth-qa/seal-height-headless.cjs cloud-auth-qa/header-layout-headless.cjs`。
 
+第5工程では QA-IMG-06・07、QA-IMG-WEB-01を追加し、WEB-01を拡張した。回帰対象65件、独立PHP/DB 11件、実Chrome/PHP/DB 1件の台帳77件（親1件・子6件を含む、末端76件）。今回の対象19件は最終実行で全件合格。他の58件は再実行していない。詳細は [PROGRESS.md](PROGRESS.md) を参照。
+
 ### 実行コマンド
 
 ルートから PowerShell で実行する。Node.js は node:sqlite、node:test、JSON.rawJSON、WebSocket を使える環境（調査時 v26.14.0）。依存パッケージは package-lock.json に従ってインストール済みであること。Electron・Chromeの起動権限と一時フォルダーの書き込み権限が必要。
@@ -184,7 +186,9 @@ Chromeスクリプトの既定実行ファイルは C:\Program Files (x86)\Googl
 
 | ID | コード上のテスト名 | 分類・目的／期待結果 | ファイル・行／実行コマンド | 環境・方法 |
 | --- | --- | --- | --- | --- |
-| WEB-01 | QA seal initial value, physical height, and print protection | 印影・印刷。初期21mm・前回値/再読込、旧px・明示mm、30mm角350dpi相当、縦長拒否・幅変更・取消/不正値、旧白背景/透過/破損画像、警告と印刷停止、乗算/不透明度、ロゴ通常描画、A4/B5帳票内寸法とPDF画像、Web簡易版旧px/印刷呼出 | [seal-height-headless.cjs:94](cloud-auth-qa/seal-height-headless.cjs#L94) ／ node --test cloud-auth-qa/seal-height-headless.cjs | C・実Chrome/CDP、モックAPIの保存済みデータ。CSS計測・Page.printToPDFのPDFヘッダー/画像検査、window.print呼出模擬。90秒 |
+| WEB-01 | QA seal initial value, physical height, and print protection | 印影・印刷。初期21mm・前回値/再読込、旧px・明示mm、30mm最大709×709px（600dpi相当）、縦長拒否・幅変更・取消/不正値、旧白背景/透過/破損画像、警告と印刷停止、乗算/不透明度、ロゴ通常描画、A4/B5帳票内寸法とPDF画像、Web簡易版旧px/印刷呼出 | [seal-height-headless.cjs:104](cloud-auth-qa/seal-height-headless.cjs#L104) ／ node --test cloud-auth-qa/seal-height-headless.cjs | C・実Chrome/CDP、モックAPIの保存済みデータ。CSS計測・Page.printToPDFのPDFヘッダー/画像検査、window.print呼出模擬。90秒 |
+
+第5工程のWEB-01では同じ実Chromeと模擬画像APIを使い、ロゴ/印影の画像組ID、709×709px・750×350px以内の加工、保存・再読込・原画像再切り抜き、表示幅変更時の非再加工、原画像・加工画像登録失敗、JSON保存失敗、画像取得失敗時の下書き保持とPDFを追加確認する。
 
 WEB-01には共通の [seal-layout-fixture.cjs](cloud-auth-qa/seal-layout-fixture.cjs) による印影なしとの比較を追加した。検証用WebはA4/B5×5/21/30mm・縦長・横長・旧56pxの12条件（長い発行者情報、ロゴ、80明細）、Web簡易版はA4/B5旧56pxの2条件。共通fixtureは独立テストに数えない。
 
@@ -203,7 +207,7 @@ WEB-01には共通の [seal-layout-fixture.cjs](cloud-auth-qa/seal-layout-fixtur
 
 ## 4. 65件とは別の独立テスト・検証スクリプト
 
-### Web画像ファイル管理のPHP/DB結合テスト（5件）
+### Web画像ファイル管理のPHP/DB結合テスト（7件）
 
 第4工程で [qa-images-flows.cjs](cloud-auth-qa/qa-images-flows.cjs) を追加。既存の62件とPHP/DBの4件には含まれない。PHP 8.2以降、GD、PDO MySQLと使い捨てのローカルDBが必要。合成アカウント3件を登録し、一時ドキュメントルート、専用画像ディレクトリ、セッションで実PHPを起動する。障害テストはファイル衝突・ディレクトリ作成不能と対象アカウント限定のDBトリガーで再現する。実サーバーや実利用者DBは使用しない。
 
@@ -218,8 +222,18 @@ WEB-01には共通の [seal-layout-fixture.cjs](cloud-auth-qa/seal-layout-fixtur
 | QA-IMG-03 | 形式不一致、破損、16 MiB/1,600万画素の境界、約10MB、加工済みPNGの寸法、元画像を超える拡大を拒否 | 220 | P・合成バイナリと実GD |
 | QA-IMG-04 | ファイル配置失敗・DB登録失敗で該当の登録が確定せず、既存画像・旧請求書を保持、再試行可能 | 240 | P・実ファイル衝突、実DBトリガーによる障害 |
 | QA-IMG-05 | 公開領域内・相対パス・不存在・非正規パス・リンクを保存先として拒否 | 277 | P・PHP CLIと一時ディレクトリ |
+| QA-IMG-06 | 画像組IDのみの請求書保存・再取得・上書き、64 KiB超の加工PNG、元画像、過去請求書・旧Base64保持 | 294 | P・実PHP/DB/ファイル |
+| QA-IMG-07 | 別所有者・不正/不存在ID・用途違い・高さ超過・ファイル欠落の参照を拒否、保存済み請求書保持 | 326 | P・実PHP/DB/ファイル |
 
 第4工程時点では、この5件を含む台帳上の自動テストは71件（62件の回帰対象＋独立9件）。帳票レイアウト検証での1件追加後は72件。PHPの動的メモリ制限、実サーバーのGD形式対応、負荷・HTTP上限、ファイルシステムの保証、BASIC認証を含むHTTPS配置は追加確認が必要。
+
+### 実Chrome/PHP/DBの画像参照操作（1件）
+
+| ID | テスト名・目的／期待結果 | 対象・実行方法 |
+| --- | --- | --- |
+| QA-IMG-WEB-01 | 実ChromeとPHP/DBで画像参照を新規保存・再読込・再切り抜き・上書きする。合成登録・メニューからログイン、ロゴと印影登録、JSONの参照ID、元画像再取得、前回画像保持、表示幅変更、PDF内画像を検証 | [qa-image-browser.cjs:13](cloud-auth-qa/qa-image-browser.cjs#L13) ／ 実Chrome/CDP・PHP/MySQL・専用DB・合成画像。ファイル選択はDataTransferで模擬。 |
+
+専用ローカル環境で起動・初期化・単独実行・停止するコマンドは PowerShell 7 の `& 'D:\素材\請求書のソフト\ローカル検証環境\Invoke-InvoiceQA.ps1' -Tests 'qa-image-browser.cjs'`。ブラウザーと既存WEB-01のCDP接続・待機処理は browser-cdp.cjs を共用する。独立テストには数えない。
 
 ### PHP/DB連携の独立自動テスト（4件）
 
@@ -227,7 +241,7 @@ WEB-01には共通の [seal-layout-fixture.cjs](cloud-auth-qa/seal-layout-fixtur
 
 残存検証（63c6aa9）でも4件は未実行。2026-12-19（ae3f418）のローカル実行では4件すべて合格。QA-04はPHP CLIのみで実行できる。
 
-常設環境での実行（PowerShell 7、起動・DB初期化・9件実行・停止を一括実施）は `& 'D:\素材\請求書のソフト\ローカル検証環境\Invoke-InvoiceQA.ps1'`。個別操作・ログの場所は同フォルダーの README.md を参照。
+常設環境での実行（PowerShell 7、起動・DB初期化・API11件実行・停止を一括実施）は `& 'D:\素材\請求書のソフト\ローカル検証環境\Invoke-InvoiceQA.ps1'`。個別操作・ログの場所は同フォルダーの README.md を参照。
 
 実行条件は [cloud-auth-qa/README.md](cloud-auth-qa/README.md) のローカル結合テスト手順を参照。PHP 8.2以降、PDO MySQL・PNG検査にGD、一時MySQL/MariaDB、schema.sql と qa-invoices.sql を専用DBに適用し、環境変数で専用DBへの接続を設定する。テストは合成アカウントと請求書をDBに書き込むため、廃棄可能な専用DBを使用する（コードに登録データの終了時削除処理はない）。本番DBは使用しない。PHP CLI検査用には INVOICE_CLOUD_QA_PHP でPHPの実行ファイルを指定できる。INVOICE_CLOUD_QA_TEST_URL はHTTP・127.0.0.1に限定される。
 

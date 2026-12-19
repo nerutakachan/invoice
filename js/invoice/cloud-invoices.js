@@ -25,8 +25,8 @@
 	];
 	const pngPrefix = 'data:image/png;base64,';
 	const maxImageBytes = 64 * 1024;
-	const maxImageSide = 1024;
 	let csrf = null;
+	const imageClient = createCloudImageClient(window.cloudAuthClient.imageEndpoint, () => csrf);
 	let openedCloudInvoice = null;
 	let nextBefore = null;
 	let busy = false;
@@ -94,8 +94,20 @@
 	}
 
 	async function loadInvoice(id) {
+		const session = csrf;
+		const previous = appState;
+		const previousSnapshot = JSON.stringify(cloneInvoiceState(previous));
 		const { appState: saved } = await request({ id });
 		const state = hydrateSavedState(saved);
+		for (const { key, kind } of imageFields) {
+			const image = state.meta[key];
+			if (image && Object.hasOwn(image, 'versionId')) {
+				state.meta[key] = await imageClient.restore(session, image.versionId, kind);
+			}
+		}
+		if (session !== csrf || appState !== previous || JSON.stringify(cloneInvoiceState(previous)) !== previousSnapshot) {
+			throw new Error('編集中の請求書またはログイン状態が変わりました。');
+		}
 		applyInvoiceState(state, null);
 		openedCloudInvoice = { id, state };
 		status.textContent = '請求書を開きました。';
@@ -108,7 +120,8 @@
 			const snapshot = { ...baseline, meta: { ...baseline.meta } };
 			for (const { key } of imageFields) {
 				const image = snapshot.meta[key];
-				if (image) snapshot.meta[key] = { dataUrl: checkedPng(image.dataUrl) };
+				if (image?.versionId) snapshot.meta[key] = { versionId: image.versionId };
+				else if (image) snapshot.meta[key] = { dataUrl: checkedPng(image.dataUrl) };
 			}
 			if (snapshot.meta.issuerSeal) {
 				snapshot.meta.issuerSealDisplayWidth = Number(snapshot.meta.issuerSealDisplayWidth) || 32;
@@ -140,35 +153,6 @@
 		return dataUrl;
 	}
 
-	function renderCroppedPng(width, height, renderPng, targetWidth = width) {
-		const longestSide = Math.max(width, height);
-		function renderAt(size) {
-			const scale = size / longestSide;
-			return renderPng(Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale)));
-		}
-
-		const largestSize = Math.min(longestSide, maxImageSide, Math.floor(longestSide * targetWidth / width));
-		const largestPng = renderAt(largestSize);
-		if (pngByteLength(largestPng) <= maxImageBytes) return largestPng;
-
-		// Try larger versions again after finding a fit. Each attempt uses the same crop.
-		let smallest = 1;
-		let largest = largestSize - 1;
-		let bestPng;
-		while (smallest <= largest) {
-			const size = Math.floor((smallest + largest) / 2);
-			const candidate = renderAt(size);
-			if (pngByteLength(candidate) <= maxImageBytes) {
-				bestPng = candidate;
-				smallest = size + 1;
-			} else {
-				largest = size - 1;
-			}
-		}
-		if (!bestPng) throw new Error('画像を64 KiB以内に縮小できませんでした。');
-		return bestPng;
-	}
-
 	function initialSealWidth(meta) {
 		return initialSealWidthMm(meta.issuerSealDisplayWidthMm, meta.issuerSealDisplayWidth, Boolean(meta.issuerSeal?.dataUrl), sealWidthPreference);
 	}
@@ -190,6 +174,7 @@
 		sealWidthNote.textContent = sealWidthNote.hidden ? '' : '旧形式の表示幅を保持しています。mm単位で変更するには表示幅を確定してください。';
 		for (const { kind, key } of imageFields) {
 			document.getElementById(`cloud-invoice-${kind}-remove`).hidden = !appState.meta[key];
+			document.getElementById(`cloud-invoice-${kind}-recrop`).hidden = !appState.meta[key]?.versionId;
 		}
 		imageStatus.textContent = '';
 	}
@@ -197,15 +182,10 @@
 	for (const { kind, key, label } of imageFields) {
 		const input = document.getElementById(`cloud-invoice-${kind}`);
 		const remove = document.getElementById(`cloud-invoice-${kind}-remove`);
+		const recrop = document.getElementById(`cloud-invoice-${kind}-recrop`);
 		let selection = 0;
-		input.addEventListener('change', () => {
-			const file = input.files[0];
-			input.value = '';
-			if (!csrf || !file) return;
-			if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
-				imageStatus.textContent = 'PNG、JPEG、WebPの画像を選んでください。';
-				return;
-			}
+		async function selectImage(file, existing) {
+			if (!csrf || busy) return;
 			if (kind === 'seal' && !validSealWidthMm(sealWidth.valueAsNumber)) {
 				imageStatus.textContent = '印影の表示幅は5〜30mmの整数で指定してください。';
 				sealWidth.focus();
@@ -216,36 +196,60 @@
 			const token = ++selection;
 			const isCurrent = () => csrf === session && appState === state && selection === token &&
 				!document.getElementById('meta-modal-backdrop').hidden;
-			const reader = new FileReader();
 			const showError = message => { if (isCurrent()) imageStatus.textContent = message; };
-			reader.onerror = () => showError('画像を読み込めませんでした。');
-			reader.onload = () => {
+			try {
+				// Validate the original on the server before decoding it for the crop UI.
+				const original = existing ? await imageClient.original(session, existing.versionId, kind) :
+					{ id: await imageClient.registerOriginal(session, file), dataUrl: await imageClient.dataUrl(file) };
 				if (!isCurrent()) return;
-				openImageCropperForTarget(String(reader.result), kind, file.name, {
+				let confirmedWidth;
+				openImageCropperForTarget(original.dataUrl, kind, file?.name || label, {
 					isCurrent,
+					canConfirm: () => !busy,
 					onError: showError,
 					renderCroppedPng(width, height, renderPng) {
-						if (kind !== 'seal') return renderCroppedPng(width, height, renderPng);
-						const widthMm = readSealWidth();
-						const error = sealHeightError(widthMm, width, height);
+						if (kind !== 'seal') return renderIssuerCroppedPng(kind, width, height, renderPng);
+						confirmedWidth = readSealWidth();
+						const error = sealHeightError(confirmedWidth, width, height);
 						if (error) throw new Error(error);
-						const targetWidth = Math.ceil(widthMm / 25.4 * 350);
-						// Round pixel dimensions within the validated physical height limit.
-						return renderCroppedPng(width, height, (w, h) =>
-							renderPng(w, Math.min(h, Math.floor(30 * w / widthMm))), targetWidth);
+						return renderIssuerCroppedPng(kind, width, height, (w, h) => {
+							const outputError = sealHeightError(confirmedWidth, w, h);
+							if (outputError) throw new Error(outputError);
+							return renderPng(w, h);
+						});
 					},
-					onConfirm(crop) {
-						const width = kind === 'seal' ? readSealWidth() : null;
-						state.meta[key] = { dataUrl: checkedPng(crop.dataUrl) };
-						if (kind === 'seal') confirmSealWidth(state.meta, width);
+					async onConfirm(crop) {
+						const registered = await imageClient.register(session, kind, original.id, crop.dataUrl);
+						if (!isCurrent()) throw new Error('編集中の請求書またはログイン状態が変わりました。');
+						state.meta[key] = registered;
+						if (kind === 'seal') confirmSealWidth(state.meta, confirmedWidth);
 						syncImageControls(kind !== 'seal');
 						imageStatus.textContent = label + 'を請求書に反映しました。';
 						paginateAndRenderInvoice();
 						scheduleSave();
 					}
 				});
-			};
-			reader.readAsDataURL(file);
+			} catch (error) {
+				showError(error.message);
+			}
+		}
+		input.addEventListener('change', () => {
+			const file = input.files[0];
+			input.value = '';
+			if (!file || !csrf) return;
+			if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
+				imageStatus.textContent = 'PNG、JPEG、WebPの画像を選んでください。';
+				return;
+			}
+			if (file.size > 16 * 1024 * 1024) {
+				imageStatus.textContent = '原画像は現在の画像登録上限16 MiBまでです。';
+				return;
+			}
+			void selectImage(file, null);
+		});
+		recrop.addEventListener('click', () => {
+			const image = appState.meta[key];
+			if (image?.versionId) void selectImage(null, image);
 		});
 		remove.addEventListener('click', () => {
 			if (!csrf) return;

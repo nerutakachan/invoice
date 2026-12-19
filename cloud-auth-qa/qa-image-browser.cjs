@@ -1,0 +1,123 @@
+'use strict';
+
+// Real Chrome + PHP + disposable loopback DB. Requires the configured QA server.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { randomUUID } = require('node:crypto');
+const { spawn } = require('node:child_process');
+const { test } = require('node:test');
+const { waitFor, connect } = require('./browser-cdp.cjs');
+
+test('実ChromeとPHP/DBで画像参照を新規保存・再読込・再切り抜き・上書きする', { timeout: 90000 }, async t => {
+  assert.equal(process.env.INVOICE_CLOUD_QA_IMAGE_TEST_DB, '1');
+  const base = new URL(process.env.INVOICE_CLOUD_QA_TEST_URL);
+  assert.equal(base.protocol, 'http:');
+  assert.equal(base.hostname, '127.0.0.1');
+  assert.equal(base.pathname, '/invoice-cloud-auth-qa/');
+  const endpoint = new URL('index.php', base);
+  const initial = await fetch(endpoint + '?mode=session');
+  assert.equal(initial.status, 200);
+  const csrf = (await initial.json()).csrf;
+  const cookie = initial.headers.getSetCookie()[0].split(';')[0];
+  const email = 'browser-image-' + randomUUID() + '@example.test';
+  const password = randomUUID();
+  const registered = await fetch(endpoint, { method: 'POST', headers: { Cookie: cookie }, redirect: 'manual',
+    body: new URLSearchParams({ action: 'register', display_name: '合成画像ブラウザー', email, password, csrf }) });
+  assert.equal(registered.status, 303);
+
+  const directory = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'invoice-real-image-browser-'));
+  const profile = path.join(directory, 'chrome');
+  const chrome = spawn(process.env.INVOICE_QA_CHROME || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+    ['--headless', '--disable-gpu', '--disable-background-networking', '--no-first-run', '--user-data-dir=' + profile,
+      '--remote-debugging-port=0', 'about:blank'], { stdio: 'ignore', windowsHide: true });
+  let browser;
+  t.after(async () => {
+    browser?.close();
+    if (chrome.exitCode === null && !chrome.killed) {
+      const stopped = new Promise(resolve => chrome.once('exit', resolve));
+      chrome.kill();
+      await stopped;
+    }
+    assert.equal(fs.realpathSync(directory), directory);
+    fs.rmSync(directory, { recursive: true, force: true, maxRetries: 5 });
+  });
+  await waitFor(() => fs.existsSync(path.join(profile, 'DevToolsActivePort')), 'Chrome');
+  const port = fs.readFileSync(path.join(profile, 'DevToolsActivePort'), 'utf8').split(/\r?\n/)[0];
+  const tabs = await (await fetch('http://127.0.0.1:' + port + '/json/list')).json();
+  browser = await connect(tabs.find(tab => tab.type === 'page'));
+  const { run, send } = browser;
+  const element = id => 'document.getElementById(' + JSON.stringify(id) + ')';
+  const click = id => run(element(id) + '.click()');
+  const wait = (expression, label) => waitFor(() => run(expression), label);
+  await send('Network.enable');
+  await send('Network.setBlockedURLs', { urls: ['https://*/*'] });
+  await send('Page.navigate', { url: new URL('app/', base).href });
+  await wait('typeof appState!=="undefined"&&typeof cloudAuthClient!=="undefined"', 'QA page');
+  await click('open-account-menu');
+  await wait('[...document.querySelectorAll("#account-menu-items button")].some(b=>b.textContent==="ログイン"&&!b.disabled)', 'login available');
+  await run('[...document.querySelectorAll("#account-menu-items button")].find(b=>b.textContent==="ログイン").click()');
+  // Synthetic credentials are used only in the dedicated browser profile.
+  await run('(()=>{const f=document.getElementById("cloud-login-form");f.elements.email.value=' + JSON.stringify(email) +
+    ';f.elements.password.value=' + JSON.stringify(password) + ';f.requestSubmit()})()');
+  await wait('!'+element('cloud-invoice-save')+'.hidden&&'+element('account-menu-button-label')+'.textContent==="合成画像ブラウザー"', 'logged in');
+  await click('cloud-invoice-new');
+  await run('appState.meta.subject="実PHP画像参照"');
+  await click('open-meta-modal-btn');
+  await run(element('cloud-invoice-seal-width')+'.value="21"');
+  for (const kind of ['logo', 'seal']) {
+    await run('(async()=>{const c=document.createElement("canvas");c.width=1000;c.height='+(kind==='logo'?500:1000)+
+      ';const ctx=c.getContext("2d");ctx.fillStyle="#b00000";ctx.fillRect(100,100,300,300);const blob=await new Promise(r=>c.toBlob(r,"image/png"));const dt=new DataTransfer();dt.items.add(new File([blob],"synthetic.png",{type:"image/png"}));const input='+element('cloud-invoice-'+kind)+';input.files=dt.files;input.dispatchEvent(new Event("change",{bubbles:true}))})()');
+    await wait('Boolean(document.querySelector("[data-crop-confirm]"))', kind + ' crop');
+    await run('document.querySelector("[data-crop-confirm]").click()');
+    await wait('!document.querySelector("[data-crop-confirm]")', kind + ' registered');
+  }
+  const initialImages = await run('({logo:appState.meta.issuerLogo,seal:appState.meta.issuerSeal})');
+  await run('closeMetaModal()');
+  await click('cloud-invoice-save');
+  await wait(element('cloud-invoice-status')+'.textContent.includes("新規保存しました")', 'saved');
+  async function api(mode, params = {}) {
+    return run('(async()=>{const s=await cloudAuthClient.getSession();const u=new URL('+JSON.stringify(endpoint.href)+
+      ');u.search=new URLSearchParams('+JSON.stringify({ mode, ...params })+');const r=await fetch(u,{headers:{"X-Invoice-CSRF":s.csrf}});if(!r.ok)throw Error("API "+r.status);return r.json()})()');
+  }
+  const saved = (await api('invoices')).invoices;
+  assert.equal(saved.length, 1);
+  const id = saved[0].id;
+  const first = (await api('invoices', { id })).appState;
+  assert.deepEqual(first.meta.issuerLogo, { versionId: initialImages.logo.versionId });
+  assert.deepEqual(first.meta.issuerSeal, { versionId: initialImages.seal.versionId });
+  const original = (await api('images', { action: 'version', id: initialImages.seal.versionId })).version.original;
+  assert.equal(original.width, 1000);
+  await run('window.fixtureBeforeReload=true');
+  await send('Page.reload');
+  await wait('typeof appState!=="undefined"&&!window.fixtureBeforeReload&&!'+element('cloud-invoice-save')+'.hidden', 'reloaded session');
+  await click('open-cloud-invoices');
+  await wait(element('cloud-invoice-list')+'.textContent.includes("実PHP画像参照")', 'list');
+  await run('document.querySelector("#cloud-invoice-list button").click()');
+  await wait('appState.meta.subject==="実PHP画像参照"', 'loaded');
+  assert.deepEqual(await run('({logo:appState.meta.issuerLogo,seal:appState.meta.issuerSeal})'), initialImages);
+  await wait('Boolean(document.querySelector("#paper-frame .doc-issuer-logo")&&document.querySelector("#paper-frame .doc-issuer-seal"))', 'preview');
+  const pdf = await send('Page.printToPDF', { printBackground: true, preferCSSPageSize: true });
+  assert.ok(Buffer.from(pdf.data, 'base64').includes(Buffer.from('/Subtype /Image')));
+  await click('open-meta-modal-btn');
+  await click('cloud-invoice-seal-recrop');
+  await wait('Boolean(document.querySelector("[data-crop-confirm]"))', 'recrop original');
+  await run('(()=>{const z=document.querySelector("[data-crop-zoom]");z.value="30";z.dispatchEvent(new Event("input"));document.querySelector("[data-crop-confirm]").click()})()');
+  await wait('!document.querySelector("[data-crop-confirm]")', 'recropped');
+  const newRef = await run('appState.meta.issuerSeal.versionId');
+  assert.notEqual(newRef, initialImages.seal.versionId);
+  assert.deepEqual((await api('images', { action: 'version', id: newRef })).version.original, original);
+  await run(element('cloud-invoice-seal-width')+'.value="15"');
+  await click('cloud-invoice-seal-width-confirm');
+  await wait('appState.meta.issuerSealDisplayWidthMm===15', 'width changed');
+  assert.equal(await run('appState.meta.issuerSeal.versionId'), newRef);
+  await run('closeMetaModal()');
+  await click('cloud-invoice-save');
+  await wait(element('cloud-invoice-status')+'.textContent.includes("上書き保存しました")', 'overwritten');
+  assert.equal((await api('invoices')).invoices.length, 1);
+  const updated = (await api('invoices', { id })).appState;
+  assert.deepEqual(updated.meta.issuerSeal, { versionId: newRef });
+  assert.equal(updated.meta.issuerSealDisplayWidthMm, 15);
+  assert.equal((await api('images', { action: 'version', id: initialImages.seal.versionId })).version.id, initialImages.seal.versionId);
+});

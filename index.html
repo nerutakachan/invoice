@@ -526,9 +526,11 @@
               <label for="cloud-invoice-logo">ロゴ画像</label>
               <input id="cloud-invoice-logo" type="file" accept="image/png,image/jpeg,image/webp">
               <button id="cloud-invoice-logo-remove" type="button" class="btn btn-secondary btn-sm" hidden>ロゴを外す</button>
+              <button id="cloud-invoice-logo-recrop" type="button" class="btn btn-secondary btn-sm" hidden>ロゴを切り抜き直す</button>
               <label for="cloud-invoice-seal">印影画像</label>
               <input id="cloud-invoice-seal" type="file" accept="image/png,image/jpeg,image/webp">
               <button id="cloud-invoice-seal-remove" type="button" class="btn btn-secondary btn-sm" hidden>印影を外す</button>
+              <button id="cloud-invoice-seal-recrop" type="button" class="btn btn-secondary btn-sm" hidden>印影を切り抜き直す</button>
               <label for="cloud-invoice-seal-width">印影の表示幅（mm）</label>
               <input id="cloud-invoice-seal-width" type="number" min="5" max="30" step="1" value="21" required class="carbon-input">
               <button id="cloud-invoice-seal-width-confirm" type="button" class="btn btn-secondary btn-sm" disabled>表示幅を確定</button>
@@ -960,6 +962,7 @@
   <script src="js/settings/product-key.js"></script>
   <script src="js/settings/environment-settings.js"></script>
   <script src="js/settings/cloud-auth-client.js"></script>
+  <script src="js/invoice/cloud-image-client.js"></script>
   <script src="js/invoice/cloud-invoices.js"></script>
   <script src="js/settings/account-menu.js"></script>
   <script src="js/settings/storage-settings.js"></script>

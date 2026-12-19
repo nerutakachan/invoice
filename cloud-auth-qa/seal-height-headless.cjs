@@ -7,31 +7,63 @@ const path = require('node:path');
 const http = require('node:http');
 const os = require('node:os');
 const { spawn } = require('node:child_process');
+const { createHash } = require('node:crypto');
 const { test } = require('node:test');
 const { sealLayoutScenario, sealLayoutGeometry, compareSealLayout } = require('./seal-layout-fixture.cjs');
+const { waitFor, connect } = require('./browser-cdp.cjs');
 
 const repo = path.join(__dirname, '..');
 const prefix = '/invoice-cloud-auth-qa/';
 const storageKey = 'invoice-cloud-auth-qa:lastSealWidthMm';
-const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
-async function waitFor(check, label) {
-  let last;
-  for (let i = 0; i < 100; i++) {
-    try { if (await check()) return; } catch (error) { last = error; }
-    await pause(100);
-  }
-  throw new Error('Timed out: ' + label + (last ? ' (' + last.message + ')' : ''));
-}
 
 function invoice(subject, meta = {}) {
   return { meta: { subject, issuerSealDisplayWidth: 32, ...meta }, items: [], bundles: [] };
 }
 
 function fixtureServer(records) {
-  return http.createServer((req, res) => {
+  const assets = new Map(), versions = new Map();
+  const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://127.0.0.1');
     if (url.pathname === prefix + 'index.php') {
       res.setHeader('Content-Type', 'application/json');
+      const mode = url.searchParams.get('mode');
+      const id = url.searchParams.get('id');
+      const action = url.searchParams.get('action');
+      if (mode === 'images') {
+        const reject = () => { res.writeHead(503).end(JSON.stringify({ error: '合成画像通信失敗' })); };
+        if (server.fail === action) return reject();
+        if (req.method === 'POST') {
+          const chunks = [];
+          for await (const chunk of req) chunks.push(chunk);
+          const bytes = Buffer.concat(chunks);
+          const assetId = createHash('sha256').update(bytes).digest('hex').slice(0,32);
+          const asset = { id: assetId, mime: req.headers['content-type'], byteLength: bytes.length };
+          assets.set(assetId, { asset, bytes });
+          if (action === 'original') return res.end(JSON.stringify({ asset }));
+          const original = assets.get(url.searchParams.get('originalId'))?.asset;
+          if (!original) return reject();
+          const kind = url.searchParams.get('kind');
+          const versionId = createHash('sha256').update(original.id + asset.id + kind).digest('hex').slice(0,32);
+          const version = { id: versionId, kind, original, processed: asset };
+          versions.set(versionId, version);
+          return res.end(JSON.stringify({ version }));
+        }
+        if (action === 'version' && versions.has(id)) return res.end(JSON.stringify({ version: versions.get(id) }));
+        if (action === 'content' && assets.has(id)) {
+          const entry = assets.get(id);
+          res.setHeader('Content-Type', entry.asset.mime);
+          return res.end(entry.bytes);
+        }
+        return reject();
+      }
+      if (mode === 'invoices' && req.method === 'POST') {
+        const chunks = [];
+        for await (const chunk of req) chunks.push(chunk);
+        if (server.fail === 'save') return res.writeHead(503).end(JSON.stringify({ error: '合成保存失敗' }));
+        const savedId = id || String(records.size + 100);
+        records.set(savedId, JSON.parse(Buffer.concat(chunks).toString()));
+        return res.end(JSON.stringify({ id: savedId }));
+      }
       const result = url.searchParams.get('mode') === 'session'
         ? { displayName: 'Seal fixture', csrf: 'synthetic', error: '' }
         : url.searchParams.has('id') ? { appState: records.get(url.searchParams.get('id')) }
@@ -50,32 +82,9 @@ function fixtureServer(records) {
     res.setHeader('Content-Type', { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8' }[path.extname(file)]);
     fs.createReadStream(file).pipe(res);
   });
-}
-
-async function connect(tab) {
-  const socket = new WebSocket(tab.webSocketDebuggerUrl);
-  await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject; });
-  let sequence = 0;
-  const pending = new Map();
-  socket.onmessage = event => {
-    const message = JSON.parse(event.data);
-    const callback = pending.get(message.id);
-    if (callback) {
-      pending.delete(message.id);
-      if (message.error) callback.reject(new Error(message.error.message)); else callback.resolve(message.result);
-    }
-  };
-  const send = (method, params = {}) => new Promise((resolve, reject) => {
-    const id = ++sequence;
-    pending.set(id, { resolve, reject });
-    socket.send(JSON.stringify({ id, method, params }));
-  });
-  async function run(expression) {
-    const result = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
-    if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description || result.exceptionDetails.text);
-    return result.result.value;
-  }
-  return { send, run, close: () => socket.close() };
+  server.assets = assets;
+  server.versions = versions;
+  return server;
 }
 
 function syntheticPng(width, height, whiteBackground = false) {
@@ -137,13 +146,22 @@ test('QA seal initial value, physical height, and print protection', { timeout: 
     await wait('appState!==window.fixturePreviousState && appState.meta.subject===' + JSON.stringify(subject), 'opened');
     await run('waitForInvoicePagination()');
   }
-  async function crop(w, h, expected, cancel = false, white = false) {
+  async function crop(w, h, expected, cancel = false, white = false, kind = 'seal') {
     const image = await getImage(w, h, white);
-    await run('(async()=>{const blob=await (await fetch(' + JSON.stringify(image) + ')).blob();const dt=new DataTransfer();dt.items.add(new File([blob],"fixture.png",{type:"image/png"}));const input=document.getElementById("cloud-invoice-seal");input.files=dt.files;input.dispatchEvent(new Event("change",{bubbles:true}));})()');
+    await run('(async()=>{const blob=await (await fetch(' + JSON.stringify(image) + ')).blob();const dt=new DataTransfer();dt.items.add(new File([blob],"fixture.png",{type:"image/png"}));const input=document.getElementById(' + JSON.stringify('cloud-invoice-' + kind) + ');input.files=dt.files;input.dispatchEvent(new Event("change",{bubbles:true}));})()');
+    if (expected === 'original-error') {
+      await wait(element('cloud-invoice-image-status')+'.textContent.includes("合成画像通信失敗")', 'original registration error');
+      assert.equal(await run('Boolean(document.querySelector("[data-crop-confirm]"))'), false);
+      return;
+    }
     await wait('Boolean(document.querySelector("[data-crop-confirm]"))', 'crop');
     await run('document.querySelector("[data-crop-' + (cancel ? 'cancel' : 'confirm') + ']").click()');
     if (expected === 'reject') {
       assert.match(await run('document.querySelector("[data-crop-error]").textContent'), /高さは30mmまで/);
+      await run('document.querySelector("[data-crop-cancel]").click()');
+    }
+    if (expected === 'registration-error') {
+      await wait('document.querySelector("[data-crop-error]").textContent.includes("合成画像通信失敗")', 'registration error');
       await run('document.querySelector("[data-crop-cancel]").click()');
     }
     await wait('!document.querySelector("[data-crop-confirm]")', 'crop closed');
@@ -154,11 +172,11 @@ test('QA seal initial value, physical height, and print protection', { timeout: 
   await wait('typeof appState!=="undefined"&&!'+element('open-cloud-invoices')+'.hidden', 'QA');
   await openInvoice('Empty legacy'); await openMeta();
   assert.equal(await value(), '21'); assert.equal(await remembered(), null);
-  await setWidth(30); await crop(1000, 1000, 'accept');
+  await setWidth(30); await crop(1200, 1200, 'accept');
   assert.equal(await current(), 30); assert.equal(await remembered(), '30');
   const square = await run('appState.meta.issuerSeal.dataUrl');
   const squareSize = await run('(async()=>{const i=new Image();i.src=appState.meta.issuerSeal.dataUrl;await i.decode();return [i.width,i.height]})()');
-  assert.deepEqual(squareSize, [414, 414]);
+  assert.deepEqual(squareSize, [709, 709]);
   await setWidth(29); await crop(200, 400, 'reject', false, true);
   assert.equal(await current(), 30); assert.equal(await remembered(), '30');
   assert.equal(await run('appState.meta.issuerSeal.dataUrl'), square);
@@ -237,6 +255,81 @@ test('QA seal initial value, physical height, and print protection', { timeout: 
     const pdf = await send('Page.printToPDF', { printBackground: true, preferCSSPageSize: true });
     assert.ok(Buffer.from(pdf.data, 'base64').includes(Buffer.from('/Subtype /Image')));
   }
+  // Exercise the browser's reference transport with a synthetic image API.
+  await run('setInvoiceBaseline()');
+  await click('cloud-invoice-new');
+  await run('appState.meta.subject="Reference fixture"');
+  await openMeta();
+  await setWidth(21);
+  await crop(1200, 1200, 'accept');
+  await crop(1200, 600, 'accept', false, true, 'logo');
+  const logoRef = await run('appState.meta.issuerLogo.versionId');
+  const logoData = await run('appState.meta.issuerLogo.dataUrl');
+  assert.deepEqual(await run('(async()=>{const i=new Image();i.src=appState.meta.issuerLogo.dataUrl;await i.decode();return [i.width,i.height]})()'), [700,350]);
+  const firstRef = await run('appState.meta.issuerSeal.versionId');
+  const firstData = await run('appState.meta.issuerSeal.dataUrl');
+  const firstVersion = server.versions.get(firstRef);
+  assert.ok(firstVersion);
+  const originalCount = server.assets.size;
+  await setWidth(15); await confirm();
+  await wait('appState.meta.issuerSealDisplayWidthMm===15', 'reference width');
+  assert.equal(await run('appState.meta.issuerSeal.versionId'), firstRef);
+  assert.equal(await run('appState.meta.issuerSeal.dataUrl'), firstData);
+  assert.equal(server.assets.size, originalCount);
+  server.fail = 'original';
+  await crop(300, 300, 'original-error');
+  assert.equal(await run('appState.meta.issuerSeal.versionId'), firstRef);
+  server.fail = 'processed';
+  await crop(300, 300, 'registration-error');
+  server.fail = null;
+  assert.equal(await run('appState.meta.issuerSeal.versionId'), firstRef);
+  await run('closeMetaModal()');
+  const oldCount = records.size;
+  await click('cloud-invoice-save');
+  await wait(element('cloud-invoice-status')+'.textContent.includes("新規保存しました")', 'reference save');
+  assert.equal(records.size, oldCount + 1);
+  const [savedId, snapshot] = [...records].find(([, record]) => record.meta.subject === 'Reference fixture');
+  assert.deepEqual(snapshot.meta.issuerSeal, { versionId: firstRef });
+  assert.deepEqual(snapshot.meta.issuerLogo, { versionId: logoRef });
+  await run('window.fixtureBeforeReload=true');
+  await send('Page.reload');
+  await wait('typeof appState!=="undefined"&&!window.fixtureBeforeReload&&!'+element('open-cloud-invoices')+'.hidden', 'reference reload');
+  await openInvoice('Reference fixture');
+  assert.equal(await run('appState.meta.issuerSeal.dataUrl'), firstData);
+  assert.equal(await run('appState.meta.issuerLogo.dataUrl'), logoData);
+  assert.equal(await current(), 15);
+  await wait('Boolean(document.querySelector("#paper-frame .doc-issuer-seal"))', 'reference preview');
+  const referencePdf = await send('Page.printToPDF', { printBackground: true, preferCSSPageSize: true });
+  assert.ok(Buffer.from(referencePdf.data, 'base64').includes(Buffer.from('/Subtype /Image')));
+  await openMeta();
+  await click('cloud-invoice-seal-recrop');
+  await wait('Boolean(document.querySelector("[data-crop-confirm]"))', 'original recrop');
+  await run('(()=>{const z=document.querySelector("[data-crop-zoom]");z.value="20";z.dispatchEvent(new Event("input"));document.querySelector("[data-crop-confirm]").click()})()');
+  await wait('!document.querySelector("[data-crop-confirm]")', 'reference recrop saved');
+  const newRef = await run('appState.meta.issuerSeal.versionId');
+  assert.notEqual(newRef, firstRef);
+  assert.equal(server.versions.get(newRef).original.id, firstVersion.original.id);
+  await run('closeMetaModal()');
+  server.fail = 'save';
+  await click('cloud-invoice-save');
+  await wait(element('cloud-invoice-status')+'.textContent.includes("合成保存失敗")', 'reference save failure');
+  assert.equal(await run('appState.meta.issuerSeal.versionId'), newRef);
+  assert.equal(await run('getInvoiceIsDirty()'), true);
+  assert.deepEqual(records.get(savedId).meta.issuerSeal, { versionId: firstRef });
+  server.fail = null;
+  await click('cloud-invoice-save');
+  await wait(element('cloud-invoice-status')+'.textContent.includes("上書き保存しました")', 'reference overwrite');
+  assert.equal(records.size, oldCount + 1);
+  assert.deepEqual(records.get(savedId).meta.issuerSeal, { versionId: newRef });
+  assert.ok(server.versions.has(firstRef));
+  // A failed image retrieval must leave the current invoice intact.
+  server.fail = 'content';
+  await click('open-cloud-invoices');
+  await wait(element('cloud-invoice-list')+'.textContent.includes("Reference fixture")', 'reference list');
+  await run('[...document.querySelectorAll("#cloud-invoice-list button")].find(b=>b.closest(".invoice-list-item").textContent.includes("Reference fixture")).click()');
+  await wait(element('cloud-invoice-status')+'.textContent.includes("合成画像通信失敗")', 'reference read failure');
+  assert.equal(await run('appState.meta.issuerSeal.versionId'), newRef);
+  server.fail = null;
   const layoutIssues = [];
   const installLayoutFixture = () => run('window.sealLayoutGeometry = ' + sealLayoutGeometry.toString() + '; window.sealLayoutScenario = ' + sealLayoutScenario.toString());
   const layoutArtifacts = process.env.INVOICE_LAYOUT_ARTIFACT_DIR;

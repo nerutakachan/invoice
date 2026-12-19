@@ -76,15 +76,34 @@ function validateQaInvoiceImage(mixed $image): ?array
     return $size;
 }
 
-function validateQaInvoiceState(mixed $state): void
+function validateQaInvoiceImageReference(mixed $image, string $kind, PDO $db, string $accountId, ?array $hostedConfig): ?array
+{
+    if (!$image instanceof stdClass || !property_exists($image, 'versionId')) {
+        return validateQaInvoiceImage($image);
+    }
+    if (count(get_object_vars($image)) !== 1 || !is_string($image->versionId) ||
+        !preg_match('/\A[0-9a-f]{32}\z/', $image->versionId)) {
+        throw new InvalidArgumentException('画像の参照情報が不正です。');
+    }
+    require_once __DIR__ . '/images.php';
+    $root = qaImageDirectory($hostedConfig === null ? getenv('INVOICE_CLOUD_QA_IMAGE_DIRECTORY') :
+        ($hostedConfig['image_storage_directory'] ?? null), $hostedConfig === null ? null : dirname(__DIR__));
+    $version = qaImageVersion($db, $accountId, $root, $image->versionId);
+    if ($version['kind'] !== $kind) {
+        throw new InvalidArgumentException('画像の用途が一致しません。');
+    }
+    return [$version['processed']['width'], $version['processed']['height']];
+}
+
+function validateQaInvoiceState(mixed $state, PDO $db, string $accountId, ?array $hostedConfig): void
 {
     if (!($state instanceof stdClass) || !(($state->meta ?? null) instanceof stdClass) ||
         !is_array($state->items ?? null) || !is_array($state->bundles ?? null)) {
         throw new InvalidArgumentException('請求書データの形式が不正です。');
     }
     $meta = clone $state->meta;
-    validateQaInvoiceImage($meta->issuerLogo ?? null);
-    $sealSize = validateQaInvoiceImage($meta->issuerSeal ?? null);
+    validateQaInvoiceImageReference($meta->issuerLogo ?? null, 'logo', $db, $accountId, $hostedConfig);
+    $sealSize = validateQaInvoiceImageReference($meta->issuerSeal ?? null, 'seal', $db, $accountId, $hostedConfig);
     if (property_exists($meta, 'issuerSealDisplayWidthMm')) {
         $widthMm = $meta->issuerSealDisplayWidthMm;
         if (!is_int($widthMm) || $widthMm < 5 || $widthMm > 30) {
@@ -163,8 +182,9 @@ function handleQaInvoices(string $method, ?array $hostedConfig): never
             if (strlen($body) > $maxBytes) {
                 qaInvoiceResponse(413, ['error' => '請求書データが保存できるサイズを超えています。']);
             }
-            validateQaInvoiceState(json_decode($body, false, 16, JSON_THROW_ON_ERROR));
             $db = qaDatabase($hostedConfig);
+            if ($id !== null) findQaInvoice($db, $accountId, $id);
+            validateQaInvoiceState(json_decode($body, false, 16, JSON_THROW_ON_ERROR), $db, $accountId, $hostedConfig);
             if ($id !== null) {
                 $stmt = $db->prepare(
                     'UPDATE invoice_qa_invoices SET app_state = ? WHERE account_id = CAST(? AS UNSIGNED) AND id = CAST(? AS UNSIGNED)'
@@ -209,6 +229,8 @@ function handleQaInvoices(string $method, ?array $hostedConfig): never
         qaInvoiceResponse(422, ['error' => $exception->getMessage()]);
     } catch (JsonException) {
         qaInvoiceResponse(422, ['error' => '請求書データのJSONが不正です。']);
+    } catch (QaImageError $exception) {
+        qaInvoiceResponse($exception->status, ['error' => $exception->getMessage()]);
     } catch (PDOException) {
         qaInvoiceResponse(503, ['error' => '検証用の請求書保存先を利用できません。']);
     }

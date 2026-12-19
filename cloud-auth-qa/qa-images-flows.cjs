@@ -290,3 +290,61 @@ test('Web画像の保存ルートは公開領域内・相対パス・不正設�
   `, [modulePath, publicRoot, images, alias]);
   assert.equal(result, 'ok');
 });
+
+test('請求書は画像の組IDを保存し、上書きと再取得でも過去の画像を保持する', async () => {
+  const logoSource = (await expectJson(await a.image('original', {}, png(750, 350, null)), 200)).asset;
+  const logoBytes = png(500, 250, null);
+  assert.ok(logoBytes.length > 64 * 1024);
+  const logo = (await expectJson(await a.image('processed', { originalId: logoSource.id, kind: 'logo' }, logoBytes), 200)).version;
+  const snapshot = { meta: { subject: '画像参照', issuerLogo: { versionId: logo.id },
+    issuerSeal: { versionId: processed.id }, issuerSealDisplayWidth: 32, issuerSealDisplayWidthMm: 21 }, items: [], bundles: [] };
+  const save = (state, id) => a.request({ mode: 'invoices', ...(id ? { id } : {}) }, JSON.stringify(state), 'application/json');
+  const read = id => a.request({ mode: 'invoices', id });
+  const id = (await expectJson(await save(snapshot), 201)).id;
+  const historyId = (await expectJson(await save(snapshot), 201)).id;
+  const stored = sql('SELECT app_state FROM invoice_qa_invoices WHERE id = ?', [id])[0].app_state;
+  assert.deepEqual(JSON.parse(stored), snapshot);
+  assert.deepEqual((await expectJson(await read(id), 200)).appState, snapshot);
+  const list = await expectJson(await a.request({ mode: 'invoices' }), 200);
+  assert.ok(list.invoices.some(row => row.id === id));
+  assert.ok(!JSON.stringify(list).includes(processed.id));
+  const newCrop = png(4, 5, 44);
+  const recropped = (await expectJson(await a.image('processed', { originalId: original.id, kind: 'seal' }, newCrop), 200)).version;
+  const changed = structuredClone(snapshot);
+  changed.meta.issuerSeal.versionId = recropped.id;
+  changed.meta.issuerSealDisplayWidthMm = 15;
+  assert.equal((await expectJson(await save(changed, id), 200)).id, id);
+  assert.deepEqual((await expectJson(await read(id), 200)).appState, changed);
+  assert.deepEqual((await expectJson(await a.image('version', { id: processed.id }), 200)).version, processed);
+  assert.deepEqual(Buffer.from(await (await a.image('content', { id: original.id })).arrayBuffer()), originalBytes);
+  assert.deepEqual(Buffer.from(await (await a.image('content', { id: recropped.processed.id })).arrayBuffer()), newCrop);
+  assert.deepEqual((await expectJson(await read(historyId), 200)).appState, snapshot);
+  assert.deepEqual(Buffer.from(await (await a.image('content', { id: logo.processed.id })).arrayBuffer()), logoBytes);
+  assert.deepEqual((await expectJson(await read(invoiceId), 200)).appState, invoiceState);
+});
+
+test('請求書の画像参照は所有者・用途・高さ・ファイルを検証し、不正な上書きを拒否する', async () => {
+  const state = { meta: { issuerSeal: { versionId: processed.id }, issuerSealDisplayWidth: 32,
+    issuerSealDisplayWidthMm: 21 }, items: [], bundles: [] };
+  const save = (client, snapshot, id) => client.request({ mode: 'invoices', ...(id ? { id } : {}) }, JSON.stringify(snapshot), 'application/json');
+  const id = (await expectJson(await save(a, state), 201)).id;
+  assert.equal((await save(b, state)).status, 404);
+  assert.equal((await save(b, state, id)).status, 404);
+  assert.equal((await b.request({ mode: 'invoices', id })).status, 404);
+  for (const [image, mm, status] of [
+    [{ versionId: '../invalid' }, 21, 422],
+    [{ versionId: processed.id, dataUrl: 'invalid' }, 21, 422],
+    [{ versionId: '0'.repeat(32) }, 21, 404],
+    [{ versionId: processed.id }, 30, 422]
+  ]) {
+    const invalid = { ...state, meta: { ...state.meta, issuerSeal: image, issuerSealDisplayWidthMm: mm } };
+    assert.equal((await save(a, invalid, id)).status, status);
+  }
+  assert.equal((await save(a, { ...state, meta: { issuerLogo: { versionId: processed.id } } }, id)).status, 422);
+  const file = path.join(ownerDirectory(), processed.processed.sha256 + '.bin');
+  const moved = file + '.test-moved';
+  fs.renameSync(file, moved);
+  try { assert.equal((await save(a, state, id)).status, 503); }
+  finally { fs.renameSync(moved, file); }
+  assert.deepEqual((await expectJson(await a.request({ mode: 'invoices', id }), 200)).appState, state);
+});
