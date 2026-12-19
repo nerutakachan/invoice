@@ -5,6 +5,7 @@
 - 本書は現在リポジトリに存在するテストコードの台帳。確定仕様は [SPECIFICATION.md](SPECIFICATION.md)、実行実績と残件は [PROGRESS.md](PROGRESS.md)、開発順序は [ROADMAP.md](ROADMAP.md)、作業規則は [AGENTS.md](AGENTS.md) を参照する。
 - 2026-12-19棚卸し。作業フォルダー D:/素材/請求書のソフト/invoice、main、コミット 7bf8bb7（Electron版の画像専用IPCへの分離）。開始時に未コミット差分なし、ローカルの origin/main より1コミット先行。今回の棚卸しはコード確認のみで再実行していない。
 - 第2工程の合格記録は2026-12-19、基準コミット 7fe7699 からの実装差分、60件合格。第3工程は2026-12-19、基準コミット 7bf8bb7 からの作業差分で62件合格（親1件、子6件、その他55件）。PHP/DBの独立4件は実行環境を確認できず未実行。第1工程のGemini第三者検証は保留中。
+- 第4工程は2026-12-19、基準コミット 30b153f からの作業差分で同じ既存62件を再実行し全件合格（失敗・スキップ0）。追加したPHP/DB結合5件と従来の独立4件は実行環境がなく未実行。
 - 実行結果は対象コミット、日時、実行条件、件数、合否、失敗・未確認項目を伴って記録する。合成データ、一時フォルダー、専用プロファイルを使う。
 - テストIDは本書で割り当てた固定ID。実際のテスト名・ファイル・宣言行と対応させる。1テスト内で複数の条件を検証していても件数を増やさない。Nodeの実行結果にカウントされる親子テストは親と子を区別する。
 - 以下の「目的／期待結果」はコード中のアサーションが対象とする範囲。合格記録があっても、模擬した処理、実サーバー・実機などの確認範囲を混同しない。
@@ -44,7 +45,7 @@ node --test test/*.test.js cloud-auth-qa/seal-height-headless.cjs
 node --test test/storage-areas.test.js
 ~~~
 
-Chromeスクリプトの既定実行ファイルは C:\Program Files (x86)\Google\Chrome\Application\chrome.exe。利用環境に合わせて INVOICE_QA_CHROME を指定する。通常の npm test は名前規則に合う test/ のファイルを自動探索するコマンド。今回その実行件数を再取得していない。QAの2つの .cjs は明示指定する。
+Chromeスクリプトの既定実行ファイルは C:\Program Files (x86)\Google\Chrome\Application\chrome.exe。利用環境に合わせて INVOICE_QA_CHROME を指定する。通常の npm test は名前規則に合う test/ のファイルを自動探索するコマンド。今回その実行件数を再取得していない。QAの3つの .cjs は明示指定する。
 
 ### 対象環境と検証方法の凡例
 
@@ -174,6 +175,22 @@ Chromeスクリプトの既定実行ファイルは C:\Program Files (x86)\Googl
 | WEB-01 | QA seal initial value, physical height, and print protection | 印影・印刷。初期21mm・前回値/再読込、旧px・明示mm、30mm角350dpi相当、縦長拒否・幅変更・取消/不正値、旧白背景/透過/破損画像、警告と印刷停止、乗算/不透明度、ロゴ通常描画、A4/B5帳票内寸法とPDF画像、Web簡易版旧px/印刷呼出 | [seal-height-headless.cjs:94](cloud-auth-qa/seal-height-headless.cjs#L94) ／ node --test cloud-auth-qa/seal-height-headless.cjs | C・実Chrome/CDP、モックAPIの保存済みデータ。CSS計測・Page.printToPDFのPDFヘッダー/画像検査、window.print呼出模擬。90秒 |
 
 ## 4. 62件とは別の独立テスト・検証スクリプト
+
+### Web画像ファイル管理のPHP/DB結合テスト（5件）
+
+第4工程で [qa-images-flows.cjs](cloud-auth-qa/qa-images-flows.cjs) を追加。既存の62件とPHP/DBの4件には含まれない。PHP 8.2以降、GD、PDO MySQLと使い捨てのローカルDBが必要。合成アカウント3件を登録し、一時ドキュメントルート、専用画像ディレクトリ、セッションで実PHPを起動する。障害テストはファイル衝突・ディレクトリ作成不能と対象アカウント限定のDBトリガーで再現する。実サーバーや実利用者DBは使用しない。
+
+実行は使い捨てDBに `schema.sql`、`qa-invoices.sql`、`qa-images.sql` を順に適用し、READMEのローカルDB設定と明示的な `INVOICE_CLOUD_QA_IMAGE_TEST_DB=1` を設定した上で `node --test cloud-auth-qa/qa-images-flows.cjs`。第4工程ではPHPとDB環境が確認できないため5件とも未実行。Nodeの構文チェックのみ実施。
+
+| ID | テスト名・目的／期待結果 | 宣言行 | 環境・方法 |
+| --- | --- | ---: | --- |
+| QA-IMG-01 | 原画像・加工済みPNGの登録、バイナリ取得、SHA-256と組の保持、同一所有者の重複防止、別所有者の別登録 | 174 | P・実PHP/DB/ファイル |
+| QA-IMG-02 | 未ログイン、CSRF不正、別所有者のID/ハッシュ・組・参照、不正IDと直接URLを拒否 | 199 | P・合成セッション、実HTTP/DB |
+| QA-IMG-03 | 形式不一致、破損、16 MiB/1,600万画素の境界、約10MB、加工済みPNGの寸法、元画像を超える拡大を拒否 | 220 | P・合成バイナリと実GD |
+| QA-IMG-04 | ファイル配置失敗・DB登録失敗で該当の登録が確定せず、既存画像・旧請求書を保持、再試行可能 | 240 | P・実ファイル衝突、実DBトリガーによる障害 |
+| QA-IMG-05 | 公開領域内・相対パス・不存在・非正規パス・リンクを保存先として拒否 | 277 | P・PHP CLIと一時ディレクトリ |
+
+この5件を含めると台帳上の自動テストは71件（62件の回帰対象＋独立9件）。PHPの動的メモリ制限、実サーバーのGD形式対応、負荷・HTTP上限、ファイルシステムの保証、BASIC認証を含むHTTPS配置は追加確認が必要。
 
 ### PHP/DB連携の独立自動テスト（4件）
 

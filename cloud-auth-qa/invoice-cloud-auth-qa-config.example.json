@@ -3,5 +3,6 @@
   "host": "localhost",
   "database": "SERVER_ID_invoice_cloud_auth_qa",
   "username": "",
-  "password": ""
+  "password": "",
+  "image_storage_directory": ""
 }

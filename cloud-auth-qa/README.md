@@ -100,3 +100,47 @@
 POSTでIDを省略すると新規保存し、IDを指定すると本人の同じ1件を上書きします。一覧は新規登録が新しい順に50件ずつ表示し、画像データを含めません。取得や上書きではセッションのアカウントIDも検索条件に含め、別アカウントと存在しない請求書には同じ `404` を返します。
 
 ローカルの結合テストでは一時DBに `schema.sql` と `qa-invoices.sql` を順に適用します。一時ドキュメントルートの `invoice-cloud-auth-qa/` に `public/` の中身、同階層の `app/` に共通HTML・JS・CSSを配置します。`php -S 127.0.0.1:8088 -t <一時ドキュメントルート>` で起動し、`INVOICE_CLOUD_QA_TEST_URL=http://127.0.0.1:8088/invoice-cloud-auth-qa/` を設定して `node --test cloud-auth-qa/qa-flows.cjs` を実行します。ブラウザーではAで入力・保存し、再読み込み後に一覧から開いて入力とプレビュー合計を比較します。Bの一覧にAの請求書が表示されないことも確認します。
+
+## Web画像ファイル管理基盤（第4工程）
+
+検証用URLの `index.php?mode=images` に独立したAPIを追加しました。現行の請求書保存、既存のBase64画像、共通画面は従来どおりです。画像管理APIを使用する前に以下を使い捨てのローカル環境で検証します。
+
+1. PHP 8.2以降、PDO MySQL、GD（利用する画像形式を実際にデコードできること）、MySQL 8系を用意し、専用DBへ `schema.sql`、`qa-invoices.sql`、[qa-images.sql](qa-images.sql) を適用します。画像テーブルのSELECT・INSERT、原画像フラグのUPDATE、登録アカウント行の `SELECT ... FOR UPDATE` に必要な権限を確認します。実障害の結合テストでは専用DBでTRIGGER権限も必要です。
+2. ドキュメントルート外の絶対パスに専用画像ディレクトリを作成し、PHP実行ユーザーだけが書き込める状態にします（POSIXではルート0700を推奨）。リンクや相対パス、公開領域の内部・祖先、存在しない保存先は拒否されます。同一ディレクトリ内のハードリンク、`fsync`、ファイルのアクセス制御が利用可能かを確認します。
+3. ローカルでは `INVOICE_CLOUD_QA_IMAGE_DIRECTORY` に上記の絶対パスを指定します。承認後にスターサーバーで検証する場合は、従来の公開領域外 `invoice-cloud-auth-qa-config.json` の `image_storage_directory` に、実際に確認した専用の絶対パスを設定します。設定見本は空欄です。設定なし・不正の場合は画像APIだけが503で停止します。公開領域内に画像は置きません。
+4. 後日の配置対象はBASIC認証を維持した `public_html/invoice-cloud-auth-qa/` の `index.php` と `images.php`、既存の `invoices.php`・`style.css`。SQLは専用DBに対して手動実行し、テスト・設定見本は手元に保管します。公開用 `/invoice/auth/` に画像APIは提供しません。サーバーへの反映は今回未実施です。
+
+保存先の構造は次のとおりです。ID、ハッシュ、ファイルパスを利用者の入力から組み立てることはありません。
+
+```text
+<設定済みの専用画像ディレクトリ>/
+  account-<セッションのアカウントID>/
+    <SHA-256>.bin
+    .upload-<ランダム値>   (登録処理中のみ)
+```
+
+`invoice_qa_image_assets` は画像ID、所有者、SHA-256、MIME、バイト数、幅・高さ、原画像登録の有無を管理します。同一所有者と同一ハッシュの組は一意です。`invoice_qa_image_versions` は組のID、所有者、原画像ID、加工済み画像ID、用途（logo/seal）を持ち、複合外部キーで両画像の所属を一致させます。画像本体はファイルに分離し、PNG原画像と加工結果が同じ場合も同じバイト列を再利用します。
+
+全APIで既存セッションCookieと `mode=session` の応答で取得した `X-Invoice-CSRF` ヘッダーが必要です。画像登録は対応MIMEの生バイナリをPOST本文に送ります。
+
+| HTTP | `mode=images` に追加するクエリ | 結果 |
+| --- | --- | --- |
+| POST | `action=original` | 原画像の `asset` |
+| POST | `action=processed&originalId=<ID>&kind=logo` または `seal` | 原画像、加工済み画像、用途を含む `version` |
+| GET | `action=asset&id=<ID>` | `asset` の管理情報 |
+| GET | `action=hash&sha256=<64桁の小文字16進数>` | 本人の重複画像の `asset` |
+| GET | `action=version&id=<組のID>` | 同じ `version` |
+| GET | `action=content&id=<ID>` | 保存した画像のバイナリ |
+
+本人以外のID・ハッシュまたは不存在は404、未ログインは401、CSRF不正は403。形式・寸法・容量・実デコードを検査した一時ファイルを、SHA-256を用いて上書きせず配置します。登録は所有者ごとのDBトランザクションで確定します。DB失敗時に完全な未参照ファイルが残る可能性がありますが、DBの確定行がないため取得できず、同一画像の再試行で再利用します。ファイル・DBの既存データは保持します。削除API・自動削除は設けません。
+
+暫定上限は新規画像1点16 MiB・1,600万画素です。10MB程度の画像を想定しつつ、サーバー側ではElectronより小さなデコード予算を取ります。RGBA二面分を8バイト/画素として見積もり、192 MiBまたはPHP `memory_limit` の小さい方から現在使用量、作業余裕16 MiB、圧縮画像2面分を差し引きます。`post_max_size` が小さい場合は容量上限も下げます。加工済みPNGは印影709×709px、ロゴ750×350px以内です。GDによるPNG・JPEG・WebP・GIF・BMPの検査は実行環境の対応範囲に依存します。これは暫定的な予算であり、実環境の安全性や取り込み性能を保証する測定結果はありません。
+
+新規結合テストは使い捨てのループバックDBでのみ実行します。ローカルのDB環境変数を設定した後、リポジトリルートで以下を実行してください。合成データが残るため検証終了後は使い捨てDBを破棄してください。
+
+```powershell
+$env:INVOICE_CLOUD_QA_IMAGE_TEST_DB = '1'
+node --test cloud-auth-qa/qa-images-flows.cjs
+```
+
+テストは一時ファイル・PHPサーバー・セッションを自ら用意します。今回はPHP、MySQL/MariaDB環境が確認できず新規5件と既存のPHP結合4件は未実行です。スターサーバー固有のPHPメモリ・HTTP制限、GD形式対応、ファイルシステム機能、アクセス権と実際の負荷は未確認です。

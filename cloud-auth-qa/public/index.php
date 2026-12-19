@@ -123,6 +123,15 @@ if (($_GET['mode'] ?? null) === 'invoices') {
     handleQaInvoices($method, $hostedConfig);
 }
 
+if (($_GET['mode'] ?? null) === 'images') {
+    if (($deployment !== null && !$isHostedQa) ||
+        parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH) !== '/invoice-cloud-auth-qa/index.php') {
+        denyQaAccess();
+    }
+    require __DIR__ . '/images.php';
+    handleQaImages($method, $hostedConfig, $isHostedQa ? $parent : null);
+}
+
 function redirectToForm(): never
 {
     header('Location: ./', true, 303);
