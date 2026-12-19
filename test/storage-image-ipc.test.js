@@ -89,12 +89,15 @@ async function exerciseImageIpc(restart) {
     header.setUint32(34, 16, true);
     check((await window.electronAPI.images.stage(activeManagementAreaId, { mime: 'image/bmp', bytes: bmp })).status === 'ok', 'BMP rejected');
     document.querySelector('[data-issuer-add]').click();
+    check(document.querySelector('[data-seal-width]').value === '21', 'Initial seal width');
     const originalLogo = await upload('logo');
     const originalSeal = await upload('seal');
     await saveIssuerStorageChanges();
     check(!issuerStorageHasChanges(), 'Issuer save failed');
     const issuer = getSelectedIssuer();
+    check(issuer.sealDisplayWidthMm === 21, 'Seal crop did not commit mm');
     applyInvoiceIssuerSelection(issuer.id);
+    check(appState.meta.issuerSealDisplayWidthMm === 21, 'Invoice did not copy mm');
     closeSettingsModal();
     appState.meta.subject = 'IPC image fixture';
     check(await saveCurrentInvoice(), 'Invoice save failed');
@@ -107,6 +110,7 @@ async function exerciseImageIpc(restart) {
   renderCompanySettings();
   const previousLogo = issuer.logo.dataUrl;
   const oldInvoice = listInvoiceRecords()[0];
+  check(issuer.sealDisplayWidthMm === 21 && oldInvoice.appState.meta.issuerSealDisplayWidthMm === 21, 'Restart lost mm');
   check(oldInvoice.appState.meta.issuerLogo.dataUrl === previousLogo, 'Saved invoice image different after restart');
   const original = await window.electronAPI.images.get(issuer.areaId, issuer.logo.imageRef, 'original');
   check(original.status === 'ok', 'Original cannot be read');
@@ -121,6 +125,12 @@ async function exerciseImageIpc(restart) {
   check(oldInvoice.appState.meta.issuerLogo.dataUrl === previousLogo, 'Historical invoice image changed');
   const after = await window.electronAPI.images.get(issuer.areaId, issuer.logo.imageRef, 'original');
   check(after.status === 'ok' && await hashBytes(after.bytes) === await hashBytes(original.bytes), 'Recrop replaced original');
+  const sealReference = issuer.seal.imageRef;
+  const sealData = issuer.seal.dataUrl;
+  document.querySelector('[data-seal-width]').value = '30';
+  await confirmIssuerSealWidth(issuer);
+  check(issuer.sealDisplayWidthMm === 30 && issuer.seal.imageRef === sealReference && issuer.seal.dataUrl === sealData, 'Width changed image reference');
+  check(oldInvoice.appState.meta.issuerSealDisplayWidthMm === 21, 'Master width changed historical invoice');
   await saveIssuerStorageChanges();
   check(!issuerStorageHasChanges(), 'Recrop did not save');
 
@@ -207,6 +217,9 @@ test('binary image IPC handles two 10 MB originals, restart, recrop, history and
   assert.equal(second.result.originalHash, first.result.originalLogo.hash);
   const after = storage(directory).load().data;
   assert.equal(after.invoices[0].appState.meta.issuerLogo.dataUrl, before.invoices[0].appState.meta.issuerLogo.dataUrl);
+  assert.equal(after.issuers[0].sealDisplayWidthMm, 30);
+  assert.equal(after.invoices[0].appState.meta.issuerSealDisplayWidthMm, 21);
+  assert.deepEqual(after.issuers[0].seal, before.issuers[0].seal);
   assert.notEqual(after.issuers[0].logo.dataUrl, before.issuers[0].logo.dataUrl);
   assert.equal(after.issuers[0].logo.sourceDataUrl, before.issuers[0].logo.sourceDataUrl);
   assert.equal(fs.readdirSync(path.join(directory, 'images', 'originals')).length, 2);

@@ -8,8 +8,8 @@
  * - Electron環境: OS標準の印刷ダイアログを起動（Chromiumエラー画面の発生を回避）
  */
 function dispatchInvoicePrint() {
-  const sealError = typeof getQaSealPrintError === 'function' && typeof appState !== 'undefined'
-    ? getQaSealPrintError(appState.meta) : '';
+  const sealError = typeof getInvoiceSealPrintError === 'function' && typeof appState !== 'undefined'
+    ? getInvoiceSealPrintError(appState.meta) : '';
   if (sealError) {
     window.alert(sealError);
     return;
@@ -32,6 +32,11 @@ function dispatchInvoicePrint() {
     window.print();
   }
 }
+
+window.addEventListener('beforeprint', () => {
+  document.body.classList.toggle('qa-invalid-seal-print', Boolean(getInvoiceSealPrintError(appState.meta)));
+});
+window.addEventListener('afterprint', () => document.body.classList.remove('qa-invalid-seal-print'));
 
 function printInvoice() {
   const meta = typeof appState !== `undefined` ? appState.meta : null;

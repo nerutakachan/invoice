@@ -68,7 +68,7 @@ function renderer(source, saveThrough, references = false) {
   });
   const scripts = [
     'js/storage/storage-startup.js',
-    'js/common/invoice-data.js', 'js/invoice/invoice-state.js', 'js/storage/storage-schema.js', 'js/storage/storage-validator.js',
+    'js/common/invoice-data.js', 'js/common/seal-dimensions.js', 'js/invoice/invoice-state.js', 'js/storage/storage-schema.js', 'js/storage/storage-validator.js',
     'js/common/id.js',
     'js/management/owner-manager.js', 'js/management/area-manager.js', 'js/invoice/invoice-manager.js', 'js/invoice/invoice-ui.js',
     'js/customer/customer-manager.js', 'js/customer/customer-ui.js', 'js/issuer/issuer.js', 'js/issuer/issuer-invoice.js', 'js/issuer/issuer-image.js', 'js/storage/storage-data.js',
@@ -1006,4 +1006,32 @@ test('バックアップ画面とpreloadは形式2の対象IDを渡し、どち�
   await elements.get('select-backup-btn').click();
   assert.match(elements.get('backup-settings-status').textContent, /形式1の全体バックアップ/);
   assert.equal(elements.get('restore-backup-btn').hidden, false);
+});
+
+test('印影のmm項目は5〜30の整数を受理し、旧px形式と互換性を保つ', t => {
+  const { current } = tempDirectories(t);
+  const legacy = snapshot(1);
+  legacy.issuers[0].sealDisplayWidth = 56;
+  legacy.invoices[0].appState.meta.issuerSealDisplayWidth = 56;
+  const store = storage(current);
+  store.save(legacy);
+  assert.deepEqual(store.load().data, legacy);
+  for (const width of [5, 21, 30]) {
+    const next = structuredClone(legacy);
+    next.issuers[0].sealDisplayWidthMm = width;
+    next.invoices[0].appState.meta.issuerSealDisplayWidthMm = width;
+    store.save(next);
+    assert.deepEqual(store.load().data, next);
+  }
+  const before = store.load().data;
+  for (const width of [4, 31, 5.5, '21', null]) {
+    for (const target of ['issuer', 'invoice']) {
+      const invalid = structuredClone(before);
+      if (target === 'issuer') invalid.issuers[0].sealDisplayWidthMm = width;
+      else invalid.invoices[0].appState.meta.issuerSealDisplayWidthMm = width;
+      assert.equal(validateStorageData(invalid).valid, false);
+      assert.throws(() => store.save(invalid), { code: 'SQLITE_INVALID_COMMON_DATA' });
+    }
+  }
+  assert.deepEqual(store.load().data, before);
 });

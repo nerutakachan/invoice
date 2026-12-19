@@ -44,6 +44,45 @@ function syncIssuerInvoiceSelectors() {
 			: accounts.length ? `口座は自動選択されません。振込先欄へコピーする口座を選択してください。` : `登録口座なし。振込先欄へ直接入力できます。`;
 	}
 	if (typeof refreshInvoiceIssuerSealStatus === `function`) refreshInvoiceIssuerSealStatus();
+	syncInvoiceSealWidthControls();
+}
+
+function syncInvoiceSealWidthControls() {
+	const section = document.getElementById(`meta-issuer-seal-size`);
+	if (!section) return;
+	const meta = appState.meta;
+	section.hidden = !canUseSavedData() || !meta.issuerSeal?.dataUrl;
+	if (section.hidden) return;
+	const input = document.getElementById(`meta-issuer-seal-width-mm`);
+	input.value = initialSealWidthMm(meta.issuerSealDisplayWidthMm, meta.issuerSealDisplayWidth, true, desktopSealWidthPreference);
+	const note = document.getElementById(`meta-issuer-seal-width-note`);
+	note.hidden = validSealWidthMm(meta.issuerSealDisplayWidthMm);
+	note.textContent = note.hidden ? `` : `旧形式の表示幅を保持しています。mm単位で変更するには表示幅を確定してください。`;
+	document.getElementById(`meta-issuer-seal-width-status`).textContent = ``;
+}
+
+async function confirmInvoiceSealWidth() {
+	if (!canUseSavedData() || !appState.meta.issuerSeal?.dataUrl) return;
+	const meta = appState.meta;
+	const seal = meta.issuerSeal;
+	const input = document.getElementById(`meta-issuer-seal-width-mm`);
+	const status = document.getElementById(`meta-issuer-seal-width-status`);
+	let width;
+	try { width = readSealWidthMm(input); }
+	catch (error) { status.textContent = error.message; input.focus(); return; }
+	const image = await inspectInvoicePreviewImage(seal.dataUrl, true).promise;
+	if (appState.meta !== meta || meta.issuerSeal !== seal || input.valueAsNumber !== width ||
+		document.getElementById(`meta-modal-backdrop`).hidden || invoiceSaveInProgress || storageSaveInProgress) return;
+	const error = image.loaded ? sealHeightError(width, image.width, image.height) : `印影画像の寸法を確認できませんでした。`;
+	if (error) { status.textContent = error; return; }
+	meta.issuerSealDisplayWidthMm = width;
+	meta.issuerSealDisplayWidth = sealWidthPxFromMm(width);
+	desktopSealWidthPreference.set(width);
+	syncInvoiceSealWidthControls();
+	status.textContent = `印影の表示幅を確定しました。`;
+	refreshInvoiceIssuerSealStatus();
+	paginateAndRenderInvoice();
+	scheduleSave();
 }
 
 function copyIssuerImageToInvoice(image) {
@@ -75,6 +114,8 @@ function applyInvoiceIssuerSelection(value) {
 	appState.meta.issuerSealDisplayWidth = Number.isFinite(Number(issuer.sealDisplayWidth))
 		? Math.max(16, Math.min(96, Number(issuer.sealDisplayWidth)))
 		: 32;
+	if (validSealWidthMm(issuer.sealDisplayWidthMm)) appState.meta.issuerSealDisplayWidthMm = issuer.sealDisplayWidthMm;
+	else delete appState.meta.issuerSealDisplayWidthMm;
 	appState.meta.issuerName = String(issuer.name || ``);
 	appState.meta.representative = String(issuer.representative || ``);
 	appState.meta.postalCode = String(issuer.postalCode || ``);

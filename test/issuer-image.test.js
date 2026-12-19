@@ -36,6 +36,7 @@ async function exerciseCropDialog() {
     };
   }
   async function upload(role, width, height, white) {
+    if (role === 'seal') document.querySelector('[data-seal-width]').value = height > width ? '15' : '21';
     const canvas = document.createElement('canvas');
     canvas.width = width;
     canvas.height = height;
@@ -103,9 +104,9 @@ async function exerciseCropDialog() {
   check(appState.meta.issuerLogo.dataUrl === previous, 'Existing invoice image changed');
   const seal = issuer.seal.dataUrl;
   const width = document.querySelector('[data-seal-width]');
-  width.value = '96';
-  width.dispatchEvent(new Event('input', { bubbles: true }));
-  check(issuer.sealDisplayWidth === 96 && issuer.seal.dataUrl === seal, 'Display width changed PNG');
+  width.value = '5';
+  await confirmIssuerSealWidth(issuer);
+  check(issuer.sealDisplayWidthMm === 5 && issuer.seal.dataUrl === seal, 'Display width changed PNG');
   document.querySelector('[data-image-recrop="seal"]').click();
   await waitForCrop();
   document.querySelector('[data-crop-cancel]').click();

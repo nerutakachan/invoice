@@ -156,11 +156,7 @@
 }
 .range-row input {
 	flex: 1;
-}
-.range-row output {
-	min-width: 42px;
-	font-family: var(--font-label);
-	color: var(--on-surface);
+	min-width: 0;
 }
 .crop-modal-backdrop {
 	position: fixed;

@@ -1,6 +1,9 @@
 const storageValidatorInvoiceData = typeof module !== `undefined` && module.exports
 	? require(`../common/invoice-data`)
 	: { EMPTY_INVOICE_META, isInvoiceEntryId, hydrateSavedState };
+const storageValidatorSealWidth = typeof module !== `undefined` && module.exports
+	? require(`../common/seal-dimensions`).validSealWidthMm
+	: validSealWidthMm;
 
 function isStorageObject(value) {
 	if (value === null || typeof value !== `object`) return false;
@@ -137,6 +140,7 @@ function validateStorageRecords(data, allowImageReferences) {
 		// Historical source IDs do not need a live master record.
 		checkFields(snapshot.meta, metaPath, referenceFields, reference, `参照元ID（文字列または旧数値ID）`);
 		checkFields(snapshot.meta, metaPath, [`issuerSealDisplayWidth`], amount, `数値または数値の文字列`);
+		checkFields(snapshot.meta, metaPath, [`issuerSealDisplayWidthMm`], storageValidatorSealWidth, `5〜30mmの整数`);
 		for (const field of imageFields) {
 			// The existing new-invoice state uses an empty string for an absent image.
 			if (snapshot.meta[field] !== ``) checkImage(snapshot.meta[field], `${metaPath}.${field}`);
@@ -170,6 +174,7 @@ function validateStorageRecords(data, allowImageReferences) {
 		checkFields(issuer, path, [`name`], text, `文字列`, true);
 		checkFields(issuer, path, [`type`, `representative`, `postalCode`, `address`, `phone`, `email`, `invoiceNumber`], text, `文字列`);
 		checkFields(issuer, path, [`sealDisplayWidth`], Number.isFinite, `数値`);
+		checkFields(issuer, path, [`sealDisplayWidthMm`], storageValidatorSealWidth, `5〜30mmの整数`);
 		checkImage(issuer.logo, `${path}.logo`);
 		checkImage(issuer.seal, `${path}.seal`);
 		checkRecords(issuer.bankAccounts, `${path}.bankAccounts`, `bank`, (account, accountPath) => {

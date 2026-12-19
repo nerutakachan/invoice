@@ -62,6 +62,44 @@ const issuerBankFields = [
 	[`accountType`, `口座種別`], [`accountNumber`, `口座番号`], [`accountHolder`, `口座名義`]
 ];
 const issuerImageFields = new Set([`logo`, `seal`]);
+const desktopSealWidthPreference = createSealWidthPreference(`invoice-desktop:lastSealWidthMm`);
+
+function initialIssuerSealWidth(issuer) {
+	return initialSealWidthMm(issuer.sealDisplayWidthMm, issuer.sealDisplayWidth, Boolean(issuer.seal?.dataUrl), desktopSealWidthPreference);
+}
+
+function setIssuerSealWidth(issuer, width) {
+	issuer.sealDisplayWidthMm = width;
+	issuer.sealDisplayWidth = sealWidthPxFromMm(width);
+	desktopSealWidthPreference.set(width);
+}
+
+function readIssuerSealWidth() {
+	return readSealWidthMm(document.querySelector(`[data-seal-width]`));
+}
+
+function showIssuerSealWidthStatus(message) {
+	const status = document.querySelector(`[data-seal-width-status]`);
+	if (status) status.textContent = message;
+}
+
+async function confirmIssuerSealWidth(issuer) {
+	const input = document.querySelector(`[data-seal-width]`);
+	const seal = issuer.seal;
+	if (!input || !seal?.dataUrl) return;
+	let width;
+	try { width = readSealWidthMm(input); }
+	catch (error) { showIssuerSealWidthStatus(error.message); input.focus(); return; }
+	const image = await inspectInvoicePreviewImage(seal.dataUrl, true).promise;
+	if (issuer !== getSelectedIssuer() || issuer.seal !== seal || input !== document.querySelector(`[data-seal-width]`) ||
+		input.valueAsNumber !== width || storageSaveInProgress || document.getElementById(`settings-modal-backdrop`)?.hidden) return;
+	const error = image.loaded ? sealHeightError(width, image.width, image.height) : `印影画像の寸法を確認できませんでした。`;
+	if (error) { showIssuerSealWidthStatus(error); return; }
+	beginIssuerStorageEdit();
+	setIssuerSealWidth(issuer, width);
+	renderCompanySettings();
+	showIssuerSealWidthStatus(`印影の表示幅を確定しました。`);
+}
 
 function listActiveIssuers() {
 	return companyIssuers.filter(issuer => issuer.areaId === activeManagementAreaId);
@@ -102,6 +140,15 @@ function renderCompanySettings() {
 		</div>`;
 	if (window.lucide && typeof window.lucide.createIcons === `function`) window.lucide.createIcons();
 	updateIssuerStorageNotice();
+	if (selected?.seal?.dataUrl && validSealWidthMm(selected.sealDisplayWidthMm)) {
+		const seal = selected.seal;
+		const width = selected.sealDisplayWidthMm;
+		inspectInvoicePreviewImage(seal.dataUrl, true).promise.then(image => {
+			if (getSelectedIssuer() !== selected || selected.seal !== seal || selected.sealDisplayWidthMm !== width) return;
+			const error = image.loaded ? sealHeightError(width, image.width, image.height) : `印影画像の寸法を確認できませんでした。`;
+			if (error) showIssuerSealWidthStatus(error);
+		});
+	}
 }
 
 function renderIssuerEditor(issuer) {
@@ -117,7 +164,11 @@ function renderIssuerEditor(issuer) {
 		<section class="company-section"><h4>基本情報</h4><div class="company-fields">${fields}</div></section>
 		<section class="company-section"><div class="company-section-heading"><h4>振込先</h4><button type="button" class="btn btn-secondary btn-sm" data-bank-add>振込先を追加</button></div>${banks || `<p class="settings-empty">振込先は登録されていません。</p>`}</section>
 		<section class="company-section"><h4>ロゴ・印影</h4><div class="company-image-grid">${renderImageControl(issuer, `logo`, `ロゴ`)}${renderImageControl(issuer, `seal`, `印影`)}</div>
-			<label class="company-field seal-size-field"><span>印影の表示幅（将来の請求書表示用）</span><span class="range-row"><input type="range" min="16" max="96" step="1" data-seal-width value="${issuer.sealDisplayWidth}"><output data-seal-width-output>${issuer.sealDisplayWidth}px</output></span></label>
+			<div class="company-field seal-size-field"><label for="issuer-seal-width-mm">印影の表示幅（mm）</label>
+				<div class="range-row"><input id="issuer-seal-width-mm" type="number" min="5" max="30" step="1" required class="carbon-input" data-seal-width value="${initialIssuerSealWidth(issuer)}"><button type="button" class="btn btn-secondary btn-sm" data-seal-width-confirm ${issuer.seal ? `` : `disabled`}>表示幅を確定</button></div>
+				${issuer.seal && !validSealWidthMm(issuer.sealDisplayWidthMm) ? `<small>旧形式の表示幅を保持しています。mm単位で変更するには表示幅を確定してください。</small>` : ``}
+				<small data-seal-width-status role="status"></small>
+			</div>
 		</section>`;
 }
 
@@ -145,7 +196,9 @@ function handleCompanyClick(event) {
 	}
 	const issuer = getSelectedIssuer();
 	if (!issuer) return;
-	if (target.hasAttribute(`data-issuer-delete`)) {
+	if (target.hasAttribute(`data-seal-width-confirm`)) {
+		void confirmIssuerSealWidth(issuer);
+	} else if (target.hasAttribute(`data-issuer-delete`)) {
 		beginIssuerStorageEdit();
 		companyIssuers = companyIssuers.filter(item => item !== issuer);
 		selectedIssuerId = listActiveIssuers()[0]?.id ?? null;
@@ -192,11 +245,6 @@ function handleCompanyInput(event) {
 		const card = target.closest(`[data-bank-card]`);
 		const heading = card && card.querySelector(`.bank-account-heading strong`);
 		if (heading) heading.textContent = account.name || account.bankName || `振込先`;
-	} else if (target.hasAttribute(`data-seal-width`)) {
-		beginIssuerStorageEdit();
-		issuer.sealDisplayWidth = Number(target.value);
-		const output = document.querySelector(`[data-seal-width-output]`);
-		if (output) output.value = `${issuer.sealDisplayWidth}px`;
 	}
 	updateIssuerStorageNotice();
 }

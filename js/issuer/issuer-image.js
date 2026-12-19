@@ -17,6 +17,15 @@ async function handleCompanyChange(event) {
 	const issuer = getSelectedIssuer();
 	if (!issuer || !issuerImageFields.has(property) || !target.files || !target.files[0]) return;
 	const file = target.files[0];
+	if (property === `seal`) {
+		try { readIssuerSealWidth(); }
+		catch (error) {
+			showIssuerSealWidthStatus(error.message);
+			document.querySelector(`[data-seal-width]`)?.focus();
+			target.value = ``;
+			return;
+		}
+	}
 	if (!file.type.startsWith(`image/`)) {
 		target.value = ``;
 		window.alert(`画像ファイルを選択してください。`);
@@ -60,17 +69,27 @@ function renderIssuerCroppedPng(property, width, height, renderPng) {
 
 function openImageCropper(dataUrl, property, fileName, issuer = getSelectedIssuer(), sourceRef) {
 	if (!issuer || issuer !== getSelectedIssuer() || !issuerImageFields.has(property)) return;
+	let confirmedSealWidth;
 	openImageCropperForTarget(dataUrl, property, fileName, {
 		isCurrent: () => issuer === getSelectedIssuer(),
 		canConfirm: () => !storageSaveInProgress,
 		renderCroppedPng(width, height, renderPng) {
-			return renderIssuerCroppedPng(property, width, height, renderPng);
+			if (property !== `seal`) return renderIssuerCroppedPng(property, width, height, renderPng);
+			confirmedSealWidth = readIssuerSealWidth();
+			const error = sealHeightError(confirmedSealWidth, width, height);
+			if (error) throw new Error(error);
+			return renderIssuerCroppedPng(property, width, height, (w, h) => {
+				const outputError = sealHeightError(confirmedSealWidth, w, h);
+				if (outputError) throw new Error(outputError);
+				return renderPng(w, h);
+			});
 		},
 		onConfirm(crop) {
 			function commit(image) {
 				if (issuer !== getSelectedIssuer()) throw new Error(`編集中の発行者が変わりました。`);
 				beginIssuerStorageEdit();
 				issuer[property] = image;
+				if (property === `seal`) setIssuerSealWidth(issuer, confirmedSealWidth);
 				renderCompanySettings();
 				if (property === `seal`) showCroppedSealNotice(image);
 			}

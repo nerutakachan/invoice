@@ -417,6 +417,13 @@
               </select>
               <small id="meta-issuer-source-status" class="issuer-invoice-help">発行者マスター未登録です。下の欄へ直接入力できます。</small>
               <small id="meta-issuer-image-status" class="issuer-invoice-help">印鑑画像を確認中です。</small>
+              <div id="meta-issuer-seal-size" class="seal-size-field" hidden>
+                <label for="meta-issuer-seal-width-mm">印影の表示幅（mm）</label>
+                <div class="range-row"><input id="meta-issuer-seal-width-mm" type="number" min="5" max="30" step="1" required class="carbon-input">
+                  <button type="button" class="btn btn-secondary btn-sm" onclick="confirmInvoiceSealWidth()">表示幅を確定</button></div>
+                <small id="meta-issuer-seal-width-note" class="issuer-invoice-help" hidden></small>
+                <small id="meta-issuer-seal-width-status" role="status" class="issuer-invoice-help"></small>
+              </div>
             </div>
             <div class="field-block">
               <label for="meta-issuer-name">発行者</label>
@@ -925,6 +932,7 @@
   <script src="js/common/utils.js"></script>
   <script src="js/common/id.js"></script>
   <script src="js/common/invoice-data.js"></script>
+  <script src="js/common/seal-dimensions.js"></script>
 	<script src="js/invoice/calc.js"></script>
   <script src="js/invoice/table.js"></script>
   <script src="js/invoice/bundle.js"></script>

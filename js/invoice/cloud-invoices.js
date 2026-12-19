@@ -18,8 +18,7 @@
 	const sealWidth = document.getElementById('cloud-invoice-seal-width');
 	const sealWidthConfirm = document.getElementById('cloud-invoice-seal-width-confirm');
 	const sealWidthNote = document.getElementById('cloud-invoice-seal-width-note');
-	const sealWidthStorageKey = 'invoice-cloud-auth-qa:lastSealWidthMm';
-	let lastSealWidthMm;
+	const sealWidthPreference = createSealWidthPreference('invoice-cloud-auth-qa:lastSealWidthMm');
 	const imageFields = [
 		{ kind: 'logo', key: 'issuerLogo', label: 'ロゴ' },
 		{ kind: 'seal', key: 'issuerSeal', label: '印影' }
@@ -170,42 +169,18 @@
 		return bestPng;
 	}
 
-	function validSealWidthMm(value) {
-		return Number.isInteger(value) && value >= 5 && value <= 30;
-	}
-
-	function rememberedSealWidth() {
-		if (lastSealWidthMm !== undefined) return lastSealWidthMm;
-		lastSealWidthMm = 21;
-		try {
-			const value = Number(localStorage.getItem(sealWidthStorageKey));
-			if (validSealWidthMm(value)) lastSealWidthMm = value;
-		} catch { /* Keep the in-memory preference when storage is unavailable. */ }
-		return lastSealWidthMm;
-	}
-
 	function initialSealWidth(meta) {
-		if (validSealWidthMm(meta.issuerSealDisplayWidthMm)) return meta.issuerSealDisplayWidthMm;
-		if (meta.issuerSeal?.dataUrl) {
-			const px = Math.max(16, Math.min(96, Number(meta.issuerSealDisplayWidth) || 32));
-			return Math.max(5, Math.min(30, Math.round(px * 25.4 / 96)));
-		}
-		return rememberedSealWidth();
+		return initialSealWidthMm(meta.issuerSealDisplayWidthMm, meta.issuerSealDisplayWidth, Boolean(meta.issuerSeal?.dataUrl), sealWidthPreference);
 	}
 
 	function confirmSealWidth(meta, width) {
 		meta.issuerSealDisplayWidthMm = width;
-		meta.issuerSealDisplayWidth = Math.max(16, Math.min(96, Math.round(width * 96 / 25.4)));
-		lastSealWidthMm = width;
-		try {
-			localStorage.setItem(sealWidthStorageKey, String(width));
-		} catch { /* The invoice and the in-memory preference are still usable. */ }
+		meta.issuerSealDisplayWidth = sealWidthPxFromMm(width);
+		sealWidthPreference.set(width);
 	}
 
 	function readSealWidth() {
-		const width = sealWidth.valueAsNumber;
-		if (!validSealWidthMm(width)) throw new Error('印影の表示幅は5〜30mmの整数で指定してください。');
-		return width;
+		return readSealWidthMm(sealWidth);
 	}
 
 	function syncImageControls(preserveWidth = false) {
@@ -252,7 +227,7 @@
 					renderCroppedPng(width, height, renderPng) {
 						if (kind !== 'seal') return renderCroppedPng(width, height, renderPng);
 						const widthMm = readSealWidth();
-						const error = qaSealHeightError(widthMm, width, height);
+						const error = sealHeightError(widthMm, width, height);
 						if (error) throw new Error(error);
 						const targetWidth = Math.ceil(widthMm / 25.4 * 350);
 						// Round pixel dimensions within the validated physical height limit.
@@ -296,7 +271,7 @@
 		const image = await inspectInvoicePreviewImage(seal.dataUrl, true).promise;
 		if (csrf !== session || appState !== state || state.meta.issuerSeal !== seal ||
 			sealWidth.valueAsNumber !== width || document.getElementById('meta-modal-backdrop').hidden) return;
-		const error = image.loaded ? qaSealHeightError(width, image.width, image.height) : '印影画像の寸法を確認できませんでした。';
+		const error = image.loaded ? sealHeightError(width, image.width, image.height) : '印影画像の寸法を確認できませんでした。';
 		if (error) {
 			imageStatus.textContent = error;
 			return;
@@ -308,10 +283,6 @@
 		scheduleSave();
 	});
 	document.getElementById('open-meta-modal-btn').addEventListener('click', () => syncImageControls());
-	window.addEventListener('beforeprint', () => {
-		document.body.classList.toggle('qa-invalid-seal-print', Boolean(getQaSealPrintError(appState.meta)));
-	});
-	window.addEventListener('afterprint', () => document.body.classList.remove('qa-invalid-seal-print'));
 
 	function requestCloudTransition(transition) {
 		const session = csrf;

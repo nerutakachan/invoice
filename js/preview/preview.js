@@ -114,6 +114,8 @@ function refreshInvoiceIssuerSealStatus() {
 	inspectInvoicePreviewImage(dataUrl, true).promise.then(function (result) {
 		if (!appState.meta.issuerSeal || appState.meta.issuerSeal.dataUrl !== dataUrl) return;
 		const retainedNotice = !appState.meta.issuerSourceId ? `発行者選択は解除されていますが、請求書の画像スナップショットは維持されています。` : ``;
+		const sealError = getInvoiceSealPrintError(appState.meta);
+		if (sealError) { status.textContent = sealError; return; }
 		status.textContent = result.loaded && !result.inspectionFailed
 			? `${retainedNotice}${retainedNotice ? ` ` : ``}印鑑を乗算で表示します。白背景の画像も使用できます。`
 			: `${retainedNotice}${retainedNotice ? ` ` : ``}画像を確認できないため印鑑は表示されません。印刷後に押印してください。`;
@@ -123,19 +125,17 @@ function refreshInvoiceIssuerSealStatus() {
 /* ================================
 		Invoice Header & Fixed Footer HTML
 ================================ */
-function qaSealHeightError(widthMm, imageWidth, imageHeight) {
-	if (imageWidth <= 0 || imageHeight <= 0 || widthMm * imageHeight > 30 * imageWidth) {
-		return '印影の高さは30mmまでです。表示幅または切り抜き範囲を調整してください。';
-	}
-	return '';
+function supportsInvoiceSealMillimeters() {
+	return Boolean(window.electronAPI?.storage || window.cloudAuthClient?.invoiceEndpoint);
 }
 
-function getQaSealPrintError(meta) {
-	if (!window.cloudAuthClient?.invoiceEndpoint || !meta?.issuerSeal?.dataUrl ||
+function getInvoiceSealPrintError(meta) {
+	if (!supportsInvoiceSealMillimeters() || !meta?.issuerSeal?.dataUrl ||
 		!Number.isInteger(meta.issuerSealDisplayWidthMm)) return '';
 	const image = getInvoicePreviewImageResult(meta.issuerSeal.dataUrl, true);
 	if (!image?.loaded) return '印影画像の寸法を確認できません。画像を確認してから印刷してください。';
-	return qaSealHeightError(meta.issuerSealDisplayWidthMm, image.width, image.height);
+	if (!validSealWidthMm(meta.issuerSealDisplayWidthMm)) return '印影の表示幅は5〜30mmの整数で指定してください。';
+	return sealHeightError(meta.issuerSealDisplayWidthMm, image.width, image.height);
 }
 
 function buildPageHeaderHtml(pageIndex, totalPages, totals) {
@@ -156,9 +156,8 @@ function buildPageHeaderHtml(pageIndex, totalPages, totals) {
 	const sealImage = m.issuerSeal && m.issuerSeal.dataUrl ? getInvoicePreviewImageResult(m.issuerSeal.dataUrl, true) : null;
 	const sealWidth = Math.max(16, Math.min(96, Number(m.issuerSealDisplayWidth) || 32));
 	const sealWidthMm = m.issuerSealDisplayWidthMm;
-	const sealError = getQaSealPrintError(m);
-	const useMillimeters = Boolean(!sealError && window.cloudAuthClient?.invoiceEndpoint && sealImage?.loaded && !sealImage.inspectionFailed &&
-		Number.isInteger(sealWidthMm) && sealWidthMm >= 5 && sealWidthMm <= 30);
+	const sealError = getInvoiceSealPrintError(m);
+	const useMillimeters = Boolean(!sealError && supportsInvoiceSealMillimeters() && sealImage?.loaded && !sealImage.inspectionFailed && validSealWidthMm(sealWidthMm));
 	const sealStyle = useMillimeters
 		? `--issuer-seal-width:${sealWidthMm}mm;--issuer-seal-height:${sealWidthMm * sealImage.height / sealImage.width}mm`
 		: `--issuer-seal-width:${sealWidth}px`;
