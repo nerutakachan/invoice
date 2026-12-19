@@ -13,6 +13,10 @@
 - テストIDは本書で割り当てた固定ID。実際のテスト名・ファイル・宣言行と対応させる。1テスト内で複数の条件を検証していても件数を増やさない。Nodeの実行結果にカウントされる親子テストは親と子を区別する。
 - 以下の「目的／期待結果」はコード中のアサーションが対象とする範囲。合格記録があっても、模擬した処理、実サーバー・実機などの確認範囲を混同しない。
 
+- 2026-12-19、基準 ae3f418。専用の常設ローカル環境でPHP/DB結合9件を実行。QA-01〜04は4件合格、QA-IMG-01〜05は5件失敗（共通beforeでHTTP 500、個別本体は未到達。images.phpのUTF-8 BOMに起因するPHP構文エラー）。スキップ0。既存65件の再実行なし。環境・原因・ログは [PROGRESS.md](PROGRESS.md) を参照。
+
+- 2026-12-19、基準 ae3f418、images.phpのUTF-8 BOMのみ除去後、PHP構文検査合格。専用ローカル環境でQA-IMG-01〜05を再実行し5件合格（失敗・スキップ0）。合格済み69件は再実行なし。前回のQA-01〜04の4件と合わせ、残存9件の合格記録が揃った。
+
 ## 2. 件数と実行方法
 
 ### 第3工程の実行対象62件
@@ -205,7 +209,7 @@ WEB-01には共通の [seal-layout-fixture.cjs](cloud-auth-qa/seal-layout-fixtur
 
 実行は使い捨てDBに `schema.sql`、`qa-invoices.sql`、`qa-images.sql` を順に適用し、READMEのローカルDB設定と明示的な `INVOICE_CLOUD_QA_IMAGE_TEST_DB=1` を設定した上で `node --test cloud-auth-qa/qa-images-flows.cjs`。第4工程ではPHPとDB環境が確認できないため5件とも未実行。Nodeの構文チェックのみ実施。
 
-残存検証（63c6aa9）でも5件は未実行。PHPサーバーはテスト自身が `memory_limit=256M`、`post_max_size=16M` を指定して起動し、公開領域外の画像保存先も一時領域に自動作成する。現行の共通前処理には専用DBへの接続が必須であり、QA-IMG-05も単独のCLI条件であってもこの前処理を経由する。
+残存検証（63c6aa9）でも5件は未実行。2026-12-19（ae3f418）に実行し、共通準備の原画像登録で5件とも失敗した。BOM除去を承認後、同日（ae3f418からの差分）に再実行し5件すべて合格。既存テストコード未変更。PHPサーバーはテスト自身が `memory_limit=256M`、`post_max_size=16M` を指定して起動し、公開領域外の画像保存先も一時領域に自動作成する。現行の共通前処理には専用DBへの接続が必須であり、QA-IMG-05も単独のCLI条件であってもこの前処理を経由する。
 
 | ID | テスト名・目的／期待結果 | 宣言行 | 環境・方法 |
 | --- | --- | ---: | --- |
@@ -221,7 +225,9 @@ WEB-01には共通の [seal-layout-fixture.cjs](cloud-auth-qa/seal-layout-fixtur
 
 ファイル [cloud-auth-qa/qa-flows.cjs](cloud-auth-qa/qa-flows.cjs)。実行 node --test cloud-auth-qa/qa-flows.cjs。2026-12-18に既存APIを含む4件合格の過去記録あり（PROGRESS.md）。第2工程60件・第3工程62件の実行には含まれない。第3工程ではPHP・MySQL/MariaDBのローカル実行環境を確認できず、4件とも未実行。PHPコードへの変更はない。
 
-残存検証（63c6aa9）でも4件は未実行。QA-04はPHP CLIのみで実行できるが、今回その実行環境も確認できなかった。
+残存検証（63c6aa9）でも4件は未実行。2026-12-19（ae3f418）のローカル実行では4件すべて合格。QA-04はPHP CLIのみで実行できる。
+
+常設環境での実行（PowerShell 7、起動・DB初期化・9件実行・停止を一括実施）は `& 'D:\素材\請求書のソフト\ローカル検証環境\Invoke-InvoiceQA.ps1'`。個別操作・ログの場所は同フォルダーの README.md を参照。
 
 実行条件は [cloud-auth-qa/README.md](cloud-auth-qa/README.md) のローカル結合テスト手順を参照。PHP 8.2以降、PDO MySQL・PNG検査にGD、一時MySQL/MariaDB、schema.sql と qa-invoices.sql を専用DBに適用し、環境変数で専用DBへの接続を設定する。テストは合成アカウントと請求書をDBに書き込むため、廃棄可能な専用DBを使用する（コードに登録データの終了時削除処理はない）。本番DBは使用しない。PHP CLI検査用には INVOICE_CLOUD_QA_PHP でPHPの実行ファイルを指定できる。INVOICE_CLOUD_QA_TEST_URL はHTTP・127.0.0.1に限定される。
 

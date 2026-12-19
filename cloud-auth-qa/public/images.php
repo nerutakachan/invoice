@@ -1,4 +1,4 @@
-﻿<?php
+<?php
 declare(strict_types=1);
 
 if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) {

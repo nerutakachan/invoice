@@ -139,6 +139,18 @@ WindowsのPATH、主なプログラム・一時配置先、稼働中のプロセ
 
 再開条件は、PHP 8.2以降（PDO MySQL、GD）と一時MySQL/MariaDB、廃棄可能なテスト専用DBの用意、公開領域外の一時保存先の利用。既存の [TESTING.md](TESTING.md)・[クラウド検証README](cloud-auth-qa/README.md) の手順に従う。新規画像テストはPHPサーバー起動時に `memory_limit=256M` と `post_max_size=16M` を指定する構成であり、API自体の暫定上限と区別する。実環境の数値、PHP構文・SQL適用・API動作・約10MBの取り込み・障害時の挙動は未確認。環境構築は利用者の承認待ちとし、第5工程には着手していない。
 
+### 常設ローカル検証環境と第4工程の実行結果（2026-12-19）
+
+基準 main・ae3f418（開始時差分なし、ローカルorigin/mainと一致）。承認を受けてリポジトリ外の D:/素材/請求書のソフト/ローカル検証環境 に公式Windows ZIP版 PHP 8.4.29 x64 NTS（PDO MySQL・GD有効）、MySQL Community Server 8.4.13.1 LTS（サーバー表示8.4.13）、PowerShell 7.7.1用の Invoke-InvoiceQA.ps1 とREADME.mdを配置。公式SHA-256（PHP）・MD5（MySQL）照合一致。Node.js v26.14.0を利用。PHP通常設定は memory_limit=256M、post_max_size=32M、upload_max_filesize=16M（QA-IMGは既存スクリプトによりpost_max_size=16M）。毎回新規の専用DB・セッション・非公開画像保存先を使用する。日本語パス回避の一時ドライブ割り当ては停止時に解除し、MySQLとPHPはループバックの空きポートで起動する。サービス登録・システムPATH変更なし。
+
+実行フォルダー runs/qa-20261219-200321-776bbd63（logs/に記録）。QA-01〜04は4件合格、QA-IMG-01〜05は5件失敗、スキップ0。後者は共通before処理で原画像の登録にHTTP 500が返り、個別テストの本体は未到達。PHP CLIの構文検査で cloud-auth-qa/public/images.php の先頭にUTF-8 BOM（EF BB BF）があり、declare(strict_types=1) が2行目で「strict_types declaration must be the very first statement in the script」となる原因を確認した。index.php・invoices.phpは構文検査合格。画像APIの機能・境界値・障害検証は修正承認後に再実行が必要。既存65件は再実行せず、アプリ・テストコードは変更していない。PHP/MySQL停止・一時ドライブ解除を確認。本番サーバーへの接続・反映なし。スターサーバーのPHPバージョン、容量・メモリ・ファイルシステム条件は未確認。第5工程は未着手。
+
+### 画像管理PHPのBOM修正と再検証（2026-12-19）
+
+基準 main・ae3f418（作業開始時は前回の管理資料3件の差分あり）。承認により cloud-auth-qa/public/images.php の先頭3バイトのUTF-8 BOMだけを除去し、残りのバイト列が完全一致することを確認。PHP 8.4.29による構文検査合格。プロジェクト内の他のPHP4件（cloud-auth-qa/public/index.php、invoices.php、invoice-qa/invoice-host-check.php、invoice-db-check.php）も読み取り専用で確認し、BOMなし。AGENTS.mdにPHPのBOMなし保存と構文チェックのルールを追加した。
+
+既存の常設検証環境（PHP 8.4.29、MySQL 8.4.13.1、専用DB）を再利用し、QA-IMG-01〜05のみ5件合格、失敗・スキップ0。実行ログは runs/qa-20261219-202611-090e7906/logs/qa-images-flows.cjs.log。所属別の画像登録・取得・関連付け・重複防止、未ログイン・CSRF・他利用者・不正ID拒否、容量・画素数・形式・加工寸法境界、約10MBの画像、ファイル/DB障害時の既存画像・請求書保持、保存先検査を確認。既に合格済みの69件は再実行していない。第4工程の残存ローカル結合テスト9件は、前回のQA-01〜04の4件と今回の5件で全件合格記録あり。実サーバーのGD対応形式、容量・メモリ・負荷・ファイルシステム条件、配置後の実環境確認は未実施。第5工程への着手は承認待ち。
+
 ### 未対応課題：保存失敗時に以前の成功案内が残る
 
 前回のアプリヘッダー検証（HEADER-02）で、保存成功後に別の保存を失敗させると、`save-status-pill` は「保存に失敗しました」に更新されるが、`storage-startup-status` は直前の「管理用フォルダに保存しました。」を保持する既存動作を確認した。保存結果が一見矛盾するため、保存結果案内の更新・消去条件を整理する候補とする。今回の作業は記録のみで、修正・再検証は別途承認後とする。
