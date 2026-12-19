@@ -227,8 +227,8 @@ function buildPageHeaderHtml(pageIndex, totalPages, totals) {
 			<h2 class="doc-cont-title">御請求書（明細続き）</h2>
 			<div class="doc-cont-meta">
 				<span>${escapeHtml(m.clientName)} ${escapeHtml(m.honorific)}</span>
-				${subjectTrimmed ? `<span>件名: ${escapeHtml(subjectTrimmed)}</span>` : ``}
-				${m.invoiceNo ? `<span>請求番号: ${escapeHtml(m.invoiceNo)}</span>` : ``}
+				${subjectTrimmed ? `<span>件名 ${escapeHtml(subjectTrimmed)}</span>` : ``}
+				${m.invoiceNo ? `<span>請求番号 ${escapeHtml(m.invoiceNo)}</span>` : ``}
 				<span>請求日: ${escapeHtml(m.issueDate)}</span>
 				<span>${pageNum} / ${totalPages} ページ</span>
 			</div>

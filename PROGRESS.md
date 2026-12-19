@@ -162,3 +162,17 @@ WindowsのPATH、主なプログラム・一時配置先、稼働中のプロセ
 検証はPHP 8.4.29/MySQL 8.4.13.1/Node v26.14.0・既存の専用ローカル環境と専用Chrome/Electronプロファイルを使用。PHP2ファイルの構文チェック合格。追加QA-IMG-06・07は画像参照ID、64 KiB超加工PNG、過去請求書、旧Base64、所有者/用途/高さ/ファイル欠落時の保護。追加QA-IMG-WEB-01は実Chrome・PHP/DBで合成登録からログイン、ロゴ/印影登録、保存、再読み込み、原画像再切り抜き、印影幅変更、同じ1件の上書き、PDFを確認。WEB-01は実Chrome・模擬APIで画像取得/保存/登録失敗と下書き保護を拡張。対象19件の最終結果は合格19・失敗0・スキップ0（内訳: QA-01〜04 4件、QA-IMG-01〜07 7件、QA-IMG-WEB-01 1件、WEB-01 1件、HEADER-01/02 2件、IMG-01/02・SEAL-01/02 4件）。初回のChrome既定パス不一致は実行ファイル指定で回復、並行Electron起動のタイムアウト2件は直列再実行で合格。再読み込みテストの待機条件もページ更新を確認するよう修正し合格。対象外58件は再実行していない。
 
 実行コマンドはTESTING.md参照。API11件は Invoke-InvoiceQA.ps1、画像API7件は専用DBで node --test cloud-auth-qa/qa-images-flows.cjs、実Chrome結合は Invoke-InvoiceQA.ps1 -Tests qa-image-browser.cjs。WEB-01・HEADER-01/02は node --test cloud-auth-qa/seal-height-headless.cjs cloud-auth-qa/header-layout-headless.cjs（Chromeのパスを指定してWEB-01を単独再実行）、Electron画像・印影は node --test test/issuer-image.test.js test/seal-width.test.js test/storage-image-ipc.test.js（タイムアウト時は node --test --test-concurrency=1 test/issuer-image.test.js test/seal-width.test.js で再実行）。実PHP/DBのログは検証環境 runs/qa-20261219-213352-ff56d443/logs/qa-flows.cjs.log と runs/qa-20261219-213615-396384e0/logs/qa-images-flows.cjs.log、実Chrome/PHP/DBの最終ログは runs/qa-20261219-214200-4b61588f/logs/qa-image-browser.cjs.log。既存ローカル環境の起動スクリプトに -Tests 選択引数を追加して実Chrome結合テストの単独実行を確認した。通常のAPI11件実行の入口は従来どおり。PHP・MySQL停止と一時ドライブ解除を確認。実サーバーのGD対応・実際のメモリ/HTTP上限・負荷/ファイルシステム条件・スターサーバー配置、実機プリンターの寸法・色再現性は未確認。第6工程への着手、Gitコミット・同期、サーバー反映は行っていない。
+
+## スターサーバー反映準備（第6工程6-1〜6-3、2026-12-20）
+
+基準 main・a08f6b2。6-1でTLSによるFTP読み取りを行い、対象72ファイルのうち最新版一致47・更新20・追加5を確認。検証用画面とPHPのHTTPSアクセスはBASIC認証で保護される。6-2では関連3か所のFTP自動アップロードを停止し、Git管理外のアクセス制限付きバックアップにサーバーファイル71件（検証用画面・PHP・BASIC認証関連・非公開設定）を取得しSHA-256照合一致。利用者の手動BASIC認証操作により実サーバー環境検査を実行し、PHP 8.2.37、PDO MySQL・GD（5形式デコーダー）有効、memory_limit/post_max_size/upload_max_filesize 各1G、max_execution_time 180秒、MariaDB 10.11.18、max_allowed_packet 24MiBを確認。非公開領域の読み書き・ディレクトリ/ファイル作成・削除・fsync・ハードリンク・非上書き配置が成功。一時PHPと検査ファイルの削除を確認した。
+
+6-3では利用者のphpMyAdminによるSQLバックアップを確認した。既存アカウント2件・請求書2件、InnoDBと所有者外部キーを確認し、SHA-256・サイズ・件数をバックアップ管理記録へ保存。公開領域外の画像専用フォルダーを作成し、FTP詳細一覧で0700を確認。非公開設定JSONの image_storage_directory だけに実環境の絶対パスを追加し、その他の設定値・従来権限を保持することを照合した。利用者報告で qa-images.sql の2テーブル作成と、アカウント2件・請求書2件・画像管理0件・画像関連付け0件を確認。外部キー4制約6行（既存請求書所属、画像所属、原画像/加工済み画像の複合外部キー）が正常で、既存の件数はバックアップと一致。以上により6-3完了。詳細はGit管理外のバックアップ管理記録を参照する。
+
+最新版25ファイルは未反映。新しい保存先への実PHP画像書き込み、参照方式での実サーバー動作、容量・負荷測定は反映後に確認する。FTP自動アップロードは停止を継続する。容量制限の変更、既存データの変換/削除、Gitコミット・同期は未実施。
+
+## スターサーバー最新版反映（第6工程6-4・6-5、2026-12-20）
+
+基準 main・a08f6b2、開始時既知差分は自動アップロード設定と管理資料。6-4では停止中のFTP自動アップロード設定3か所、6-2のバックアップ71件（6-3承認済み設定JSONを含む現在の期待状態）のSHA-256一致、非公開画像保存先0700・空を事前確認した。承認された検証用Webの追加5・上書き20ファイルをTLSでPHP→JS/CSS→app/index.htmlの順に反映。25件全件の配置後SHA-256がローカル最新版と一致。元ファイルの権限を保持し、公開用Web、Electron、DB・既存保存データへは操作していない。反映記録はGit管理外のバックアップ内 deployment-plan.json / deployment-result.json。
+
+6-5では反映後の検証用Web画面・認証/請求書PHP・画像PHPへの未認証HTTPS HEADが401 BASIC認証であることを確認。専用Chrome自動起動は実行環境の承認レビュー拒否により未実施。既存請求書の閲覧・PDF、合成2アカウントでの画像登録/保存/再読込/再切り抜き/寸法/履歴/重複/失敗保護・所属確認の手動手順と合成画像を非公開バックアップ内に用意し利用者に案内。実サーバー上の認証済み機能・DB/画像増加量は利用者の検証結果待ち。既存自動テストは再実行せず、容量制限変更・負荷測定・未参照画像削除・Gitコミット/同期なし。
