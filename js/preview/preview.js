@@ -194,17 +194,27 @@ function buildPageHeaderHtml(pageIndex, totalPages, totals) {
 					</div>
 					<div class="doc-issuer-area">
 						${logoHtml}
-					<table class="doc-issuer-table">
-						<tbody>
-							<tr><th>請求日:</th><td>${escapeHtml(m.issueDate)}</td></tr>
-							<tr><th>請求番号:</th><td>${escapeHtml(m.invoiceNo)}</td></tr>
-							<tr><th>発行者:</th><td>${escapeHtml(m.issuerName)}</td></tr>
-							${representativeRow}
-							<tr><th>登録番号:</th><td>${escapeHtml(m.regNo)}</td></tr>
-							<tr><th>連絡先住所:</th><td>${m.postalCode ? `〒${escapeHtml(m.postalCode)} ` : ``}${escapeHtml(m.address)}</td></tr>
-							<tr><th>電話番号:</th><td>${escapeHtml(m.phone)}</td></tr>
-						</tbody>
-					</table>
+						<!-- 請求書情報 -->
+						<div class="doc-invoice-meta">
+								<table class="doc-issuer-table">
+										<tbody>
+												<tr><th>請求日:</th><td>${escapeHtml(m.issueDate)}</td></tr>
+												<tr><th>請求番号:</th><td>${escapeHtml(m.invoiceNo)}</td></tr>
+										</tbody>
+								</table>
+						</div>
+						<!-- 発行者情報 -->
+						<div class="doc-issuer-info">
+								<table class="doc-issuer-table">
+										<tbody>
+												<tr><th>発行者:</th><td>${escapeHtml(m.issuerName)}</td></tr>
+												${representativeRow}
+												<tr><th>登録番号:</th><td>${escapeHtml(m.regNo)}</td></tr>
+												<tr><th>連絡先住所:</th><td>${m.postalCode ? `〒${escapeHtml(m.postalCode)} ` : ``}${escapeHtml(m.address)}</td></tr>
+												<tr><th>電話番号:</th><td>${escapeHtml(m.phone)}</td></tr>
+										</tbody>
+								</table>
+						</div>
 					</div>
 				</div>
 			</div>

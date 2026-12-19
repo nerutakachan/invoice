@@ -83,7 +83,7 @@
     position: absolute;
     top: 50%;
     left: auto;
-    right: 124px;
+    right: 0;
     transform: translateY(-50%);
     width: var(--issuer-seal-width, 32px);
     max-width: 96px;
@@ -178,7 +178,15 @@
 	vertical-align: top;
 	word-break: break-word;
 }
+/* 請求書情報 */
+.doc-invoice-meta {
+	margin-bottom: 8px;
+}
 
+/* 発行者情報 */
+.doc-issuer-info {
+	position: relative;
+}
 /* Continuation Page Header */
 .doc-cont-header {
 	display: flex;
