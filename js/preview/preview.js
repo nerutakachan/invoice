@@ -159,16 +159,16 @@ function buildPageHeaderHtml(pageIndex, totalPages, totals) {
 	const sealError = getInvoiceSealPrintError(m);
 	const useMillimeters = Boolean(!sealError && supportsInvoiceSealMillimeters() && sealImage?.loaded && !sealImage.inspectionFailed && validSealWidthMm(sealWidthMm));
 	const sealStyle = useMillimeters
-		? `--issuer-seal-width:${sealWidthMm}mm;--issuer-seal-height:${sealWidthMm * sealImage.height / sealImage.width}mm`
+		? `--issuer-seal-width:${sealWidthMm}mm`
 		: `--issuer-seal-width:${sealWidth}px`;
 	const sealHtml = sealError
 		? `<span class="doc-invalid-seal" role="alert">${escapeHtml(sealError)}</span>`
 		: sealImage && sealImage.loaded && !sealImage.inspectionFailed
-		? `<img class="doc-issuer-seal" src="${escapeHtml(m.issuerSeal.dataUrl)}" width="${sealImage.width}" height="${sealImage.height}" alt="発行者印鑑">`
+		? `<img class="doc-issuer-seal${useMillimeters ? ` is-mm` : ``}" style="${sealStyle}" src="${escapeHtml(m.issuerSeal.dataUrl)}" width="${sealImage.width}" height="${sealImage.height}" alt="発行者印鑑">`
 		: ``;
 	const representativeText = String(m.representative || ``).trim();
-	const representativeRow = representativeText || sealHtml
-		? `<tr><th>代表者:</th><td><span class="doc-representative-wrap${useMillimeters ? ` is-mm` : ``}" style="${sealStyle}"><span>${escapeHtml(m.representative || ``)}</span>${sealHtml}</span></td></tr>`
+	const representativeRow = representativeText
+		? `<tr><th>代表者</th><td>${escapeHtml(m.representative || ``)}</td></tr>`
 		: ``;
 
 	if (pageIndex === 0) {
@@ -178,8 +178,17 @@ function buildPageHeaderHtml(pageIndex, totalPages, totals) {
 					<h2 class="doc-title">御請求書</h2>
 					${pageBadge}
 				</div>
+				<!-- 請求書情報 -->
+				<div class="doc-invoice-meta">
+					<table class="doc-invoice-meta-table">
+						<tbody>
+							<tr><th>請求日</th><td>${escapeHtml(m.issueDate)}</td></tr>
+							<tr><th>請求番号</th><td>${escapeHtml(m.invoiceNo)}</td></tr>
+						</tbody>
+					</table>
+				</div>
 				<div class="doc-top-grid">
-					<div>
+					<div class="doc-client-area">
 						<div class="doc-client-name">
 							<span>${escapeHtml(m.clientName || `　`)}</span>
 							<span>${escapeHtml(m.honorific || `様`)}</span>
@@ -194,26 +203,18 @@ function buildPageHeaderHtml(pageIndex, totalPages, totals) {
 					</div>
 					<div class="doc-issuer-area">
 						${logoHtml}
-						<!-- 請求書情報 -->
-						<div class="doc-invoice-meta">
-								<table class="doc-issuer-table">
-										<tbody>
-												<tr><th>請求日:</th><td>${escapeHtml(m.issueDate)}</td></tr>
-												<tr><th>請求番号:</th><td>${escapeHtml(m.invoiceNo)}</td></tr>
-										</tbody>
-								</table>
-						</div>
 						<!-- 発行者情報 -->
 						<div class="doc-issuer-info">
-								<table class="doc-issuer-table">
-										<tbody>
-												<tr><th>発行者:</th><td>${escapeHtml(m.issuerName)}</td></tr>
-												${representativeRow}
-												<tr><th>登録番号:</th><td>${escapeHtml(m.regNo)}</td></tr>
-												<tr><th>連絡先住所:</th><td>${m.postalCode ? `〒${escapeHtml(m.postalCode)} ` : ``}${escapeHtml(m.address)}</td></tr>
-												<tr><th>電話番号:</th><td>${escapeHtml(m.phone)}</td></tr>
-										</tbody>
-								</table>
+							<table class="doc-issuer-table">
+								<tbody>
+									<tr><th>発行者</th><td>${escapeHtml(m.issuerName)}</td></tr>
+									${representativeRow}
+									<tr><th>連絡先住所</th><td>${m.postalCode ? `〒${escapeHtml(m.postalCode)}<br>` : ``}${escapeHtml(m.address)}</td></tr>
+									<tr><th>電話番号</th><td>${escapeHtml(m.phone)}</td></tr>
+									<tr><th>登録番号</th><td>${escapeHtml(m.regNo)}</td></tr>
+								</tbody>
+							</table>
+							${sealHtml}
 						</div>
 					</div>
 				</div>

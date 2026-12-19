@@ -54,11 +54,15 @@ function sealLayoutGeometry() {
   };
   const seal = sheet.querySelector('.doc-issuer-seal');
   const style = seal && getComputedStyle(seal);
-  const rows = [...sheet.querySelectorAll('.doc-issuer-table tr')].map(row => [row.querySelector('th').textContent, bounds(row)]);
+  const rows = [...sheet.querySelectorAll('.doc-invoice-meta-table tr, .doc-issuer-table tr')].map(row => [row.querySelector('th').textContent, bounds(row)]);
+  const issuerInfo = sheet.querySelector('.doc-issuer-info');
   const sealBounds = bounds(seal);
   return { page: { w: sheet.offsetWidth, h: sheet.offsetHeight }, pages: sheets.length,
     rows: Object.fromEntries(rows), items: bounds(sheet.querySelector('.doc-table')), issuer: bounds(sheet.querySelector('.doc-issuer-area')),
-    client: bounds(sheet.querySelector('.doc-top-grid > div')), logo: bounds(sheet.querySelector('.doc-issuer-logo')),
+    title: bounds(sheet.querySelector('.doc-title')), invoiceMeta: bounds(sheet.querySelector('.doc-invoice-meta-table')),
+    issuerInfo: bounds(issuerInfo), client: bounds(sheet.querySelector('.doc-client-area')), logo: bounds(sheet.querySelector('.doc-issuer-logo')),
+    footer: bounds(sheet.querySelector('.doc-footer')),
+    sealAnchoredToIssuer: seal ? seal.offsetParent === issuerInfo && seal.parentElement === issuerInfo : true,
     seal: sealBounds, blend: style && [style.mixBlendMode, style.opacity], position: style?.position,
     pageRows: sheets.map(s => s.querySelector('.doc-table tbody').rows.length) };
 }
@@ -71,6 +75,16 @@ function compareSealLayout(base, result, variant, { simple = false } = {}) {
   const overlaps = (a, b) => a && b && a.x < b.x + b.w - 1 && a.x + a.w > b.x + 1 && a.y < b.y + b.h - 1 && a.y + a.h > b.y + 1;
   check(same(base.items, result.items), `明細表が移動 (${base.items.y.toFixed(1)} → ${result.items.y.toFixed(1)})`);
   check(same(base.issuer, result.issuer), '発行者情報の領域が変化');
+  check(same(base.title, result.title), 'タイトルが変化');
+  check(same(base.invoiceMeta, result.invoiceMeta), '請求書情報が変化');
+  check(same(base.client, result.client), '請求先情報が変化');
+  check(same(base.issuerInfo, result.issuerInfo), '発行者情報テーブルの領域が変化');
+  check(same(base.footer, result.footer), 'フッターが変化');
+  if (base.logo) check(same(base.logo, result.logo), 'ロゴが移動');
+  check(Object.keys(base.rows).join() === Object.keys(result.rows).join(), 'ヘッダー情報の行が増減');
+  check(result.title.y + result.title.h <= result.invoiceMeta.y + 1 && result.invoiceMeta.y + result.invoiceMeta.h <= result.client.y + 1 &&
+    result.invoiceMeta.y + result.invoiceMeta.h <= result.issuer.y + 1, '請求書情報がヘッダーの独立した行に配置されていない');
+  check(result.invoiceMeta.x >= result.issuer.x - 1 && result.invoiceMeta.x + result.invoiceMeta.w <= result.issuer.x + result.issuer.w + 1, '請求書情報が右列に整列していない');
   for (const [label, rect] of Object.entries(base.rows)) check(same(rect, result.rows[label]), `${label}の行が変化`);
   check(base.pages === result.pages && JSON.stringify(base.pageRows) === JSON.stringify(result.pageRows), 'ページ分割が変化');
   if (variant !== 'none') {
@@ -80,10 +94,12 @@ function compareSealLayout(base, result, variant, { simple = false } = {}) {
     const height = width * (variant === 'tall' ? 2 : variant === 'wide' ? .5 : 1);
     check(s && close(s.w, width) && close(s.h, height), '表示寸法・縦横比が不一致');
     check(result.position === 'absolute' && result.blend?.join(',') === 'multiply,1', '絶対配置・乗算が不一致');
+    check(result.sealAnchoredToIssuer, '印影が発行者情報から独立していない');
     if (s) {
       check(s.x >= -1 && s.y >= -1 && s.x + s.w <= result.page.w + 1 && s.y + s.h <= result.page.h + 1, '用紙外へはみ出し');
       check(s.x >= result.issuer.x - 1 && s.x + s.w <= result.issuer.x + result.issuer.w + 1, '発行者欄の左右へはみ出し');
       check(!overlaps(s, result.client), '宛先側へ重なる');
+      check(!overlaps(s, result.invoiceMeta), '請求日・請求番号へ重なる');
       check(!overlaps(s, result.logo), 'ロゴへ重なる');
       check(!overlaps(s, result.items), '明細表へ重なる');
     }

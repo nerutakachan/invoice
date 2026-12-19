@@ -25,6 +25,8 @@
 
 /* Document Header Styles */
 .doc-header-block {
+	--doc-header-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+	--doc-header-gap: 16px;
 	flex-shrink: 0;
 	margin-bottom: 10px;
 }
@@ -57,28 +59,29 @@
 
 .doc-top-grid {
 	display: grid;
-	grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
-	gap: 16px;
-	align-items: start;
+	grid-template-columns: var(--doc-header-columns);
+	gap: var(--doc-header-gap);
+	align-items: stretch;
 }
+.doc-client-area,
 .doc-issuer-area {
 	min-width: 0;
 }
+.doc-issuer-area {
+	--doc-issuer-logo-max-width: 120px;
+	display: flex;
+	flex-direction: column;
+}
 .doc-issuer-logo {
 	display: block;
-	max-width: 120px;
+	max-width: var(--doc-issuer-logo-max-width);
 	max-height: 56px;
+	flex-shrink: 0;
 	width: auto;
 	height: auto;
 	object-fit: contain;
-	margin: 0 0 4px auto;
+	margin: 0 auto 0 0;
 }
-.doc-representative-wrap {
-    position: relative;
-    display: block;
-    min-height: 1em;
-}
-
 .doc-issuer-seal {
     position: absolute;
     top: 50%;
@@ -96,13 +99,16 @@
     pointer-events: none;
 }
 
-.doc-representative-wrap.is-mm > span {
-    overflow-wrap: anywhere;
-}
-
-.doc-representative-wrap.is-mm .doc-issuer-seal {
+.doc-issuer-seal.is-mm {
     max-width: none;
     max-height: none;
+}
+/* 仮配置：ロゴがある場合はロゴの左側に重ね、明細側へのはみ出しを避ける。 */
+.doc-issuer-area:has(> .doc-issuer-logo) .doc-issuer-seal {
+	top: 50%;
+	bottom: 0;
+	right: 0;
+	transform: translateY(-50%);
 }
 .doc-client-name {
 	display: flex;
@@ -157,35 +163,51 @@
 	color: var(--doc-ink);
 }
 
+.doc-invoice-meta-table,
 .doc-issuer-table {
 	width: 100%;
 	border-collapse: collapse;
 	font-size: 0.6875rem;
 	line-height: 1.35;
 }
+.doc-invoice-meta-table th,
 .doc-issuer-table th {
 	width: 62px;
 	text-align: left;
 	font-weight: 500;
 	color: var(--doc-muted);
-	padding: 1.5px 4px 1.5px 0;
+	/* padding: 1.5px 4px 1.5px 0; */
 	vertical-align: top;
 	white-space: nowrap;
+	display: flex;
+	justify-content: space-between;
 }
+.doc-invoice-meta-table th::after,
+.doc-issuer-table th::after{
+	content: ":";
+}
+.doc-invoice-meta-table td,
 .doc-issuer-table td {
-	padding: 1.5px 0;
 	color: var(--doc-ink);
 	vertical-align: top;
-	word-break: break-word;
+	overflow-wrap: anywhere;
 }
 /* 請求書情報 */
 .doc-invoice-meta {
+	display: grid;
+	grid-template-columns: var(--doc-header-columns);
+	column-gap: var(--doc-header-gap);
 	margin-bottom: 8px;
+}
+.doc-invoice-meta-table {
+	grid-column: 2;
+	min-width: 0;
 }
 
 /* 発行者情報 */
 .doc-issuer-info {
 	position: relative;
+	flex: 1;
 }
 /* Continuation Page Header */
 .doc-cont-header {
