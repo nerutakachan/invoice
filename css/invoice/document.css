@@ -71,6 +71,7 @@
 	--doc-issuer-logo-max-width: 120px;
 	display: flex;
 	flex-direction: column;
+	gap: 0.5rem;
 }
 .doc-issuer-logo {
 	display: block;

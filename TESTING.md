@@ -7,6 +7,7 @@
 - 第2工程の合格記録は2026-12-19、基準コミット 7fe7699 からの実装差分、60件合格。第3工程は2026-12-19、基準コミット 7bf8bb7 からの作業差分で62件合格（親1件、子6件、その他55件）。PHP/DBの独立4件は実行環境を確認できず未実行。第1工程のGemini第三者検証は保留中。
 - 第4工程は2026-12-19、基準コミット 30b153f からの作業差分で同じ既存62件を再実行し全件合格（失敗・スキップ0）。追加したPHP/DB結合5件と従来の独立4件は実行環境がなく未実行。
 - 帳票ヘッダー構造整理は2026-12-19、基準コミット 04f7042 からの作業差分で63件合格（親1件・子6件、失敗・スキップ0）。SEAL-02とWEB-01の共有fixtureの座標検査を拡張。PHP/DB結合9件は未実行。
+- アプリヘッダー構造整理は2026-12-19、基準コミット 7883878 の作業差分で回帰65件合格（親1件・子6件、失敗・スキップ0）。追加のHEADER-01/02は保存失敗・長文表示の確認を含めた最終単独再実行でも2件合格。PHP/DB結合9件は未実行。
 - 実行結果は対象コミット、日時、実行条件、件数、合否、失敗・未確認項目を伴って記録する。合成データ、一時フォルダー、専用プロファイルを使う。
 - テストIDは本書で割り当てた固定ID。実際のテスト名・ファイル・宣言行と対応させる。1テスト内で複数の条件を検証していても件数を増やさない。Nodeの実行結果にカウントされる親子テストは親と子を区別する。
 - 以下の「目的／期待結果」はコード中のアサーションが対象とする範囲。合格記録があっても、模擬した処理、実サーバー・実機などの確認範囲を混同しない。
@@ -32,6 +33,8 @@
 
 帳票レイアウト検証では SEAL-02 を1件追加し、WEB-01を拡張した。現在の同じ回帰コマンドの対象は63件（親1件・子6件、末端62件）、独立PHP/DBの9件を加えた台帳は72件。
 
+アプリヘッダーの配置検証で HEADER-01、HEADER-02 を独立のヘッドレススクリプトに追加した。既存63件と合わせた回帰対象は65件、PHP/DB独立9件を含む台帳は74件。実行は `node --test test/*.test.js cloud-auth-qa/seal-height-headless.cjs cloud-auth-qa/header-layout-headless.cjs`。
+
 ### 実行コマンド
 
 ルートから PowerShell で実行する。Node.js は node:sqlite、node:test、JSON.rawJSON、WebSocket を使える環境（調査時 v26.14.0）。依存パッケージは package-lock.json に従ってインストール済みであること。Electron・Chromeの起動権限と一時フォルダーの書き込み権限が必要。
@@ -48,7 +51,7 @@ node --test test/*.test.js cloud-auth-qa/seal-height-headless.cjs
 node --test test/storage-areas.test.js
 ~~~
 
-Chromeスクリプトの既定実行ファイルは C:\Program Files (x86)\Google\Chrome\Application\chrome.exe。利用環境に合わせて INVOICE_QA_CHROME を指定する。通常の npm test は名前規則に合う test/ のファイルを自動探索するコマンド。今回その実行件数を再取得していない。QAの3つの .cjs は明示指定する。
+Chromeスクリプトの既定実行ファイルは C:\Program Files (x86)\Google\Chrome\Application\chrome.exe。利用環境に合わせて INVOICE_QA_CHROME を指定する。通常の npm test は名前規則に合う test/ のファイルを自動探索するコマンド。今回その実行件数を再取得していない。QAの4つのテスト用 .cjs は明示指定する。
 
 ### 対象環境と検証方法の凡例
 
@@ -68,7 +71,7 @@ Chromeスクリプトの既定実行ファイルは C:\Program Files (x86)\Googl
 
 各一覧の見出しにファイル・実行コマンドを記載し、各行の開始行・環境記号と組み合わせて該当箇所、実行条件、検証方法、模擬の有無を特定できるようにする。同一ファイルの全件を実行するコマンドであり、単独件の実行には node --test --test-name-pattern="テスト名" <ファイル> も利用できる。子テストは親の条件も選択する。
 
-## 3. 自動テスト一覧（63件）
+## 3. 自動テスト一覧（65件）
 
 ### ライセンス発行（2件）
 
@@ -184,7 +187,16 @@ WEB-01には共通の [seal-layout-fixture.cjs](cloud-auth-qa/seal-layout-fixtur
 
 比較用PDFを書き出す場合は、既存の空の検証用フォルダーを `INVOICE_LAYOUT_ARTIFACT_DIR` に、旧 `document.css` のファイルを任意の `INVOICE_LAYOUT_BASELINE_CSS` に指定してSEAL-01またはWEB-01を実行する。利用者が調整したCSSは直接変更せず、旧版のCSSは検証ウィンドウ内に一時的に適用する。SEAL-02は同じ出力フォルダーに座標JSONを保存する。
 
-## 4. 63件とは別の独立テスト・検証スクリプト
+### アプリヘッダーの回帰（2件）
+
+`node --test cloud-auth-qa/header-layout-headless.cjs` で実行する。専用Chromeプロファイル・Electronレンダラー、専用のループバックHTTPサーバー、合成請求書を使用する。`INVOICE_HEADER_ARTIFACT_DIR` に出力済みの検証用フォルダーを指定すると画面PNGを保存し、`INVOICE_HEADER_BASELINE_DIR` に変更前の `index.html` と `css/layout/shell-header.css` を指定すると変更前も撮影する。通常設定・保存データ・実クラウドに接続しない。
+
+| ID | テスト名・目的 | ファイル・環境 |
+| --- | --- | --- |
+| HEADER-01 | Chrome header displays QA login/logout, cloud save and simple mode without overlap。検証用Webのログイン・保存結果・ログアウト、Web簡易版、アカウント・設定操作、幅1440/560/360pxの座標と表示条件 | [header-layout-headless.cjs](cloud-auth-qa/header-layout-headless.cjs)・実Chrome/C、認証と保存APIは合成HTTP応答 |
+| HEADER-02 | Electron header displays purchase and local save updates with responsive controls。未認証から購入済み、起動案内、未保存・保存成功・失敗、アカウント・設定操作、幅1440/560/360px、長文案内の座標と表示条件 | [header-layout-headless.cjs](cloud-auth-qa/header-layout-headless.cjs)・実Electron/E、ライセンスと保存IPC応答を模擬 |
+
+## 4. 65件とは別の独立テスト・検証スクリプト
 
 ### Web画像ファイル管理のPHP/DB結合テスト（5件）
 

@@ -50,24 +50,21 @@
 }
 .app-subtitle {
 	margin: var(--space-xs) 0 0 0;
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: var(--space-sm);
 	font-size: var(--label-size);
 	color: var(--on-surface-variant);
 }
 .status-pill {
 	display: inline-flex;
 	align-items: center;
-	height: 22px;
-	padding: 0 var(--space-sm);
+	min-height: 22px;
+	padding: var(--space-xs) var(--space-sm);
 	border-radius: var(--rounded-full);
 	background-color: var(--surface-container);
 	color: var(--on-surface-variant);
 	font-family: var(--font-label);
 	font-size: 0.6875rem;
-	line-height: 1;
+	line-height: 1.35;
+	overflow-wrap: anywhere;
 }
 .status-pill.is-saved {
 	background-color: var(--primary-container);
@@ -87,11 +84,37 @@
 
 .header-account-area {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
 	justify-content: flex-end;
 	gap: var(--space-sm);
 	min-width: 0;
-	max-width: min(20rem, 48vw);
+	max-width: 50vw;
+}
+
+.header-storage-status,
+.header-account-controls {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-sm);
+	min-width: 0;
+	max-width: 100%;
+}
+.header-account-controls {
+	justify-content: flex-end;
+}
+
+.header-storage-status:not(:has(> :not([hidden]))) {
+	display: none;
+}
+
+#storage-startup-status,
+#cloud-invoice-status {
+	min-width: 0;
+	font-size: var(--label-size);
+	color: var(--on-surface-variant);
+	overflow-wrap: anywhere;
 }
 
 .header-settings-btn {
@@ -100,7 +123,7 @@
 	padding-inline: 0;
 }
 
-@media (max-width: 480px) {
+@media (max-width: 720px) {
 	.app-header-inner {
 		grid-template-columns: minmax(0, 1fr);
 	}
