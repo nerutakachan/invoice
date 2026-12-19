@@ -74,42 +74,35 @@
 	margin: 0 0 4px auto;
 }
 .doc-representative-wrap {
-	position: relative;
-	display: inline-block;
-	min-height: 1em;
+    position: relative;
+    display: block;
+    min-height: 1em;
 }
+
 .doc-issuer-seal {
-	position: absolute;
-	left: calc(100% - 8px);
-	top: 50%;
-	transform: translateY(-50%);
-	width: var(--issuer-seal-width, 32px);
-	max-width: 96px;
-	max-height: 96px;
-	height: auto;
-	object-fit: contain;
-	mix-blend-mode: multiply;
-	opacity: 1;
-	z-index: 1;
-	pointer-events: none;
+    position: absolute;
+    top: 50%;
+    left: auto;
+    right: 124px;
+    transform: translateY(-50%);
+    width: var(--issuer-seal-width, 32px);
+    max-width: 96px;
+    max-height: 96px;
+    height: auto;
+    object-fit: contain;
+    mix-blend-mode: multiply;
+    opacity: 1;
+    z-index: 1;
+    pointer-events: none;
 }
-.doc-representative-wrap.is-mm {
-	display: inline-flex;
-	align-items: center;
-	box-sizing: border-box;
-	max-width: 100%;
-	padding-right: calc(var(--issuer-seal-width) - 8px);
-	min-height: var(--issuer-seal-height);
-}
+
 .doc-representative-wrap.is-mm > span {
-	min-width: 0;
-	overflow-wrap: anywhere;
+    overflow-wrap: anywhere;
 }
+
 .doc-representative-wrap.is-mm .doc-issuer-seal {
-	left: auto;
-	right: 0;
-	max-width: none;
-	max-height: none;
+    max-width: none;
+    max-height: none;
 }
 .doc-client-name {
 	display: flex;
