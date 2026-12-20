@@ -47,6 +47,7 @@
     "js/issuer/issuer-invoice.js",
     "js/issuer/issuer.js",
     "js/management/area-manager.js",
+    "js/management/cloud-masters.js",
     "js/management/owner-manager.js",
     "js/output/export-csv.js",
     "js/output/print.js",
@@ -72,18 +73,19 @@
   "qa": {
     "root": "public_html/invoice-cloud-auth-qa",
     "appDirectory": "app",
-    "expectedFileCount": 71,
+    "expectedFileCount": 73,
     "serverFiles": [
       "cloud-auth-qa/public/index.php",
       "cloud-auth-qa/public/invoices.php",
       "cloud-auth-qa/public/images.php",
+      "cloud-auth-qa/public/masters.php",
       "cloud-auth-qa/public/style.css"
     ]
   },
   "simple": {
     "root": "public_html/invoice",
     "authDirectory": "auth",
-    "expectedFileCount": 69,
+    "expectedFileCount": 70,
     "serverFiles": [
       "cloud-auth-qa/public/index.php",
       "cloud-auth-qa/public/style.css"

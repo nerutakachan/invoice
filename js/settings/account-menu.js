@@ -38,6 +38,9 @@
 	const cloud = window.cloudAuthClient;
 	const loginForm = document.getElementById(`cloud-login-form`);
 	const errorMessage = document.getElementById(`cloud-auth-error`);
+	const masterStatus = document.getElementById(`cloud-master-status`);
+	const retryMasters = document.getElementById(`cloud-master-retry`);
+	const recoverInvoice = document.getElementById(`cloud-invoice-recover`);
 	const actions = new Map();
 	let name = ``;
 	let busy = false;
@@ -67,23 +70,63 @@
 		loginForm.querySelector(`button`).disabled = busy;
 	}
 
-	async function changeSession(operation, { closeOnSuccess = false } = {}) {
+	function updateCloudManagementStatus() {
+		const state = window.cloudMasters?.getState();
+		masterStatus.hidden = !state || state.phase === 'unavailable';
+		masterStatus.textContent = state?.phase === 'loading' ? '管理データを読み込み中です。' :
+			state?.phase === 'ready' ? '管理データを読み込みました。事業・個人管理を利用できます。' :
+			state?.phase === 'error' ? `管理データの読み込みに失敗しました。${state.error}` : '';
+		retryMasters.hidden = state?.phase !== 'error';
+		recoverInvoice.hidden = !window.cloudInvoiceBoundary?.hasRecovery();
+	}
+
+	if (cloud?.invoiceEndpoint) {
+		document.addEventListener('qa-cloud-masters-state', updateCloudManagementStatus);
+		document.addEventListener('qa-cloud-invoice-recovery', updateCloudManagementStatus);
+		document.addEventListener('qa-cloud-session', ({ detail }) => {
+			if (detail.reason === 'expired') {
+				name = '';
+				ready = true;
+				renderAccountState();
+				document.getElementById('header-account-status').textContent = '未ログイン（再ログインしてください）';
+				errorMessage.textContent = '認証状態を確認できません。再ログインしてください。';
+				if (window.cloudInvoiceBoundary?.hasSuspendedDrafts()) {
+					errorMessage.textContent += ' 未保存の請求書はこのページ内で保全しています。ページを閉じずに同じアカウントでログインしてください。';
+				}
+				if (issuerStorageHasChanges()) errorMessage.textContent += ' 発行者の未保存編集も保全しています。';
+				errorMessage.hidden = false;
+				updateActions();
+			}
+			updateCloudManagementStatus();
+		});
+		retryMasters.addEventListener('click', () => void window.cloudMasters.reload());
+		recoverInvoice.addEventListener('click', () => {
+			dialog.close();
+			window.cloudInvoiceBoundary.recover();
+		});
+	}
+
+	async function changeSession(operation, { closeOnSuccess = false, reason = 'refresh' } = {}) {
 		if (busy) return;
+		const generation = cloud.getQaGeneration();
 		busy = true;
 		errorMessage.hidden = true;
 		updateActions();
 		try {
 			const session = await operation();
+			if (cloud.invoiceEndpoint && generation !== cloud.getQaGeneration()) return false;
 			({ name } = session);
 			ready = true;
 			renderAccountState({ name });
 			if (cloud.invoiceEndpoint) {
-				document.dispatchEvent(new CustomEvent('qa-cloud-session', { detail: name ? session.csrf : null }));
+				cloud.setQaSession(session, reason);
 			}
 			if (closeOnSuccess) dialog.close();
+			return true;
 		} catch (error) {
 			errorMessage.textContent = error.message;
 			errorMessage.hidden = false;
+			return false;
 		} finally {
 			busy = false;
 			updateActions();
@@ -99,12 +142,36 @@
 			window.open(cloud.registrationUrl, `_blank`, `noopener`);
 		});
 		actions.get(`ログアウト`).addEventListener(`click`, () => {
-			void changeSession(cloud.logout, { closeOnSuccess: true });
+			if (!cloud.invoiceEndpoint) {
+				void changeSession(cloud.logout, { closeOnSuccess: true, reason: 'logout' });
+				return;
+			}
+			if (busy || window.cloudMasters?.isWriting() || window.cloudInvoiceBoundary.isBusy()) {
+				errorMessage.textContent = '処理が完了してからログアウトしてください。';
+				errorMessage.hidden = false;
+				return;
+			}
+			if (!canLeaveIssuerSettings()) return;
+			dialog.close();
+			window.cloudInvoiceBoundary.requestLogout(async () => {
+				if (window.cloudMasters?.isWriting() || window.cloudInvoiceBoundary.isBusy()) {
+					errorMessage.textContent = '処理が完了してからログアウトしてください。';
+					errorMessage.hidden = false;
+					if (!dialog.open) dialog.showModal();
+					return;
+				}
+				const wasInert = document.body.inert;
+				document.body.inert = true;
+				let completed;
+				try { completed = await changeSession(cloud.logout, { reason: 'logout' }); }
+				finally { document.body.inert = wasInert; }
+				if (!completed && !dialog.open) dialog.showModal();
+			});
 		});
 		loginForm.addEventListener(`submit`, event => {
 			event.preventDefault();
 			const { email, password } = loginForm.elements;
-			void changeSession(() => cloud.login(email.value, password.value), { closeOnSuccess: true });
+			void changeSession(() => cloud.login(email.value, password.value), { closeOnSuccess: true, reason: 'login' });
 			password.value = ``;
 		});
 		dialog.addEventListener(`close`, () => {
@@ -112,6 +179,11 @@
 			loginForm.hidden = true;
 		});
 		void changeSession(cloud.getSession);
+		if (cloud.invoiceEndpoint) {
+			const refreshSession = () => { if (!busy && document.visibilityState === 'visible') void changeSession(cloud.getSession); };
+			window.addEventListener('focus', refreshSession);
+			document.addEventListener('visibilitychange', refreshSession);
+		}
 	}
 
 	function openAccountMenu() {

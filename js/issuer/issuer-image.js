@@ -1,17 +1,79 @@
 let activeCropContext = null;
 let issuerImageSelection = 0;
+const cloudIssuerImageCache = new Map();
+const cloudIssuerImageClient = window.cloudAuthClient?.imageEndpoint ? createCloudImageClient(window.cloudAuthClient.imageEndpoint) : null;
+
+function clearCloudIssuerImageCache() {
+	issuerImageSelection++;
+	cloudIssuerImageCache.clear();
+}
+
+function cacheCloudIssuerImage(key, promise) {
+	cloudIssuerImageCache.set(key, promise);
+	while (cloudIssuerImageCache.size > 12) cloudIssuerImageCache.delete(cloudIssuerImageCache.keys().next().value);
+}
+
+function loadCloudIssuerImage(session, kind, versionId) {
+	window.cloudAuthClient.assertQaSession(session);
+	const key = `${kind}:${versionId}`;
+	let pending = cloudIssuerImageCache.get(key);
+	if (!pending) {
+		pending = cloudIssuerImageClient.restore(session, versionId, kind).then(image => image.dataUrl).catch(error => {
+			if (cloudIssuerImageCache.get(key) === pending) cloudIssuerImageCache.delete(key);
+			throw error;
+		});
+		cacheCloudIssuerImage(key, pending);
+	}
+	return pending;
+}
+
+function refreshCloudIssuerPreviews(issuer) {
+	const session = window.cloudAuthClient.getQaSession();
+	for (const kind of issuerImageFields) {
+		const reference = issuer[kind];
+		const preview = document.querySelector(`[data-image-preview="${kind}"]`);
+		const retry = document.querySelector(`[data-image-preview-retry="${kind}"]`);
+		if (!reference?.versionId || !preview || !retry) continue;
+		const isCurrent = () => preview.isConnected && issuer === getSelectedIssuer() && issuer[kind] === reference &&
+			session === window.cloudAuthClient.getQaSession() && !document.getElementById('settings-modal-backdrop').hidden;
+		retry.hidden = true;
+		preview.textContent = '画像を読み込み中です。';
+		void loadCloudIssuerImage(session, kind, reference.versionId).then(async dataUrl => {
+			if (!isCurrent()) return;
+			const image = document.createElement('img');
+			image.alt = kind === 'logo' ? 'ロゴのプレビュー' : '印影のプレビュー';
+			image.src = dataUrl;
+			preview.replaceChildren(image);
+			if (kind === 'seal') {
+				const info = await inspectInvoicePreviewImage(dataUrl, true).promise;
+				if (!isCurrent()) return;
+				if (validSealWidthMm(issuer.sealDisplayWidthMm)) {
+					const error = info.loaded ? sealHeightError(issuer.sealDisplayWidthMm, info.width, info.height) : '印影画像の寸法を確認できませんでした。';
+					if (error) showIssuerSealWidthStatus(error);
+				}
+				showCroppedSealNotice({ dataUrl });
+			}
+		}).catch(error => {
+			if (!isCurrent()) return;
+			preview.textContent = `画像を取得できませんでした。${error.message}`;
+			retry.hidden = false;
+		});
+	}
+}
 
 function renderImageControl(issuer, property, label) {
 	const image = issuer[property];
+	const cloudMode = isCloudIssuerEnvironment();
 	return `<div class="company-image-card"><div class="company-image-heading"><strong>${label}</strong>${image ? `<button type="button" class="btn btn-ghost btn-sm" data-image-remove="${property}">画像を削除</button>` : ``}</div>
-		<div class="company-image-preview">${image ? `<img src="${image.dataUrl}" alt="${label}のプレビュー">` : `<span>画像は登録されていません</span>`}</div>
+		<div class="company-image-preview" ${cloudMode ? `data-image-preview="${property}"` : ``}>${image ? (cloudMode ? `<span>画像を読み込み中です。</span>` : `<img src="${image.dataUrl}" alt="${label}のプレビュー">`) : `<span>画像は登録されていません</span>`}</div>
+		${cloudMode && image ? `<button type="button" class="btn btn-ghost btn-sm" data-image-preview-retry="${property}" hidden>画像を再取得</button>` : ``}
 		${property === `seal` && image ? `<small data-crop-seal-notice role="status"></small>` : ``}
-		<label class="btn btn-secondary btn-sm image-upload-button">${image ? `画像を差し替え` : `画像を登録`}<input type="file" accept="image/*" data-image-upload="${property}"></label>
+		<label class="btn btn-secondary btn-sm image-upload-button">${image ? `画像を差し替え` : `画像を登録`}<input type="file" accept="${cloudMode ? `image/png,image/jpeg,image/webp` : `image/*`}" data-image-upload="${property}"></label>
 		${image ? `<button type="button" class="btn btn-ghost btn-sm" data-image-recrop="${property}">切り抜き直す</button>` : ``}</div>`;
 }
 
 async function handleCompanyChange(event) {
-	if (!canUseSavedData()) return;
+	if (!canUseIssuerSettings() || storageSaveInProgress || cloudIssuerSaving || activeCropContext?.confirming) return;
 	const target = event.target;
 	const property = target.dataset.imageUpload;
 	const issuer = getSelectedIssuer();
@@ -25,6 +87,13 @@ async function handleCompanyChange(event) {
 			target.value = ``;
 			return;
 		}
+	}
+	if (isCloudIssuerEnvironment()) {
+		target.value = '';
+		if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) { window.alert('PNG、JPEG、WebPの画像を選んでください。'); return; }
+		if (file.size > 16 * 1024 * 1024) { window.alert('原画像は現在の画像登録上限16 MiBまでです。'); return; }
+		await selectCloudIssuerImage(issuer, property, file);
+		return;
 	}
 	if (!file.type.startsWith(`image/`)) {
 		target.value = ``;
@@ -58,6 +127,26 @@ async function handleCompanyChange(event) {
 	reader.readAsDataURL(file);
 }
 
+async function selectCloudIssuerImage(issuer, property, file) {
+	if (!canUseIssuerSettings() || cloudIssuerSaving || activeCropContext?.confirming) return;
+	const session = window.cloudAuthClient.getQaSession();
+	const selection = ++issuerImageSelection;
+	const editor = document.querySelector('.issuer-editor');
+	const previous = issuer[property];
+	const isCurrent = () => session === window.cloudAuthClient.getQaSession() && canUseIssuerSettings() &&
+		selection === issuerImageSelection && editor?.isConnected && issuer === getSelectedIssuer() && issuer[property] === previous &&
+		!document.getElementById('settings-modal-backdrop').hidden && !cloudIssuerSaving;
+	try {
+		if (property === 'seal') readIssuerSealWidth();
+		const original = file ? { id: await cloudIssuerImageClient.registerOriginal(session, file), dataUrl: await cloudIssuerImageClient.dataUrl(file) } :
+			await cloudIssuerImageClient.original(session, previous.versionId, property);
+		if (!isCurrent()) return;
+		openImageCropper(original.dataUrl, property, file?.name || (property === 'logo' ? 'ロゴ' : '印影'), issuer, original.id, { session, isCurrent });
+	} catch (error) {
+		if (isCurrent()) window.alert(error.message);
+	}
+}
+
 // Size the selected crop for the largest printed image at 600 dpi.
 // This policy is independent of the invoice's current display size.
 function renderIssuerCroppedPng(property, width, height, renderPng) {
@@ -67,11 +156,11 @@ function renderIssuerCroppedPng(property, width, height, renderPng) {
 	return renderPng(Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale)));
 }
 
-function openImageCropper(dataUrl, property, fileName, issuer = getSelectedIssuer(), sourceRef) {
+function openImageCropper(dataUrl, property, fileName, issuer = getSelectedIssuer(), sourceRef, cloudContext = null) {
 	if (!issuer || issuer !== getSelectedIssuer() || !issuerImageFields.has(property)) return;
 	let confirmedSealWidth;
 	openImageCropperForTarget(dataUrl, property, fileName, {
-		isCurrent: () => issuer === getSelectedIssuer(),
+		isCurrent: cloudContext?.isCurrent ?? (() => issuer === getSelectedIssuer()),
 		canConfirm: () => !storageSaveInProgress,
 		renderCroppedPng(width, height, renderPng) {
 			if (property !== `seal`) return renderIssuerCroppedPng(property, width, height, renderPng);
@@ -91,7 +180,14 @@ function openImageCropper(dataUrl, property, fileName, issuer = getSelectedIssue
 				issuer[property] = image;
 				if (property === `seal`) setIssuerSealWidth(issuer, confirmedSealWidth);
 				renderCompanySettings();
-				if (property === `seal`) showCroppedSealNotice(image);
+				if (property === `seal`) showCroppedSealNotice(crop);
+			}
+			if (cloudContext) {
+				return cloudIssuerImageClient.register(cloudContext.session, property, sourceRef, crop.dataUrl).then(image => {
+					if (!cloudContext.isCurrent()) throw new Error('編集中の発行者またはログイン状態が変わりました。');
+					cacheCloudIssuerImage(`${property}:${image.versionId}`, Promise.resolve(image.dataUrl));
+					commit({ versionId: image.versionId });
+				});
 			}
 			if (storagePersistenceMode === `ready` && window.electronAPI?.images) {
 				return window.electronAPI.images.register(issuer.areaId, property, sourceRef || binaryFromImageDataUrl(dataUrl), binaryFromImageDataUrl(crop.dataUrl), fileName)
@@ -111,6 +207,10 @@ function openImageCropper(dataUrl, property, fileName, issuer = getSelectedIssue
 }
 
 async function recropIssuerImage(issuer, property, image) {
+	if (isCloudIssuerEnvironment()) {
+		if (image.versionId) await selectCloudIssuerImage(issuer, property, null);
+		return;
+	}
 	try {
 		const source = image.imageRef ? await getStoredImageDataUrl(issuer.areaId, image.imageRef, `original`) : image.sourceDataUrl;
 		if (issuer === getSelectedIssuer() && issuer[property] === image && document.getElementById(`settings-modal-backdrop`)?.hidden !== true) {
@@ -287,7 +387,10 @@ function createCropDialog(image, property, fileName, target) {
 				context.confirming = true;
 				const controls = overlay.querySelectorAll(`button, input`);
 				controls.forEach(control => control.disabled = true);
-				result.then(() => closeCropDialog(true), error => {
+				result.then(() => {
+					if (activeCropContext === context) closeCropDialog(true);
+				}, error => {
+					if (activeCropContext !== context) return;
 					context.confirming = false;
 					controls.forEach(control => control.disabled = false);
 					const notice = overlay.querySelector(`[data-crop-error]`);

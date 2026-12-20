@@ -180,6 +180,7 @@ test('Chrome header displays QA login/logout, cloud save and simple mode without
     await resize(1440);
   }
   await open('/invoice/');
+  assert.equal(await run('!canUseSavedData() && !canUseCloudMasterData() && !canUseIssuerSettings() && document.getElementById("settings-tab-company").disabled'), true);
   for (const width of [1440, 560, 360]) {
     await resize(width);
     verifyGeometry(await run('(' + headerGeometry.toString() + ')()'));
@@ -258,10 +259,12 @@ test('Electron header displays purchase and local save updates with responsive c
         win.setContentSize(1440,900);
       }
       await load(false);
+      assert.equal(await run('!canUseSavedData() && !canUseCloudMasterData() && !canUseIssuerSettings()'),true);
       assert.equal(await run('document.getElementById("header-license-status").hidden'),true);
       await shot('after-electron-unlicensed-1440');
       await run('fixturePurchase();void 0');
       await wait('!document.getElementById("header-license-status").hidden && canUseSavedData() && !document.body.inert');
+      assert.equal(await run('!canUseCloudMasterData() && canUseIssuerSettings() && !document.getElementById("settings-tab-company").disabled'),true);
       assert.match(await run('document.getElementById("storage-startup-status").textContent'),/まだありません/);
       await run('appState.meta.subject="合成確認";noteInvoiceStateChanged();void 0');
       assert.match(await run('document.getElementById("save-status-pill").textContent'),/未保存/);

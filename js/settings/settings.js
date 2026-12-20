@@ -6,10 +6,11 @@ function openSettingsModal() {
 	const backdrop = document.getElementById(`settings-modal-backdrop`);
 	if (!backdrop) return;
 	settingsModalReturnFocus = document.activeElement;
-	selectSettingsSection(`invoice`);
+	const initialSection = isCloudIssuerEnvironment() && issuerStorageHasChanges() && canUseIssuerSettings() ? `company` : `invoice`;
+	selectSettingsSection(initialSection);
 	backdrop.hidden = false;
 	if (window.lucide && typeof window.lucide.createIcons === `function`) window.lucide.createIcons();
-	const firstTab = document.querySelector(`[data-settings-section="invoice"]`);
+	const firstTab = document.querySelector(`[data-settings-section="${initialSection}"]`);
 	if (firstTab) firstTab.focus();
 }
 
@@ -24,7 +25,8 @@ function closeSettingsModal() {
 
 function selectSettingsSection(sectionId) {
 	if (!SETTINGS_SECTIONS.has(sectionId)) return;
-	if (!canUseSavedData() && (sectionId === `company` || sectionId === `clients`)) return;
+	if (sectionId === `company` && !canUseIssuerSettings()) return;
+	if (sectionId === `clients` && !canUseSavedData()) return;
 	if (sectionId !== `company` && !canLeaveIssuerSettings()) return;
 	const modal = document.getElementById(`settings-modal-backdrop`);
 	if (!modal) return;

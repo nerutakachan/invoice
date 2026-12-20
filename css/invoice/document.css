@@ -106,10 +106,10 @@
 }
 /* 仮配置：ロゴがある場合はロゴの左側に重ね、明細側へのはみ出しを避ける。 */
 .doc-issuer-area:has(> .doc-issuer-logo) .doc-issuer-seal {
-	top: 50%;
+	top: 0%;
 	bottom: 0;
 	right: 0;
-	transform: translateY(-50%);
+	transform: translateY(0%);
 }
 .doc-client-name {
 	display: flex;

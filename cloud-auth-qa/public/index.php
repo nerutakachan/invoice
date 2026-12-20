@@ -132,6 +132,15 @@ if (($_GET['mode'] ?? null) === 'images') {
     handleQaImages($method, $hostedConfig, $isHostedQa ? $parent : null);
 }
 
+if (($_GET['mode'] ?? null) === 'masters') {
+    if (($deployment !== null && !$isHostedQa) ||
+        parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH) !== '/invoice-cloud-auth-qa/index.php') {
+        denyQaAccess();
+    }
+    require __DIR__ . '/masters.php';
+    handleQaMasters($method, $hostedConfig);
+}
+
 function redirectToForm(): never
 {
     header('Location: ./', true, 303);
@@ -143,6 +152,7 @@ function sendSessionState(string $error = ''): never
     header('Content-Type: application/json; charset=UTF-8');
     echo json_encode([
         'displayName' => $_SESSION['account']['display_name'] ?? null,
+        'accountId' => isset($_SESSION['account']['id']) ? (string) $_SESSION['account']['id'] : null,
         'csrf' => $_SESSION['csrf'] ?? null,
         'error' => $error,
     ], JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE);

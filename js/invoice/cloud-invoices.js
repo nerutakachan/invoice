@@ -18,52 +18,88 @@
 	const sealWidth = document.getElementById('cloud-invoice-seal-width');
 	const sealWidthConfirm = document.getElementById('cloud-invoice-seal-width-confirm');
 	const sealWidthNote = document.getElementById('cloud-invoice-seal-width-note');
-	const sealWidthPreference = createSealWidthPreference('invoice-cloud-auth-qa:lastSealWidthMm');
+	const sealWidthPreference = cloudSealWidthPreference;
 	const imageFields = [
 		{ kind: 'logo', key: 'issuerLogo', label: 'ロゴ' },
 		{ kind: 'seal', key: 'issuerSeal', label: '印影' }
 	];
 	const pngPrefix = 'data:image/png;base64,';
 	const maxImageBytes = 64 * 1024;
-	let csrf = null;
-	const imageClient = createCloudImageClient(window.cloudAuthClient.imageEndpoint, () => csrf);
+	const cloud = window.cloudAuthClient;
+	let sessionContext = null;
+	const imageClient = createCloudImageClient(cloud.imageEndpoint);
 	let openedCloudInvoice = null;
 	let nextBefore = null;
 	let busy = false;
+	const suspendedDrafts = new Map();
+	const draftKey = session => session.accountId ? `account:${session.accountId}` : `session:${session.csrf}`;
+	function hasRecovery() {
+		return Boolean(sessionContext && suspendedDrafts.get(draftKey(sessionContext))?.length);
+	}
+	function notifyRecovery() {
+		document.dispatchEvent(new CustomEvent('qa-cloud-invoice-recovery'));
+	}
+	function restoreDraft() {
+		if (!hasRecovery()) return;
+		const key = draftKey(sessionContext);
+		const drafts = suspendedDrafts.get(key);
+		const draft = drafts.pop();
+		if (!drafts.length) suspendedDrafts.delete(key);
+		invoicePreviewImageCache.clear();
+		applyInvoiceState(draft.state, null);
+		setInvoiceBaseline(draft.baseline);
+		openedCloudInvoice = draft.id ? { id: draft.id, state: appState } : null;
+		syncMetaModalInputsFromState();
+		syncImageControls();
+		status.textContent = '保留した請求書を復元しました。';
+		notifyRecovery();
+	}
 
 	document.addEventListener('qa-cloud-session', event => {
-		if (csrf === event.detail) return;
-		csrf = event.detail;
+		const { current, previous, reason } = event.detail;
+		if (sessionContext === current) return;
+		if (previous) {
+			// Close private viewers and retain unsaved edits only in the previous owner's memory slot.
+			closeCropDialog(true);
+			closeMetaModal();
+			if (reason !== 'logout' && (getInvoiceIsDirty() || busy)) {
+				const key = draftKey(previous);
+				const drafts = suspendedDrafts.get(key) || [];
+				drafts.push({ state: cloneStateValue(appState), baseline: cloneInvoiceState(currentInvoiceBaseline || appState),
+					id: openedCloudInvoice?.state === appState ? openedCloudInvoice.id : null });
+				suspendedDrafts.set(key, drafts);
+			}
+			cancelInvoiceTransition();
+			selectedIssuerId = null;
+			selectedCustomerId = null;
+			editingCustomerId = null;
+			invoicePreviewImageCache.clear();
+			document.getElementById('paper-frame').replaceChildren();
+			applyInvoiceState(createNewInvoiceState(), null);
+			syncMetaModalInputsFromState();
+			syncImageControls();
+		}
+		sessionContext = current;
 		openedCloudInvoice = null;
-		for (const control of [create, save, trigger, status, images]) control.hidden = !csrf;
-		localStatus.hidden = Boolean(csrf);
-		status.textContent = csrf ? '検証用クラウド' : '';
+		setBusy(false);
+		for (const control of [create, save, trigger, status, images]) control.hidden = !current;
+		localStatus.hidden = Boolean(current);
+		status.textContent = current ? '検証用クラウド' : '';
+		transitionStatus.textContent = '';
+		listStatus.textContent = '';
 		clearList();
 		if (dialog.open) dialog.close();
+		if (hasRecovery() && !getInvoiceIsDirty()) restoreDraft();
+		notifyRecovery();
 	});
 
 	async function request(params = {}, snapshot) {
-		const session = csrf;
-		const url = new URL(endpoint, location.href);
-		for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value);
-		const headers = { 'X-Invoice-CSRF': csrf };
-		if (snapshot) headers['Content-Type'] = 'application/json';
+		const session = sessionContext;
 		const body = snapshot ? JSON.stringify(snapshot) : undefined;
 		if (body && new Blob([body]).size > 256 * 1024) {
 			throw new Error('請求書データ全体は256 KiBまでです。');
 		}
-		const response = await fetch(url, {
-			method: snapshot ? 'POST' : 'GET',
-			body,
-			headers, credentials: 'same-origin', cache: 'no-store'
-		});
-		if (!response.headers.get('Content-Type')?.startsWith('application/json')) {
-			throw new Error('検証用の請求書保存先に接続できません。');
-		}
-		const result = await response.json();
-		if (session !== csrf) throw new Error('ログイン状態が変わりました。');
-		if (!response.ok) throw new Error(result.error || '請求書の操作に失敗しました。');
-		return result;
+		return cloud.qaRequest(session, endpoint, params, body, snapshot ? 'application/json' : undefined);
 	}
 
 	function clearList() {
@@ -78,23 +114,23 @@
 	}
 
 	async function run(operation, message = status) {
-		if (busy || !csrf) return false;
-		const session = csrf;
+		if (busy || !sessionContext) return false;
+		const session = sessionContext;
 		setBusy(true);
 		message.textContent = '';
 		try {
 			await operation();
-			return session === csrf;
+			return session === sessionContext;
 		} catch (error) {
-			if (session === csrf) message.textContent = error.message;
+			if (session === sessionContext) message.textContent = error.message;
 			return false;
 		} finally {
-			setBusy(false);
+			if (session === sessionContext) setBusy(false);
 		}
 	}
 
 	async function loadInvoice(id) {
-		const session = csrf;
+		const session = sessionContext;
 		const previous = appState;
 		const previousSnapshot = JSON.stringify(cloneInvoiceState(previous));
 		const { appState: saved } = await request({ id });
@@ -105,7 +141,7 @@
 				state.meta[key] = await imageClient.restore(session, image.versionId, kind);
 			}
 		}
-		if (session !== csrf || appState !== previous || JSON.stringify(cloneInvoiceState(previous)) !== previousSnapshot) {
+		if (session !== sessionContext || appState !== previous || JSON.stringify(cloneInvoiceState(previous)) !== previousSnapshot) {
 			throw new Error('編集中の請求書またはログイン状態が変わりました。');
 		}
 		applyInvoiceState(state, null);
@@ -115,6 +151,7 @@
 
 	function saveInvoice(message = status) {
 		return run(async () => {
+			const session = sessionContext;
 			const state = appState;
 			const baseline = cloneInvoiceState(state);
 			const snapshot = { ...baseline, meta: { ...baseline.meta } };
@@ -129,11 +166,12 @@
 			hydrateSavedState(snapshot);
 			const id = openedCloudInvoice?.state === state ? openedCloudInvoice.id : null;
 			const saved = await request(id ? { id } : {}, snapshot);
+			cloud.assertQaSession(session);
 			if (appState === state) {
 				openedCloudInvoice = { id: saved.id, state };
 				setInvoiceBaseline(baseline);
 			}
-			message.textContent = id ? '請求書を上書き保存しました。' : '請求書を新規保存しました。';
+			message.textContent = id ? '上書き保存しました。' : '新規保存しました。';
 		}, message);
 	}
 
@@ -185,16 +223,16 @@
 		const recrop = document.getElementById(`cloud-invoice-${kind}-recrop`);
 		let selection = 0;
 		async function selectImage(file, existing) {
-			if (!csrf || busy) return;
+			if (!sessionContext || busy) return;
 			if (kind === 'seal' && !validSealWidthMm(sealWidth.valueAsNumber)) {
 				imageStatus.textContent = '印影の表示幅は5〜30mmの整数で指定してください。';
 				sealWidth.focus();
 				return;
 			}
 			const state = appState;
-			const session = csrf;
+			const session = sessionContext;
 			const token = ++selection;
-			const isCurrent = () => csrf === session && appState === state && selection === token &&
+			const isCurrent = () => sessionContext === session && appState === state && selection === token &&
 				!document.getElementById('meta-modal-backdrop').hidden;
 			const showError = message => { if (isCurrent()) imageStatus.textContent = message; };
 			try {
@@ -236,7 +274,7 @@
 		input.addEventListener('change', () => {
 			const file = input.files[0];
 			input.value = '';
-			if (!file || !csrf) return;
+			if (!file || !sessionContext) return;
 			if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
 				imageStatus.textContent = 'PNG、JPEG、WebPの画像を選んでください。';
 				return;
@@ -252,7 +290,7 @@
 			if (image?.versionId) void selectImage(null, image);
 		});
 		remove.addEventListener('click', () => {
-			if (!csrf) return;
+			if (!sessionContext) return;
 			selection++;
 			appState.meta[key] = null;
 			syncImageControls(kind !== 'seal');
@@ -262,7 +300,7 @@
 		});
 	}
 	sealWidthConfirm.addEventListener('click', async () => {
-		if (!csrf || !appState.meta.issuerSeal) return;
+		if (!sessionContext || !appState.meta.issuerSeal) return;
 		if (!validSealWidthMm(sealWidth.valueAsNumber)) {
 			imageStatus.textContent = '印影の表示幅は5〜30mmの整数で指定してください。';
 			sealWidth.focus();
@@ -271,9 +309,9 @@
 		const width = readSealWidth();
 		const state = appState;
 		const seal = state.meta.issuerSeal;
-		const session = csrf;
+		const session = sessionContext;
 		const image = await inspectInvoicePreviewImage(seal.dataUrl, true).promise;
-		if (csrf !== session || appState !== state || state.meta.issuerSeal !== seal ||
+		if (sessionContext !== session || appState !== state || state.meta.issuerSeal !== seal ||
 			sealWidth.valueAsNumber !== width || document.getElementById('meta-modal-backdrop').hidden) return;
 		const error = image.loaded ? sealHeightError(width, image.width, image.height) : '印影画像の寸法を確認できませんでした。';
 		if (error) {
@@ -289,19 +327,39 @@
 	document.getElementById('open-meta-modal-btn').addEventListener('click', () => syncImageControls());
 
 	function requestCloudTransition(transition) {
-		const session = csrf;
+		const session = sessionContext;
 		transitionStatus.textContent = '';
 		transitionStatus.hidden = false;
-		requestInvoiceTransition(() => {
-			if (csrf === session) return transition();
-		}, () => {
-			if (csrf !== session) return false;
-			return saveInvoice(transitionStatus);
+		return requestInvoiceTransition(() => {
+			if (sessionContext === session) return transition();
+		}, async () => {
+			if (sessionContext !== session || !await saveInvoice(transitionStatus)) return false;
+			if (getInvoiceIsDirty()) {
+				transitionStatus.textContent = '保存中に編集内容が変わりました。もう一度保存してください。';
+				return false;
+			}
+			return sessionContext === session;
 		});
 	}
 
+	window.cloudInvoiceBoundary = Object.freeze({
+		isBusy: () => busy || Boolean(activeCropContext?.confirming),
+		requestLogout: transition => requestCloudTransition(transition),
+		hasRecovery,
+		hasSuspendedDrafts: () => suspendedDrafts.size > 0,
+		recover: () => { if (hasRecovery() && !busy) requestCloudTransition(restoreDraft); }
+	});
+	window.addEventListener('beforeunload', event => {
+		if (suspendedDrafts.size || (sessionContext && (getInvoiceIsDirty() || busy))) {
+			event.preventDefault();
+			event.returnValue = false;
+		}
+	});
+
 	async function loadList(before) {
+		const session = sessionContext;
 		const { invoices, nextBefore: cursor } = await request(before ? { before } : {});
+		cloud.assertQaSession(session);
 		if (!before) clearList();
 		for (const invoice of invoices) {
 			const row = document.createElement('div');

@@ -36,6 +36,8 @@ function createSealWidthPreference(storageKey) {
 	};
 }
 
+const cloudSealWidthPreference = createSealWidthPreference('invoice-cloud-auth-qa:lastSealWidthMm');
+
 function readSealWidthMm(input) {
 	const width = input.valueAsNumber;
 	if (!validSealWidthMm(width)) throw new Error(`印影の表示幅は5〜30mmの整数で指定してください。`);

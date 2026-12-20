@@ -1,27 +1,7 @@
 // Reference transport for the authenticated QA Web page.
-function createCloudImageClient(endpoint, getSession) {
+function createCloudImageClient(endpoint) {
 	async function request(session, params, body, binary = false) {
-		if (!session || session !== getSession()) throw new Error('ログイン状態が変わりました。');
-		const url = new URL(endpoint, location.href);
-		for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value);
-		const headers = { 'X-Invoice-CSRF': session };
-		if (body) headers['Content-Type'] = body.type;
-		const response = await fetch(url, {
-			method: body ? 'POST' : 'GET', body, headers,
-			credentials: 'same-origin', cache: 'no-store'
-		});
-		let result;
-		if (response.ok && binary) {
-			result = await response.blob();
-		} else {
-			if (!response.headers.get('Content-Type')?.startsWith('application/json')) {
-				throw new Error('画像保存先に接続できません。');
-			}
-			result = await response.json();
-			if (!response.ok) throw new Error(result.error || '画像の操作に失敗しました。');
-		}
-		if (session !== getSession()) throw new Error('ログイン状態が変わりました。');
-		return result;
+		return window.cloudAuthClient.qaRequest(session, endpoint, params, body, body?.type, binary);
 	}
 
 	function dataUrl(blob) {
@@ -44,7 +24,9 @@ function createCloudImageClient(endpoint, getSession) {
 		if (blob.type !== asset.mime || blob.size !== asset.byteLength) {
 			throw new Error('画像データが管理情報と一致しません。');
 		}
-		return dataUrl(blob);
+		const result = await dataUrl(blob);
+		window.cloudAuthClient.assertQaSession(session);
+		return result;
 	}
 
 	return {

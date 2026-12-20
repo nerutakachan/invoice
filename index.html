@@ -742,6 +742,9 @@
         <button type="submit" class="btn btn-primary">ログインする</button>
       </form>
       <p id="cloud-auth-error" role="alert" hidden></p>
+      <p id="cloud-master-status" role="status" hidden></p>
+      <button id="cloud-master-retry" type="button" class="btn btn-secondary btn-sm" hidden>管理データを再取得</button>
+      <button id="cloud-invoice-recover" type="button" class="btn btn-secondary btn-sm" hidden>保留した請求書を復元</button>
     </div>
   </dialog>
 
@@ -962,6 +965,7 @@
   <script src="js/settings/product-key.js"></script>
   <script src="js/settings/environment-settings.js"></script>
   <script src="js/settings/cloud-auth-client.js"></script>
+  <script src="js/management/cloud-masters.js"></script>
   <script src="js/invoice/cloud-image-client.js"></script>
   <script src="js/invoice/cloud-invoices.js"></script>
   <script src="js/settings/account-menu.js"></script>

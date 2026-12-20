@@ -291,7 +291,7 @@ scripts/development-license-public-key.cjs は開発用公開鍵の参照モジ�
 | バックアップ/復元 | AREA・RESTは実DB/画像/フォルダ/ハッシュ、実子プロセス中断、ダイアログは模擬。DONEは終了/再起動呼出の模擬 | UIからの実バックアップ・検証・復元・実アプリ再起動の全経路を再現する現行E2Eなし。配布ZIPでの空フォルダ復元も独立確認 |
 | 画像加工・印影mm | IMG-01は実Electronの画素/透過/寸法と原画像、SEAL-01は実Electronのmm設定・高さ/プレビュー・旧px・記憶/再起動、WEB-01はChromeの印影設定・描画 | 通常の認証状態を経由した実ウィンドウでの手動操作、実機プリンターの画質・色再現性、第1工程第三者検証保留 |
 | 画像IPC | IMG-02の実IPC・デコード・2原画像・再起動・履歴・バックアップ、幅のSQLite保存と画像参照維持、AREA-02/03/29の不正/失敗/旧画像/mm値 | 32MiB・3,200万画素の上限付近で多数登録した場合のメモリ・時間、登録途中の実アプリ終了、実機ストレージでの負荷。GIF等は新規原画像検査までで各形式の全登録/取得は未確認 |
-| Webクラウド認証 | QA-01/04で実PHP認証/設定（HTTP/CLI）。WEB-01は模擬セッション。QA-IMG-WEB-01で実Chrome/PHP/DBの合成登録と共通メニューからのログイン、HEADER-01で模擬APIによるログアウト・状態表示 | 実PHPとChromeでのログアウト全経路の独立確認、公開URLの既定ファイル・公開認証、6-5認証済み操作は未確認。6-1〜6-4のBASIC認証・HTTPS・実環境調査記録あり |
+| Webクラウド認証 | QA-01/04で実PHP認証/設定（HTTP/CLI）。WEB-01は模擬セッション。QA-IMG-WEB-01で実Chrome/PHP/DBの合成登録と共通メニューからのログイン、HEADER-01で模擬APIによるログアウト・状態表示 | 実PHPとChromeでのログアウト全経路の独立確認、公開URLの既定ファイル・公開認証は未確認。6-1〜6-4のBASIC認証・HTTPS・実環境調査記録、6-5の基本動作確認の利用者報告あり（認証を含む個別結果は未報告） |
 | クラウド請求書保存 | QA-02/03で新規保存・本人取得・別アカウント取得拒否・画像不正と寸法。QA-IMG-06/07で画像参照・上書き・所有者/用途/高さ/欠落拒否・既存保持、QA-IMG-WEB-01で実Chrome/PHP/DBの画像付き保存・再読み込み・上書き・PDF、WEB-01で模擬APIの失敗時保護 | 旧Base64/1024px/256KiBの全境界、全未保存確認条件等は引き続き確認対象。GD・DB・設定値の実環境調査記録あり、画像登録・参照の実サーバー動作・負荷は6-5以降で確認 |
 | 帳票・プレビュー・印刷 | WEB-01とSEAL-01はChrome/ElectronのCSS寸法・A4/B5・警告・PDF生成・画像存在、IMGは切り抜き画素比較。SEAL-02と拡張WEB-01は印影有無・サイズ・改ページのDOM比較。代表者未入力の発行者情報移動は解消し、PDFを画像化して目視も実施 | 最大印影と発行者文字の重なり・最終デザインは利用者確認待ち。計算（税率/丸め/利益/一式化等）、明細編集、全帳票条件、実際の印刷ダイアログ、実機の物理寸法・色は未検証範囲あり |
 | 設定・共通ヘッダー・使い方 | AREA-28はバックアップUIのモックDOM、WEB-01/IMGは関連UI操作、HEADER-01/02で幅1440/560/360px・状態表示と座標（API/IPC模擬） | キーボード/フォーカス、設定→使い方の復帰、メニューバー、設定のプレビュー移動等の独立反復テストはなし。実ウィンドウとWeb実画面の手動確認 |
@@ -342,7 +342,86 @@ scripts/development-license-public-key.cjs は開発用公開鍵の参照モジ�
 
 配置先のJS相対モジュール参照2件、検証用認証クライアント・PHP請求書/画像APIへの経路も静的に確認済み。Git操作時の改行変換警告についてはPROGRESS.mdを参照。
 
+### 第6工程6-5の利用者報告（2026-12-20）
+
+利用者から実サーバーへのアップロードおよび基本動作確認完了、「問題なさそう」との報告を受けた。個別のログイン/ログアウト・保存/読込/上書き・画像登録/再切り抜き/幅変更/再読み込み復元・既存請求書・PDF・失敗時保全・所有者分離の各結果は未報告のため、一律に合格としない。過去のローカル19件合格記録と実環境の利用者報告を区別する。詳細画像容量測定・上限最終確定は保留、現行暫定値のまま。今回自動テストを追加・変更・再実行していない。
+
+配置先のみのdocument.css印影位置調整、cloud-invoices.js保存成功文言短縮は差分をコード確認した。保存成功文言の該当既存テストは「新規保存しました」「上書き保存しました」の部分一致で、短縮後も静的には一致するが実行は未確認。CSSを共通ソースへ取り込む場合はWeb/Electron、ロゴ有無、印影寸法、A4/B5・PDFの重なり/視認性を確認する。既存の77件の台帳・過去の合格記録は変更しない。クラウド管理領域実装の検証候補は本人/他アカウントのマスターCRUD・履歴/画像保持・ログイン切替の保護・保存失敗・未ログイン/Web簡易版/Electronの既存挙動。具体的なテスト追加は実装工程の承認後に確定する。
+
+### 利用者調整の共通ソース取り込み後の関連検証（2026-12-20）
+
+開発用f35b08dから承認済みのCSS2宣言・JS1行だけ取り込み、配布先との2件・全71件SHA-256一致。Node v26.14.0、専用プロファイル、合成データで既存WEB-01・SEAL-01/02のみ実行。`INVOICE_QA_CHROME` はC:/Program Files/Google/Chrome/Application/chrome.exe、`INVOICE_LAYOUT_ARTIFACT_DIR` はOSの一時フォルダーに設定。`node --test cloud-auth-qa/seal-height-headless.cjs` 1件合格（画像登録・新規保存・上書き成功文言確認、印影/画像参照・PDF・帳票比較）。`node --test --test-concurrency=1 test/seal-width.test.js` 2件中1件合格、1件失敗。SEAL-02の48条件中A4/B5・ロゴあり・80明細・短い発行者情報・30mm正方形/15mm×30mm縦長の4条件で明細表と印影が重なった（画面4、印刷媒介4、計8指摘）。他の帳票比較条件は合格。
+
+一時fixtureにて旧2宣言と現在CSSを同一合成データ・同一Electronで比較。ロゴなしは位置維持、旧位置のロゴありは明細表へ重ならず、新位置では約9.84 CSS px（約2.6mm）の重なり。PDF34件・全70ページをWindows PDFレンダラーでPNG化・一覧目視し、代表ページを拡大して備考見出しへの重なりを確認。利用者指定位置は維持し未解消課題として記録、独自再調整は未実施。成果の根拠と一時出力はPROGRESS.md参照。今回3件中2合格1失敗、台帳77件と過去合格記録は維持、テストの追加/変更、他74件の再実行なし。実サーバー個別確認・実機プリンターは未確認。
+
+## 8. クラウド管理DB・API基盤（2026-12-20）
+
+`cloud-auth-qa/qa-masters-flows.cjs` に実PHP/DB/HTTP結合テスト8件を追加。現在のテスト台帳は従来77件＋8件＝85件（親1件・子6件を含む、末端84件）。既存回帰65件、PHP/DB独立19件（既存11・新規8）、実Chrome/PHP/DB1件の構成。今回の対象19件は新規8件と関連する既存認証/請求書4件・画像/画像参照7件で全件合格、失敗・スキップ0。全85件の再実行は行っていない。印影の重なりの既知課題は維持。
+
+| ID | 確認条件 |
+| --- | --- |
+| QA-MASTER-01 | 未認証・CSRF不一致・直接URL・任意account_id指定拒否 |
+| QA-MASTER-02 | 取引先新規・取得・更新、本人一覧、他者編集/削除/取得拒否、古いrevision拒否 |
+| QA-MASTER-03 | 発行者・複数口座の一括保存、口座番号の先頭ゼロ・順序・画像参照保持、他者/用途違い拒否 |
+| QA-MASTER-04 | 一括操作途中の他者口座ID重複と不正項目・口座重複で更新全体を復元 |
+| QA-MASTER-05 | 本人の空業務設定取得・登録・更新・初期化、別人との分離、未承認キー・古いrevision拒否 |
+| QA-MASTER-06 | 不正ID・空名称・文字列長・容量・不正JSON・Content-Type・cursor拒否 |
+| QA-MASTER-07 | マスター変更・口座削除・発行者/取引先削除後も既存請求書・元の画像組および画像取得を保全、他者の取得拒否 |
+| QA-MASTER-08 | 本人の102レコードの一覧カーソル、重複・欠落なし、他者一覧0件 |
+
+実行環境は既存常設ローカル検証環境のPowerShell 7.7.1、PHP 8.4.29、MySQL 8.4.13.1、Node v26.14.0、専用一時DB・合成アカウント/請求書/PNG。`runs/qa-20261220-170106-842b1cd7/logs/` に結果を保存。初期4テーブルに合成5レコード（アカウント・請求書・資産2・画像組）を入れ、`qa-masters.sql` を2回適用。全8テーブルの存在と元レコードのSHA-256相当の比較値一致を確認。テスト後の3回目再適用でも既存・管理データ160レコードの比較値不変。PHP2件の構文検査・BOMなし、配布確認72件を実施。MariaDB 10.11/PHP 8.2実機での適用・画面接続は未確認。
+
+実行方法（既存の検証環境の初期化関数を利用し、新規専用DBへだけSQLを適用）:
+
+```powershell
+. '..\ローカル検証環境\Invoke-InvoiceQA.ps1' -Action Functions
+$qa = Start-InvoiceQa
+try {
+    Initialize-InvoiceQa $qa
+    $previous = $env:MYSQL_PWD
+    try {
+        $env:MYSQL_PWD = $qa.rootPassword
+        Get-Content (Join-Path $script:repo 'cloud-auth-qa/qa-masters.sql') -Raw | & "$script:mysqlDir\bin\mysql.exe" --no-defaults --protocol=TCP -h 127.0.0.1 -P $qa.dbPort -u root invoice_cloud_auth_qa
+        if ($LASTEXITCODE -ne 0) { throw '管理SQLの適用失敗' }
+    } finally { $env:MYSQL_PWD = $previous }
+    Invoke-InvoiceQaTests $qa -Tests @('qa-masters-flows.cjs','qa-flows.cjs','qa-images-flows.cjs')
+} finally { Stop-InvoiceQa $qa }
+```
+
+実際の検証時は初回適用前に合成レコードを作成し、再適用前後の比較を追加実行した。ローカル検証環境の起動スクリプト本体、実DB設定、配布先は変更していない。
+
 ### 重複JS退避の確認（2026-12-20）
 
 利用者承認後、実際のローカル配置コピーで配布確認を実行し前回ハッシュ・71件・状態記録一致、競合0・余剰44件、自動アップロード無効を確認。重複フォルダーを除く公開階層のHTML/CSS/JS/PHP/旧HTML 143件の静的参照を確認し、重複階層への参照を検出しなかった。公開領域外への移動後、退避した43件の全SHA-256と集合ハッシュ一致、その他151件不変、配布元・正規配置・状態記録71件一致を確認。再確認は71一致・更新0・追加0・競合0・余剰/保全1（.htaccess）、HTML参照43・CSS参照23・PHP参照3・JS相対モジュール参照2に欠落なし。利用者調整5件一致。復元手順と退避先はPROGRESS.mdに記録。今回は復元操作・実サーバー操作・外部URL/動的参照の実行・全自動テスト再実行は行っていない。
 
+
+## クラウド管理第2工程（2026-12-20）
+
+新規テスト1件を追加し、台帳は85+1=86件（親1件・子6件を含む、末端85件）。既存回帰65件、PHP/DB独立19件、実Chrome/PHP/DB2件。今回対象5件合格。
+
+| ID・ファイル | 確認範囲 | 結果 |
+| --- | --- | --- |
+| QA-MASTER-WEB-01 `cloud-auth-qa/qa-masters-browser.cjs` | 実Chrome/PHP/MySQL・合成2アカウント。未ログイン下書き引継ぎ、新規空データ、読込中/失敗/再取得/成功、既存UI制限、CRUD・2口座の登録/並べ替え一括保存・業務設定取得/更新、101件取得、revision競合、失敗キャッシュ保全、旧応答の遅延・切替、未保存取消/保存失敗/保存/破棄、保存中の認証切れと本人復元 | 合格1 |
+| `cloud-auth-qa/qa-image-browser.cjs` | 実Chrome/PHP/DB、画像参照の新規保存・再読込・再切り抜き・上書き | 合格1 |
+| `cloud-auth-qa/header-layout-headless.cjs` | Chrome QAログイン/ログアウト・簡易版、Electron購入前後の利用条件・ローカル保存・レスポンシブ、両環境のクラウド専用条件不成立を明示確認 | 合格2 |
+| WEB-01 `cloud-auth-qa/seal-height-headless.cjs` | 実Chrome・画像保存/再読込・印刷保護・簡易版等 | 合格1（初回はChromeパス不一致で起動失敗、実パス指定で再実行合格） |
+
+既存専用ローカル検証環境（PHP 8.4.29、MySQL 8.4.13.1、Node v26.14.0）を使用。第1工程と同じ一時DB初期化手順で `qa-masters.sql` を適用し、`Invoke-InvoiceQaTests $qa -Tests @('qa-masters-browser.cjs','qa-image-browser.cjs')` を実行した。`runs/qa-20261220-180613-a25fe459/logs/` に初回実行結果を記録。追加確認の再実行 `runs/qa-20261220-180934-6b769018/logs/` では認証切れ後に旧リクエストのCookie更新が競合しログインのCSRF不一致403で1件失敗。旧通信のAbortControllerによる中断と、未ログイン時のログイン403に限るCSRF再取得・1回再送を実装。合成403の再試行確認を追加し、最終再実行ログは `runs/qa-20261220-181248-41d3c4f5/logs/`（管理・画像2件合格）。関連Chrome/Electron回帰3件も最終再実行で合格。Chrome実行ファイルは `INVOICE_QA_CHROME=C:\Program Files\Google\Chrome\Application\chrome.exe` を指定。管理通信異常と遅延はブラウザーのfetchで合成し、通常通信は実PHP/MySQLを使用。関連回帰は `node --test --test-concurrency=1 cloud-auth-qa/header-layout-headless.cjs` 相当と `node --test cloud-auth-qa/seal-height-headless.cjs`。PHP index.php構文検査、配布Checkの73件（64一致、7更新、2追加、競合1、余剰1）も確認。実サーバー、全自動テスト再実行、管理画面接続、ページ終了後の下書き復元、既知の印影重なり解消、画像容量性能測定は未実施。
+
+## クラウド管理第3工程（2026-12-20）
+
+新規テスト1件を追加し、テスト台帳は86+1=87件（親1件・子6件を含む、末端86件）。既存回帰65件、独立PHP/DB19件、実Chrome/PHP/DB3件。今回の関連テストは次のとおり。最終結果は17件合格、失敗0、スキップ0。
+
+| テスト | 確認範囲 | 件数 |
+| --- | --- | ---: |
+| QA-ISSUER-WEB-01 `cloud-auth-qa/qa-issuer-browser.cjs` | 実Chrome/PHP/MySQL、本人2アカウント、発行者2件、複数口座の追加/編集/削除、一括保存、未保存編集での閉鎖・アカウントメニュー操作防止、通信失敗、入力不備422、更新競合409/ロールバック、認証切れ・本人再ログイン、画像参照・寸法・保存済み請求書の保全 | 1 |
+| QA-MASTER-WEB-01 `cloud-auth-qa/qa-masters-browser.cjs` | 第2工程の通信・セッション境界回帰。事業・個人管理タブのみの利用条件を追加確認 | 1 |
+| QA-IMG-WEB-01 `cloud-auth-qa/qa-image-browser.cjs` | 既存請求書単体の画像参照・保存・再切り抜き・上書き | 1 |
+| HEADER-01/02 | 実Chrome Web簡易版、Electron購入前後の利用条件・保存 | 2 |
+| IMG-01 `test/issuer-image.test.js` | 実Electronで既存発行者画面・画像加工・請求書スナップショット | 1 |
+| IMG-02 `test/storage-image-ipc.test.js` | 実Electron・SQLiteの発行者保存、再起動、画像参照・履歴・バックアップ | 1 |
+| `test/storage-areas.test.js` の関連4親テスト | 別領域の発行者・口座、旧顧客保持、形式2の外部キー・ロールバック、形式1/2の起動・保存（子6件含む） | 10 |
+
+専用ローカル検証環境 PHP 8.4.29 / MySQL 8.4.13.1 / Node v26.14.0 を使用し、第1工程と同じ一時DB初期化・qa-masters.sql適用手順で `Invoke-InvoiceQaTests $qa -Tests @('qa-issuer-browser.cjs','qa-masters-browser.cjs','qa-image-browser.cjs')` を実行。初回ログは `runs/qa-20261220-183948-bbd1fa8a/logs/`。入力不備、失敗・読込中タブ制限の追加確認は `runs/qa-20261220-184324-fb930d68/logs/` で再実行し両テスト合格。合成アカウント・画像・故障応答、alert/confirmの模擬を使用した。
+
+関連Electron/Chrome回帰は `node --test --test-concurrency=1 test/issuer-image.test.js cloud-auth-qa/header-layout-headless.cjs`、`node --test test/storage-image-ipc.test.js`、`node --test --test-name-pattern '別領域の発行者や口座|旧形式の複数領域|形式2のSQLite保存|形式1・2は起動時' test/storage-areas.test.js` を実行。Web用Chromeは INVOICE_QA_CHROME に実行ファイルの実パスを指定した。全自動テストの再実行、実サーバー、マスター画像操作、取引先操作、請求書へのマスター適用は未実施。既知の印影重なりと画像容量性能測定の保留は維持。
