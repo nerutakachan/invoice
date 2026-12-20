@@ -1,0 +1,32 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Web版: 配布確認（読み取り専用）",
+      "type": "process",
+      "command": "pwsh",
+      "args": ["-NoProfile", "-File", "${workspaceFolder}/scripts/Prepare-WebDeployment.ps1", "-Mode", "Check"],
+      "problemMatcher": []
+    },
+    {
+      "label": "Web版: 配布準備（承認後のローカル反映）",
+      "type": "process",
+      "command": "pwsh",
+      "args": ["-NoProfile", "-File", "${workspaceFolder}/scripts/Prepare-WebDeployment.ps1", "-Mode", "Apply", "-ApprovedPlan", "${input:webDeploymentPlan}", "-ApprovedConflictPaths", "${input:webDeploymentConflicts}"],
+      "problemMatcher": []
+    }
+  ],
+  "inputs": [
+    {
+      "id": "webDeploymentPlan",
+      "type": "promptString",
+      "description": "確認済み・承認済みの計画ハッシュ"
+    },
+    {
+      "id": "webDeploymentConflicts",
+      "type": "promptString",
+      "description": "個別に承認した競合の相対パス（カンマ区切り。競合なしなら空欄）",
+      "default": ""
+    }
+  ]
+}
