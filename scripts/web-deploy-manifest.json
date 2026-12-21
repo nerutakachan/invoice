@@ -37,6 +37,7 @@
     "js/invoice/cloud-image-client.js",
     "js/invoice/cloud-invoices.js",
     "js/invoice/header-select.js",
+    "js/invoice/invoice-images.js",
     "js/invoice/invoice-manager.js",
     "js/invoice/invoice-meta.js",
     "js/invoice/invoice-state.js",
@@ -73,7 +74,7 @@
   "qa": {
     "root": "public_html/invoice-cloud-auth-qa",
     "appDirectory": "app",
-    "expectedFileCount": 73,
+    "expectedFileCount": 74,
     "serverFiles": [
       "cloud-auth-qa/public/index.php",
       "cloud-auth-qa/public/invoices.php",
@@ -85,7 +86,7 @@
   "simple": {
     "root": "public_html/invoice",
     "authDirectory": "auth",
-    "expectedFileCount": 70,
+    "expectedFileCount": 71,
     "serverFiles": [
       "cloud-auth-qa/public/index.php",
       "cloud-auth-qa/public/style.css"

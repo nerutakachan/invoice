@@ -8,7 +8,7 @@
  * - Electron環境: OS標準の印刷ダイアログを起動（Chromiumエラー画面の発生を回避）
  */
 function dispatchInvoicePrint() {
-  if (isInvoiceMetaEditing() || invoicePreviewUsesDraft) {
+  if (isInvoiceMetaEditing() || invoicePreviewUsesDraft || isInvoiceImageOperationPending()) {
     window.alert('編集内容を確定するかキャンセルしてから印刷してください。');
     return;
   }
@@ -39,7 +39,7 @@ function dispatchInvoicePrint() {
 
 let invoicePrintDisplay = null;
 window.addEventListener('beforeprint', () => {
-  if (isInvoiceMetaEditing() || invoicePreviewUsesDraft) {
+  if (isInvoiceMetaEditing() || invoicePreviewUsesDraft || isInvoiceImageOperationPending()) {
     const frame = document.getElementById('paper-frame');
     if (frame && invoicePrintDisplay === null) {
       invoicePrintDisplay = frame.style.display;
@@ -56,7 +56,7 @@ window.addEventListener('afterprint', () => {
 });
 
 function printInvoice() {
-  if (isInvoiceMetaEditing()) return dispatchInvoicePrint();
+  if (isInvoiceMetaEditing() || isInvoiceImageOperationPending()) return dispatchInvoicePrint();
   const meta = typeof appState !== `undefined` ? appState.meta : null;
   const hasInvoiceImages = Boolean(meta && ((meta.issuerLogo && meta.issuerLogo.dataUrl) || (meta.issuerSeal && meta.issuerSeal.dataUrl)));
   if (!hasInvoiceImages || typeof prepareInvoicePreviewImages !== `function`) return dispatchInvoicePrint();

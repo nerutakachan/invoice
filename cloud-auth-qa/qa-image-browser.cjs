@@ -66,6 +66,7 @@ test('実ChromeとPHP/DBで画像参照を新規保存・再読込・再切り�
   await run('appState.meta.subject="実PHP画像参照"');
   await click('open-meta-modal-btn');
   await click('meta-tab-issuer');
+  assert.equal(await run('!document.getElementById("cloud-invoice-images").hidden'),true);
   await run(element('cloud-invoice-seal-width')+'.value="21"');
   for (const kind of ['logo', 'seal']) {
     await run('(async()=>{const c=document.createElement("canvas");c.width=1000;c.height='+(kind==='logo'?500:1000)+
@@ -73,8 +74,11 @@ test('実ChromeとPHP/DBで画像参照を新規保存・再読込・再切り�
     await wait('Boolean(document.querySelector("[data-crop-confirm]"))', kind + ' crop');
     await run('document.querySelector("[data-crop-confirm]").click()');
     await wait('!document.querySelector("[data-crop-confirm]")', kind + ' registered');
+    await wait(`(()=>{const image=document.querySelector('#invoice-${kind}-preview img');return image?.naturalWidth>0&&image.getBoundingClientRect().width>0})()`,kind+' image card');
   }
   const initialImages = await run('({logo:getInvoiceEditMeta().issuerLogo,seal:getInvoiceEditMeta().issuerSeal})');
+  await click('meta-tab-bank');await click('meta-tab-issuer');
+  assert.equal(await run('document.querySelectorAll("#cloud-invoice-images .company-image-preview img").length'),2);
   await run('saveAndCloseMetaModal()');
   await click('cloud-invoice-save');
   await wait(element('cloud-invoice-status')+'.textContent.includes("新規保存しました")', 'saved');
@@ -103,6 +107,13 @@ test('実ChromeとPHP/DBで画像参照を新規保存・再読込・再切り�
   assert.ok(Buffer.from(pdf.data, 'base64').includes(Buffer.from('/Subtype /Image')));
   await click('open-meta-modal-btn');
   await click('meta-tab-issuer');
+  assert.equal(await run('document.querySelectorAll("#cloud-invoice-images .company-image-preview img").length'),2);
+  await click('cloud-invoice-logo-remove');
+  assert.equal(await run('getInvoiceEditMeta().issuerLogo===null'),true);
+  assert.equal(await run('Boolean(appState.meta.issuerLogo.versionId)'),true);
+  await run('window.confirm=()=>true;closeMetaModal();void 0');
+  assert.deepEqual(await run('appState.meta.issuerLogo'),initialImages.logo);
+  await click('open-meta-modal-btn');await click('meta-tab-issuer');
   await click('cloud-invoice-seal-recrop');
   await wait('Boolean(document.querySelector("[data-crop-confirm]"))', 'recrop original');
   await run('(()=>{const z=document.querySelector("[data-crop-zoom]");z.value="30";z.dispatchEvent(new Event("input"));document.querySelector("[data-crop-confirm]").click()})()');
@@ -122,4 +133,34 @@ test('実ChromeとPHP/DBで画像参照を新規保存・再読込・再切り�
   assert.deepEqual(updated.meta.issuerSeal, { versionId: newRef });
   assert.equal(updated.meta.issuerSealDisplayWidthMm, 15);
   assert.equal((await api('images', { action: 'version', id: initialImages.seal.versionId })).version.id, initialImages.seal.versionId);
+  await run('saveMetaPreviewMode("confirmed")');
+  await click('open-meta-modal-btn');await click('meta-tab-issuer');
+  const replaceLogo = '(async()=>{const c=document.createElement("canvas");c.width=400;c.height=200;c.getContext("2d").fillRect(0,0,180,180);const b=await new Promise(r=>c.toBlob(r,"image/png"));const dt=new DataTransfer();dt.items.add(new File([b],"replacement.png",{type:"image/png"}));const input=document.getElementById("cloud-invoice-logo");input.files=dt.files;input.dispatchEvent(new Event("change",{bubbles:true}))})()';
+  await run(`window.originalImageFetch=window.fetch;window.fetch=(url,opts)=>new URL(url,location.href).searchParams.get('action')==='original'?Promise.resolve(new Response(JSON.stringify({error:'合成登録失敗'}),{status:503,headers:{'Content-Type':'application/json'}})):originalImageFetch(url,opts);void 0`);
+  await run(replaceLogo);
+  await wait('!isInvoiceImageOperationPending()&&document.getElementById("cloud-invoice-image-status").textContent.includes("合成登録失敗")','failed image replacement');
+  assert.deepEqual(await run('getInvoiceEditMeta().issuerLogo'),initialImages.logo);
+  await run('window.fetch=originalImageFetch;void 0');
+  await run(replaceLogo);
+  await wait('Boolean(document.querySelector("[data-crop-confirm]"))','replacement crop');
+  await run('document.querySelector("[data-crop-confirm]").click()');
+  await wait('!isInvoiceImageOperationPending()','replacement saved');
+  assert.notEqual(await run('getInvoiceEditMeta().issuerLogo.versionId'),initialImages.logo.versionId);
+  assert.deepEqual(await run('appState.meta.issuerLogo'),initialImages.logo);
+  assert.equal(await run('document.querySelector("#paper-frame .doc-issuer-logo").getAttribute("src")===appState.meta.issuerLogo.dataUrl'),true);
+  await run('closeMetaModal();void 0');
+  assert.deepEqual(await run('appState.meta.issuerLogo'),initialImages.logo);
+  // Force authentication expiry while an original upload is in flight, preserving the edited draft.
+  await click('open-meta-modal-btn');await click('meta-tab-issuer');await click('cloud-invoice-logo-remove');
+  await run(`window.fetch=async(url,opts)=>{if(new URL(url,location.href).searchParams.get('action')==='original'){const s=await cloudAuthClient.getSession();await originalImageFetch(${JSON.stringify(endpoint.href+'?mode=session')},{method:'POST',body:new URLSearchParams({action:'logout',csrf:s.csrf})});}return originalImageFetch(url,opts);};void 0`);
+  await run(replaceLogo);
+  await wait('!isInvoiceMetaEditing()&&!cloudAuthClient.getQaSession()&&!isInvoiceImageOperationPending()','expired image registration');
+  await run('window.fetch=originalImageFetch;void 0');
+  await click('open-account-menu');
+  await wait('[...document.querySelectorAll("#account-menu-items button")].some(b=>b.textContent==="ログイン"&&!b.disabled)','relogin available');
+  await run('[...document.querySelectorAll("#account-menu-items button")].find(b=>b.textContent==="ログイン").click()');
+  await run('(()=>{const f=document.getElementById("cloud-login-form");f.elements.email.value='+JSON.stringify(email)+';f.elements.password.value='+JSON.stringify(password)+';f.requestSubmit()})()');
+  await wait('isInvoiceMetaEditing()&&getInvoiceEditMeta().issuerLogo===null','draft restored after relogin');
+  assert.deepEqual(await run('appState.meta.issuerLogo'),initialImages.logo);
+  await run('closeMetaModal();void 0');
 });

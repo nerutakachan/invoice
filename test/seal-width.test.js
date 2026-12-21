@@ -127,7 +127,7 @@ async function exerciseSealWidths(restarted) {
   closeSettingsModal();
   openMetaModal();
   document.getElementById('meta-tab-issuer').click();
-  const invoiceWidth = document.getElementById('meta-issuer-seal-width-mm');
+  const invoiceWidth = document.getElementById('cloud-invoice-seal-width');
   check(invoiceWidth.value === '15', 'Legacy invoice input width wrong');
   invoiceWidth.value = '21';
   await confirmInvoiceSealWidth();
@@ -153,7 +153,7 @@ async function exerciseSealWidths(restarted) {
   check(JSON.stringify(appState.meta) === JSON.stringify(invalidMeta), 'Print protection changed data');
   openMetaModal();
   document.getElementById('meta-tab-issuer').click();
-  document.getElementById('meta-issuer-seal-width-mm').value = '15';
+  document.getElementById('cloud-invoice-seal-width').value = '15';
   await confirmInvoiceSealWidth();
   check(getInvoiceEditMeta().issuerSealDisplayWidthMm === 15 && getInvoiceEditMeta().issuerSeal.dataUrl === tall.dataUrl, 'Correction altered snapshot image');
   saveAndCloseMetaModal();

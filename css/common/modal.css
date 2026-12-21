@@ -20,7 +20,7 @@
 	box-shadow: var(--shadow-modal);
 	overflow: hidden;
 	animation: modalSlideIn var(--dur-short) var(--ease-out);
-	min-height: 700px;
+	height: min(700px, 88vh);
 }
 @keyframes modalSlideIn {
 	from {

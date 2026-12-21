@@ -198,6 +198,7 @@ function renderInvoiceList() {
 }
 
 async function saveCurrentInvoice() {
+	if (typeof isInvoiceImageOperationPending === 'function' && isInvoiceImageOperationPending()) return false;
 	if (typeof isInvoiceMetaEditing === 'function' && isInvoiceMetaEditing()) return false;
 	if (!canUseSavedData() || invoiceSaveInProgress || storageSaveInProgress || issuerStorageHasChanges()) return false;
 	invoiceSaveInProgress = true;
@@ -230,6 +231,7 @@ async function saveCurrentInvoice() {
 }
 
 function requestInvoiceTransition(transition, save = null) {
+	if (typeof isInvoiceImageOperationPending === 'function' && isInvoiceImageOperationPending()) return false;
 	if (typeof isInvoiceMetaEditing === 'function' && isInvoiceMetaEditing()) return false;
 	if (invoiceSaveInProgress) return false;
 	if (!getInvoiceIsDirty()) {

@@ -73,7 +73,7 @@ function renderImageControl(issuer, property, label) {
 }
 
 async function handleCompanyChange(event) {
-	if (!canUseIssuerSettings() || storageSaveInProgress || cloudIssuerSaving || activeCropContext?.confirming) return;
+	if (!canUseIssuerSettings() || storageSaveInProgress || cloudIssuerSaving || activeCropContext?.confirming || isInvoiceImageOperationPending()) return;
 	const target = event.target;
 	const property = target.dataset.imageUpload;
 	const issuer = getSelectedIssuer();
@@ -102,14 +102,11 @@ async function handleCompanyChange(event) {
 	}
 	const selection = ++issuerImageSelection;
 	const isCurrent = () => selection === issuerImageSelection && issuer === getSelectedIssuer() &&
-		target.isConnected !== false && document.getElementById(`settings-modal-backdrop`)?.hidden !== true;
+		target.isConnected !== false && document.getElementById(`settings-modal-backdrop`)?.hidden !== true && !isInvoiceImageOperationPending();
 	let sourceRef;
 	if (storagePersistenceMode === `ready` && window.electronAPI?.images) {
 		try {
-			if (file.size > 32 * 1024 * 1024) throw new Error(`画像の容量が現在の取り込み上限32 MiBを超えています。`);
-			const result = await window.electronAPI.images.stage(issuer.areaId, { mime: file.type, bytes: new Uint8Array(await file.arrayBuffer()) });
-			if (result.status !== `ok`) throw new Error(result.message || `画像を登録できませんでした。`);
-			sourceRef = result.sourceRef;
+			sourceRef = await stageDesktopImageFile(issuer.areaId, file);
 		} catch (error) {
 			if (isCurrent()) {
 				target.value = ``;
@@ -119,12 +116,12 @@ async function handleCompanyChange(event) {
 		}
 	}
 	if (!isCurrent()) return;
-	const reader = new FileReader();
-	reader.onload = () => {
-		if (isCurrent()) openImageCropper(String(reader.result), property, file.name, issuer, sourceRef);
-	};
-	reader.onerror = () => window.alert(`画像を読み込めませんでした。`);
-	reader.readAsDataURL(file);
+	try {
+		const dataUrl = await readImageFileDataUrl(file);
+		if (isCurrent()) openImageCropper(dataUrl, property, file.name, issuer, sourceRef);
+	} catch (error) {
+		if (isCurrent()) window.alert(error.message);
+	}
 }
 
 async function selectCloudIssuerImage(issuer, property, file) {
@@ -190,12 +187,7 @@ function openImageCropper(dataUrl, property, fileName, issuer = getSelectedIssue
 				});
 			}
 			if (storagePersistenceMode === `ready` && window.electronAPI?.images) {
-				return window.electronAPI.images.register(issuer.areaId, property, sourceRef || binaryFromImageDataUrl(dataUrl), binaryFromImageDataUrl(crop.dataUrl), fileName)
-					.then(result => {
-						if (result.status !== `ok`) throw new Error(result.message || `画像を登録できませんでした。`);
-						const { imageRef, hasOriginal, name } = result;
-						commit({ imageRef, hasOriginal, name, dataUrl: crop.dataUrl });
-					});
+				return registerDesktopCrop(issuer.areaId, property, sourceRef || binaryFromImageDataUrl(dataUrl), crop.dataUrl, fileName).then(commit);
 			}
 			commit({ dataUrl: crop.dataUrl, sourceDataUrl: dataUrl, name: fileName });
 		},
@@ -207,13 +199,14 @@ function openImageCropper(dataUrl, property, fileName, issuer = getSelectedIssue
 }
 
 async function recropIssuerImage(issuer, property, image) {
+	if (isInvoiceImageOperationPending()) return;
 	if (isCloudIssuerEnvironment()) {
 		if (image.versionId) await selectCloudIssuerImage(issuer, property, null);
 		return;
 	}
 	try {
 		const source = image.imageRef ? await getStoredImageDataUrl(issuer.areaId, image.imageRef, `original`) : image.sourceDataUrl;
-		if (issuer === getSelectedIssuer() && issuer[property] === image && document.getElementById(`settings-modal-backdrop`)?.hidden !== true) {
+		if (issuer === getSelectedIssuer() && issuer[property] === image && document.getElementById(`settings-modal-backdrop`)?.hidden !== true && !isInvoiceImageOperationPending()) {
 			openImageCropper(source, property, image.name, issuer, image.imageRef);
 		}
 	} catch (error) {
@@ -225,9 +218,10 @@ function openImageCropperForTarget(dataUrl, property, fileName, target) {
 	const image = new Image();
 	image.onload = () => {
 		if (target.isCurrent()) createCropDialog(image, property, fileName, target);
+		else target.onDiscard?.();
 	};
 	image.onerror = () => {
-		if (!target.isCurrent()) return;
+		if (!target.isCurrent()) { target.onDiscard?.(); return; }
 		if (target.onError) target.onError(`画像を開けませんでした。`);
 		else window.alert(`画像を開けませんでした。`);
 	};
@@ -255,7 +249,7 @@ function createCropDialog(image, property, fileName, target) {
 	const imageRect = { x: (canvas.width - image.naturalWidth * fitScale) / 2, y: (canvas.height - image.naturalHeight * fitScale) / 2, width: image.naturalWidth * fitScale, height: image.naturalHeight * fitScale };
 	let crop = { x: image.naturalWidth * 0.15, y: image.naturalHeight * 0.15, width: image.naturalWidth * 0.7, height: image.naturalHeight * 0.7 };
 	let drag = null;
-	activeCropContext = { overlay, onCancel: target.onCancel };
+	activeCropContext = { overlay, onCancel: target.onCancel, onClose: target.onClose };
 
 	function clampCrop() {
 		crop.width = Math.max(Math.min(8, image.naturalWidth), Math.min(crop.width, image.naturalWidth));
@@ -421,9 +415,10 @@ function showCroppedSealNotice(cropped) {
 function closeCropDialog(confirmed) {
 	if (!activeCropContext) return;
 	if (activeCropContext.confirming && !confirmed) return;
-	const { overlay, onCancel } = activeCropContext;
+	const { overlay, onCancel, onClose } = activeCropContext;
 	overlay.remove();
 	activeCropContext = null;
 	if (!confirmed) onCancel?.();
+	onClose?.();
 }
 

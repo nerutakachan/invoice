@@ -442,13 +442,6 @@
               </select>
               <small id="meta-issuer-source-status" class="issuer-invoice-help">発行者マスター未登録です。下の欄へ直接入力できます。</small>
               <small id="meta-issuer-image-status" class="issuer-invoice-help">印鑑画像を確認中です。</small>
-              <div id="meta-issuer-seal-size" class="seal-size-field" hidden>
-                <label for="meta-issuer-seal-width-mm">印影の表示幅（mm）</label>
-                <div class="range-row"><input id="meta-issuer-seal-width-mm" type="number" min="5" max="30" step="1" required class="carbon-input">
-                  <button type="button" class="btn btn-secondary btn-sm" onclick="confirmInvoiceSealWidth()">表示幅を確定</button></div>
-                <small id="meta-issuer-seal-width-note" class="issuer-invoice-help" hidden></small>
-                <small id="meta-issuer-seal-width-status" role="status" class="issuer-invoice-help"></small>
-              </div>
             </div>
             <div class="field-block">
               <label for="meta-issuer-name">発行者</label>
@@ -507,18 +500,26 @@
             </div>
             <fieldset id="cloud-invoice-images" class="field-block field-span-3" hidden>
               <legend>ロゴ・印影</legend>
-              <label for="cloud-invoice-logo">ロゴ画像</label>
-              <input id="cloud-invoice-logo" type="file" accept="image/png,image/jpeg,image/webp">
-              <button id="cloud-invoice-logo-remove" type="button" class="btn btn-secondary btn-sm" hidden>ロゴを外す</button>
-              <button id="cloud-invoice-logo-recrop" type="button" class="btn btn-secondary btn-sm" hidden>ロゴを切り抜き直す</button>
-              <label for="cloud-invoice-seal">印影画像</label>
-              <input id="cloud-invoice-seal" type="file" accept="image/png,image/jpeg,image/webp">
-              <button id="cloud-invoice-seal-remove" type="button" class="btn btn-secondary btn-sm" hidden>印影を外す</button>
-              <button id="cloud-invoice-seal-recrop" type="button" class="btn btn-secondary btn-sm" hidden>印影を切り抜き直す</button>
-              <label for="cloud-invoice-seal-width">印影の表示幅（mm）</label>
-              <input id="cloud-invoice-seal-width" type="number" min="5" max="30" step="1" value="21" required class="carbon-input">
-              <button id="cloud-invoice-seal-width-confirm" type="button" class="btn btn-secondary btn-sm" disabled>表示幅を確定</button>
-              <p id="cloud-invoice-seal-width-note" hidden></p>
+              <div class="company-image-grid">
+                <div class="company-image-card">
+                  <div class="company-image-heading"><strong>ロゴ</strong><button id="cloud-invoice-logo-remove" type="button" class="btn btn-ghost btn-sm" hidden>画像を外す</button></div>
+                  <div id="invoice-logo-preview" class="company-image-preview"><span>画像は登録されていません</span></div>
+                  <label class="btn btn-secondary btn-sm image-upload-button"><span id="invoice-logo-upload-label">画像を登録</span><input id="cloud-invoice-logo" type="file" aria-label="ロゴ画像" accept="image/png,image/jpeg,image/webp"></label>
+                  <button id="cloud-invoice-logo-recrop" type="button" class="btn btn-ghost btn-sm" hidden>切り抜き直す</button>
+                  <small id="invoice-logo-original-note" hidden>元画像がないため、切り抜き直すことはできません。</small>
+                </div>
+                <div class="company-image-card">
+                  <div class="company-image-heading"><strong>印影</strong><button id="cloud-invoice-seal-remove" type="button" class="btn btn-ghost btn-sm" hidden>画像を外す</button></div>
+                  <div id="invoice-seal-preview" class="company-image-preview"><span>画像は登録されていません</span></div>
+                  <label class="btn btn-secondary btn-sm image-upload-button"><span id="invoice-seal-upload-label">画像を登録</span><input id="cloud-invoice-seal" type="file" aria-label="印影画像" accept="image/png,image/jpeg,image/webp"></label>
+                  <button id="cloud-invoice-seal-recrop" type="button" class="btn btn-ghost btn-sm" hidden>切り抜き直す</button>
+                  <small id="invoice-seal-original-note" hidden>元画像がないため、切り抜き直すことはできません。</small>
+                  <label for="cloud-invoice-seal-width">印影の表示幅（mm）</label>
+                  <div class="range-row"><input id="cloud-invoice-seal-width" type="number" min="5" max="30" step="1" value="21" required class="carbon-input">
+                    <button id="cloud-invoice-seal-width-confirm" type="button" class="btn btn-secondary btn-sm" disabled>表示幅を確定</button></div>
+                  <p id="cloud-invoice-seal-width-note" hidden></p>
+                </div>
+              </div>
               <p id="cloud-invoice-image-status" role="status"></p>
             </fieldset>
           </div>
@@ -997,6 +998,7 @@
   <script src="js/issuer/issuer-image.js"></script>
   <script src="js/issuer/issuer-invoice.js"></script>
   <script src="js/storage/storage-images.js"></script>
+  <script src="js/invoice/invoice-images.js"></script>
   <script src="js/storage/storage-data.js"></script>
   <script src="js/storage/storage-persistence.js"></script>
   <script src="js/storage/storage-restore.js"></script>

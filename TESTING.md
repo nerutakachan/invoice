@@ -549,3 +549,26 @@ PHP/DBは常設専用環境で `qa-flows.cjs`、`qa-images-flows.cjs`、`qa-mast
 実行コマンド：`node --test --test-concurrency=1 --test-name-pattern 'Chrome header|Electron header|Electron seal mm|QA seal initial|binary image IPC' cloud-auth-qa/header-layout-headless.cjs test/seal-width.test.js cloud-auth-qa/seal-height-headless.cjs test/storage-image-ipc.test.js`。全タブ取消の条件追加後、`node --test --test-name-pattern 'Chrome header' cloud-auth-qa/header-layout-headless.cjs` も合格（対象件数には重複計上しない）。Chromeのパスは既存INVOICE_QA_CHROMEを利用。
 
 実PHP/DBは常設専用環境で既存スクリプトを使い、専用DB初期化とqa-masters.sql適用後、`Invoke-InvoiceQaTests $qa -Tests @('qa-meta-edit-browser.cjs','qa-invoice-masters-browser.cjs','qa-image-browser.cjs')`。ログ `runs/qa-20261221-210136-e4f04cac/logs/`、終了時停止。既存入力・操作IDの維持を基準HTMLのID一覧と照合。利用者によるCSS手動調整、実ウィンドウでの目視・実サーバー・全体回帰・既知SEAL-02は未実施。
+
+## 第7-5工程追加対応：請求書画像操作の共通化（2026-12-21）
+
+基準6e0a0c9、利用者のmodal.css調整を保全。新規テスト1件、既存QA-IMG-WEB-01・SEAL-01を更新。台帳92件（末端91件、親1件・子6件を含む）。関連18件の最終個別結果は全18件合格、不合格・スキップ0。全体回帰は未実施。
+
+| テストID | 検証範囲 | 件数 |
+| --- | --- | ---: |
+| IMG-INVOICE-01 `test/invoice-images.test.js`（新規） | 実Electron・実preload/画像IPC・専用SQLite。合成ロゴ/印影の画像カードの実DOM表示・登録・差し替え・参照解除・再切り抜きと原画像照合、寸法だけの変更、全タブ適用・取消と二方式プレビュー、登録エラー、遅延IPCとロゴ/印影の操作抑止、適用・保存・印刷保護、発行者変更・取消後の旧応答、元画像なしの画像表示、発行者マスター・過去の請求書保全、プロセス再起動後の画像・寸法復元。ライセンス状態とIPC遅延は模擬、ファイル選択はDataTransfer。 | 1 |
+| QA-IMG-WEB-01（拡張） | 実Chrome/PHP/MySQL。画像カード、連続登録、タブ切替、再切り抜き・幅・参照ID保存、削除と取消、差し替え・失敗、確定時プレビュー、認証切れ・同一本人の再ログイン復元。通信失敗・確認ダイアログは模擬。 | 1 |
+| QA-INVOICE-MASTER-WEB-01、QA-META-EDIT-WEB-01 | 実Chrome/PHP/MySQL。発行者・口座・取引先の選択、画像参照の履歴と所有者・遅延通信保護、編集用コピーとプレビュー設定、認証切れの回帰。 | 2 |
+| HEADER-01/02、WEB-01、SEAL-01 | Chrome/Electron。簡易版・利用権限、印影幅・旧px・高さ・PDFの既存回帰。認証/一部IPC・HTTP応答は模擬。 | 4 |
+| IMG-01/02 | 実Electron・画像加工・実IPC/SQLite・発行者マスター・既存画像参照と再起動・バックアップ回帰。 | 2 |
+| AREA関連8件 | 画像IPCの所属・用途、旧SQLite埋め込みDataURL、領域・顧客・請求元の適用制限、旧px/mm互換。 | 8 |
+
+実行コマンド：
+
+- `node --test --test-concurrency=1 test/invoice-images.test.js test/issuer-image.test.js`（新規画像操作と既存画像加工の最終個別再確認）
+- `node --test --test-concurrency=1 --test-name-pattern 'Electron seal mm|QA seal initial|Chrome header|Electron header' test/seal-width.test.js cloud-auth-qa/seal-height-headless.cjs cloud-auth-qa/header-layout-headless.cjs`（Chromeは既存INVOICE_QA_CHROMEを使用）
+- `node --test --test-concurrency=1 test/issuer-image.test.js test/storage-image-ipc.test.js`
+- `node --test --test-name-pattern '顧客|別領域の発行者や口座|画像の読み込み中|画像IPCは所属|旧SQLiteの埋め込み|印影のmm項目' test/storage-areas.test.js`
+- 常設専用環境を `Invoke-InvoiceQA.ps1 -Action Functions` で起動、専用DB初期化・qa-masters.sql適用、`Invoke-InvoiceQaTests $qa -Tests @('qa-image-browser.cjs','qa-invoice-masters-browser.cjs','qa-meta-edit-browser.cjs')`。ログ `runs/qa-20261221-214539-26d508ff/logs/`。最終共通FileReader・画像状況表示の調整後 `qa-image-browser.cjs` 単独再確認合格、ログ `runs/qa-20261221-214824-d88c15b1/logs/`。両検証環境とも終了時停止。重複再実行を件数に加算していない。
+
+未確認は利用者の実データ・実ウィンドウの目視、実サーバーでの動作、実機印刷、全92件回帰、既知SEAL-02。画像ファイルの自動削除・容量変更・帳票CSS変更なし。

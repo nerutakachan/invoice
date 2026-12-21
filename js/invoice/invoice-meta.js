@@ -95,6 +95,7 @@ function openMetaModal(restored = null) {
 
 function finishMetaModal() {
 	cancelPendingInvoiceIssuerSelection();
+	cancelInvoiceImageOperation();
 	closeCropDialog(true);
 	closeCustomerPicker();
 	invoiceMetaEdit = null;
@@ -126,7 +127,7 @@ function saveAndCloseMetaModal() {
 		window.alert('取引先の登録結果を確認してから「適用」を押してください。');
 		return;
 	}
-	if (pendingInvoiceIssuerSelection || activeCropContext) {
+	if (pendingInvoiceIssuerSelection || activeCropContext || isInvoiceImageOperationPending()) {
 		window.alert('画像処理が完了してから「適用」を押してください。');
 		return;
 	}
@@ -160,7 +161,7 @@ function handleGlobalKeydown(event) {
 }
 
 window.addEventListener('beforeunload', event => {
-	if (hasInvoiceMetaChanges()) {
+	if (hasInvoiceMetaChanges() || isInvoiceImageOperationPending()) {
 		event.preventDefault();
 		event.returnValue = false;
 	}

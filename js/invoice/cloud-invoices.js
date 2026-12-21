@@ -13,12 +13,6 @@
 	const localStatus = document.getElementById('save-status-pill');
 	const list = document.getElementById('cloud-invoice-list');
 	const more = document.getElementById('cloud-invoices-more');
-	const images = document.getElementById('cloud-invoice-images');
-	const imageStatus = document.getElementById('cloud-invoice-image-status');
-	const sealWidth = document.getElementById('cloud-invoice-seal-width');
-	const sealWidthConfirm = document.getElementById('cloud-invoice-seal-width-confirm');
-	const sealWidthNote = document.getElementById('cloud-invoice-seal-width-note');
-	const sealWidthPreference = cloudSealWidthPreference;
 	const imageFields = [
 		{ kind: 'logo', key: 'issuerLogo', label: 'ロゴ' },
 		{ kind: 'seal', key: 'issuerSeal', label: '印影' }
@@ -50,7 +44,6 @@
 		setInvoiceBaseline(draft.baseline);
 		openedCloudInvoice = draft.id ? { id: draft.id, state: appState } : null;
 		syncMetaModalInputsFromState();
-		syncImageControls();
 		if (draft.metaEdit) openMetaModal(draft.metaEdit);
 		status.textContent = '保留した請求書を復元しました。';
 		notifyRecovery();
@@ -78,12 +71,11 @@
 			document.getElementById('paper-frame').replaceChildren();
 			applyInvoiceState(createNewInvoiceState(), null);
 			syncMetaModalInputsFromState();
-			syncImageControls();
 		}
 		sessionContext = current;
 		openedCloudInvoice = null;
 		setBusy(false);
-		for (const control of [create, save, trigger, status, images]) control.hidden = !current;
+		for (const control of [create, save, trigger, status]) control.hidden = !current;
 		localStatus.hidden = Boolean(current);
 		status.textContent = current ? '検証用クラウド' : '';
 		transitionStatus.textContent = '';
@@ -151,7 +143,7 @@
 	}
 
 	function saveInvoice(message = status) {
-		if (isInvoiceMetaEditing()) return Promise.resolve(false);
+		if (isInvoiceMetaEditing() || isInvoiceImageOperationPending()) return Promise.resolve(false);
 		return run(async () => {
 			const session = sessionContext;
 			const state = appState;
@@ -192,140 +184,6 @@
 		}
 		return dataUrl;
 	}
-
-	function initialSealWidth(meta) {
-		return initialSealWidthMm(meta.issuerSealDisplayWidthMm, meta.issuerSealDisplayWidth, Boolean(meta.issuerSeal?.dataUrl), sealWidthPreference);
-	}
-
-	function confirmSealWidth(meta, width) {
-		meta.issuerSealDisplayWidthMm = width;
-		meta.issuerSealDisplayWidth = sealWidthPxFromMm(width);
-		rememberInvoiceSealWidth(width, sealWidthPreference);
-	}
-
-	function readSealWidth() {
-		return readSealWidthMm(sealWidth);
-	}
-
-	function syncImageControls(preserveWidth = false) {
-		if (!preserveWidth) sealWidth.value = initialSealWidth(getInvoiceEditMeta());
-		sealWidthConfirm.disabled = !getInvoiceEditMeta().issuerSeal;
-		sealWidthNote.hidden = !getInvoiceEditMeta().issuerSeal || validSealWidthMm(getInvoiceEditMeta().issuerSealDisplayWidthMm);
-		sealWidthNote.textContent = sealWidthNote.hidden ? '' : '旧形式の表示幅を保持しています。mm単位で変更するには表示幅を確定してください。';
-		for (const { kind, key } of imageFields) {
-			document.getElementById(`cloud-invoice-${kind}-remove`).hidden = !getInvoiceEditMeta()[key];
-			document.getElementById(`cloud-invoice-${kind}-recrop`).hidden = !getInvoiceEditMeta()[key]?.versionId;
-		}
-		imageStatus.textContent = '';
-	}
-
-	for (const { kind, key, label } of imageFields) {
-		const input = document.getElementById(`cloud-invoice-${kind}`);
-		const remove = document.getElementById(`cloud-invoice-${kind}-remove`);
-		const recrop = document.getElementById(`cloud-invoice-${kind}-recrop`);
-		let selection = 0;
-		document.addEventListener('qa-invoice-master-applied', () => { selection++; });
-		async function selectImage(file, existing) {
-			if (!sessionContext || busy || !isInvoiceMetaEditing()) return;
-			if (kind === 'seal' && !validSealWidthMm(sealWidth.valueAsNumber)) {
-				imageStatus.textContent = '印影の表示幅は5〜30mmの整数で指定してください。';
-				sealWidth.focus();
-				return;
-			}
-			const meta = getInvoiceEditMeta();
-			const session = sessionContext;
-			const token = ++selection;
-			const isCurrent = () => sessionContext === session && getInvoiceEditMeta() === meta && selection === token &&
-				!document.getElementById('meta-modal-backdrop').hidden;
-			const showError = message => { if (isCurrent()) imageStatus.textContent = message; };
-			try {
-				// Validate the original on the server before decoding it for the crop UI.
-				const original = existing ? await imageClient.original(session, existing.versionId, kind) :
-					{ id: await imageClient.registerOriginal(session, file), dataUrl: await imageClient.dataUrl(file) };
-				if (!isCurrent()) return;
-				let confirmedWidth;
-				openImageCropperForTarget(original.dataUrl, kind, file?.name || label, {
-					isCurrent,
-					canConfirm: () => !busy,
-					onError: showError,
-					renderCroppedPng(width, height, renderPng) {
-						if (kind !== 'seal') return renderIssuerCroppedPng(kind, width, height, renderPng);
-						confirmedWidth = readSealWidth();
-						const error = sealHeightError(confirmedWidth, width, height);
-						if (error) throw new Error(error);
-						return renderIssuerCroppedPng(kind, width, height, (w, h) => {
-							const outputError = sealHeightError(confirmedWidth, w, h);
-							if (outputError) throw new Error(outputError);
-							return renderPng(w, h);
-						});
-					},
-					async onConfirm(crop) {
-						const registered = await imageClient.register(session, kind, original.id, crop.dataUrl);
-						if (!isCurrent()) throw new Error('編集中の請求書またはログイン状態が変わりました。');
-						meta[key] = registered;
-						if (kind === 'seal') confirmSealWidth(meta, confirmedWidth);
-						syncImageControls(kind !== 'seal');
-						imageStatus.textContent = label + 'を請求書に反映しました。';
-						noteInvoiceMetaEdit();
-					}
-				});
-			} catch (error) {
-				showError(error.message);
-			}
-		}
-		input.addEventListener('change', () => {
-			const file = input.files[0];
-			input.value = '';
-			if (!file || !sessionContext) return;
-			if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
-				imageStatus.textContent = 'PNG、JPEG、WebPの画像を選んでください。';
-				return;
-			}
-			if (file.size > 16 * 1024 * 1024) {
-				imageStatus.textContent = '原画像は現在の画像登録上限16 MiBまでです。';
-				return;
-			}
-			void selectImage(file, null);
-		});
-		recrop.addEventListener('click', () => {
-			const image = getInvoiceEditMeta()[key];
-			if (image?.versionId) void selectImage(null, image);
-		});
-		remove.addEventListener('click', () => {
-			if (!sessionContext || !isInvoiceMetaEditing()) return;
-			selection++;
-			getInvoiceEditMeta()[key] = null;
-			syncImageControls(kind !== 'seal');
-			noteInvoiceMetaEdit();
-			input.focus();
-		});
-	}
-	sealWidthConfirm.addEventListener('click', async () => {
-		if (!sessionContext || !isInvoiceMetaEditing() || !getInvoiceEditMeta().issuerSeal) return;
-		if (!validSealWidthMm(sealWidth.valueAsNumber)) {
-			imageStatus.textContent = '印影の表示幅は5〜30mmの整数で指定してください。';
-			sealWidth.focus();
-			return;
-		}
-		const width = readSealWidth();
-		const meta = getInvoiceEditMeta();
-		const seal = meta.issuerSeal;
-		const session = sessionContext;
-		const image = await inspectInvoicePreviewImage(seal.dataUrl, true).promise;
-		if (sessionContext !== session || getInvoiceEditMeta() !== meta || meta.issuerSeal !== seal ||
-			sealWidth.valueAsNumber !== width || document.getElementById('meta-modal-backdrop').hidden) return;
-		const error = image.loaded ? sealHeightError(width, image.width, image.height) : '印影画像の寸法を確認できませんでした。';
-		if (error) {
-			imageStatus.textContent = error;
-			return;
-		}
-		confirmSealWidth(meta, width);
-		syncImageControls();
-		imageStatus.textContent = '印影の表示幅を確定しました。';
-		noteInvoiceMetaEdit();
-	});
-	document.addEventListener('invoice-meta-edit-opened', () => syncImageControls());
-	document.addEventListener('qa-invoice-master-applied', () => syncImageControls());
 
 	function requestCloudTransition(transition) {
 		const session = sessionContext;

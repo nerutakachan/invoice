@@ -64,9 +64,9 @@ if (!(Test-Path -LiteralPath (Join-Path $destinationRoot 'public_html') -PathTyp
 }
 
 $manifest = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'web-deploy-manifest.json') -Raw | ConvertFrom-Json
-if ($manifest.schemaVersion -ne 1 -or $manifest.commonFiles.Count -ne 68 -or
+if ($manifest.schemaVersion -ne 1 -or $manifest.commonFiles.Count -ne 69 -or
     $manifest.qa.root -cne 'public_html/invoice-cloud-auth-qa' -or $manifest.qa.appDirectory -cne 'app' -or
-    $manifest.qa.expectedFileCount -ne 73 -or $manifest.simple.enabled -ne $false) {
+    $manifest.qa.expectedFileCount -ne 74 -or $manifest.simple.enabled -ne $false) {
     throw '配布対象一覧の構成が承認済みの仕様と異なります。'
 }
 $entries = [ordered]@{}
@@ -79,7 +79,7 @@ foreach ($file in $manifest.qa.serverFiles) {
     if ($file -cnotmatch '^cloud-auth-qa/public/(index\.php|invoices\.php|images\.php|masters\.php|style\.css)$') { throw "PHP配置対象が不正です: $file" }
     $entries.Add((Split-Path $file -Leaf), $file)
 }
-if ($entries.Count -ne 73) { throw '検証用配布対象は73ファイルです。' }
+if ($entries.Count -ne 74) { throw '検証用配布対象は74ファイルです。' }
 $qaRoot = Get-SafePath $destinationRoot $manifest.qa.root
 $statePath = Get-SafePath $destinationRoot '.web-deployment-state.json'
 if ((Test-Path -LiteralPath $qaRoot) -and !(Test-Path -LiteralPath $qaRoot -PathType Container)) {
@@ -172,7 +172,7 @@ function Get-DeploymentPlan {
 
 function Show-DeploymentPlan($Plan) {
     Write-Host "配置先: $destinationRoot"
-    Write-Host '共通68件・検証用73件。Web簡易版は配置対象外（公開用認証の確定待ち）。'
+    Write-Host '共通69件・検証用74件。Web簡易版は配置対象外（公開用認証の確定待ち）。'
     $Plan.Rows | Format-Table Path, Status, Conflict -AutoSize | Out-Host
     foreach ($status in @('Add', 'Update', 'Same')) { Write-Host "$status : $(@($Plan.Rows | Where-Object Status -eq $status).Count)" }
     Write-Host "余剰・保全対象: $($Plan.Extras.Count)"
@@ -256,7 +256,7 @@ try {
     $newState = Join-Path $staging 'state.json'
     [ordered]@{schemaVersion=1; root=$manifest.qa.root; files=$hashes} | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $newState -Encoding utf8
     Write-FileAtomically $newState $statePath (Get-Hash $newState) $plan.StateSHA256
-    Write-Host '配置完了: 73件の SHA-256 が一致しました。'
+    Write-Host '配置完了: 74件の SHA-256 が一致しました。'
 } catch {
     $failure = $_
     # Restore only files written by this invocation, and only if their bytes have not changed again.

@@ -22,6 +22,36 @@ function binaryFromImageDataUrl(url) {
 	return { mime, bytes };
 }
 
+let desktopImageStagePending = false;
+
+function readImageFileDataUrl(file) {
+	return new Promise((resolve, reject) => {
+		const reader = new FileReader();
+		reader.onload = () => resolve(String(reader.result));
+		reader.onerror = () => reject(new Error('画像を読み込めませんでした。'));
+		reader.readAsDataURL(file);
+	});
+}
+
+async function stageDesktopImageFile(areaId, file) {
+	if (desktopImageStagePending) throw new Error('別の画像を読み込み中です。完了してから選択してください。');
+	if (file.size > 32 * 1024 * 1024) throw new Error('画像の容量が現在の取り込み上限32 MiBを超えています。');
+	desktopImageStagePending = true;
+	try {
+		const result = await window.electronAPI.images.stage(areaId, { mime: file.type, bytes: new Uint8Array(await file.arrayBuffer()) });
+		if (result.status !== 'ok') throw new Error(result.message || '画像を登録できませんでした。');
+		return result.sourceRef;
+	} finally {
+		desktopImageStagePending = false;
+	}
+}
+
+async function registerDesktopCrop(areaId, kind, original, dataUrl, name) {
+	const result = await window.electronAPI.images.register(areaId, kind, original, binaryFromImageDataUrl(dataUrl), name);
+	if (result.status !== 'ok') throw new Error(result.message || '画像を登録できませんでした。');
+	return { imageRef: result.imageRef, hasOriginal: result.hasOriginal, name: result.name, dataUrl };
+}
+
 async function getStoredImageDataUrl(areaId, imageRef, kind) {
 	const result = await window.electronAPI.images.get(areaId, imageRef, kind);
 	if (result.status !== 'ok') throw new Error(result.message || '画像を読み込めませんでした。');
