@@ -470,3 +470,21 @@ try {
 関連のElectron/Chromeは `node --test --test-concurrency=1 test/issuer-image.test.js test/storage-image-ipc.test.js cloud-auth-qa/header-layout-headless.cjs`、領域関連は `node --test --test-name-pattern '顧客|別領域の発行者や口座' test/storage-areas.test.js` を実行し、各4件合格。セッション対策後にHEADER-01/02を再実行し2件合格。全90件の再実行、実サーバー、実機印刷は未実施。
 
 最終個別結果は対象14件合格・失敗0・スキップ0。最終専用DB実行は6件すべて合格し、明示ログアウトの旧401再現条件も合格した。テスト専用PHP/MySQLを停止し、一時ドライブ割当を解除した。実データ・通常の保存プロファイル・サーバーへの反映はなし。
+
+## 第7-1工程 統合検証（2026-12-21、b87f2d3）
+
+台帳90件（末端89件、親1件・子6件を含む）を全実行し、89合格・1不合格・スキップ0。
+
+| 分類 | 件数 | 合格 | 不合格 |
+| --- | ---: | ---: | ---: |
+| 既存回帰（Node、Electron、Chrome） | 65 | 64 | 1 |
+| 独立PHP/MySQL API結合 | 19 | 19 | 0 |
+| 実Chrome/PHP/MySQL画面結合 | 6 | 6 | 0 |
+
+既存回帰コマンドは `node --test --test-concurrency=1 test/*.test.js cloud-auth-qa/seal-height-headless.cjs cloud-auth-qa/header-layout-headless.cjs`。ログは `C:/Users/takas/AppData/Local/InvoiceQA/integration-7-1-20261221-112009/node-regression.log`。不合格はSEAL-02のA4/B5ロゴあり複数ページでの30mm正方形・縦長印影と明細表の重なり（プレビュー・印刷8指摘）。過去の既知不具合と条件が一致し、利用者方針により保留。
+
+PHP/DBは常設専用環境で `qa-flows.cjs`、`qa-images-flows.cjs`、`qa-masters-flows.cjs`、`qa-image-browser.cjs`、`qa-masters-browser.cjs`、`qa-issuer-browser.cjs`、`qa-issuer-images-browser.cjs`、`qa-customer-browser.cjs`、`qa-invoice-masters-browser.cjs` を実行。ログは `runs/qa-20261221-112053-6a23d43f/logs/`。全25件合格、ログアウト待ちタイムアウト再発なし。同ログフォルダーの `sql-safety.txt` に初回・再適用時の合成7レコード、最終3回目の合成431レコード・8テーブル構造不変、外部キー10制約、一意索引の確認結果を保存。実環境MariaDBのSQL実行は未確認。
+
+## 第7-2工程 ローカル配布照合（2026-12-21）
+
+第7-1工程の合格・既知不合格記録を採用し、全体回帰の再実行なし。配布スクリプトで承認済み14更新・2追加と状態記録を正常反映。73件全SHA-256一致、Check更新0・追加0・競合0・参照欠落0、既存179ファイルの内容不変（承認外変更・削除0）、配置先PHP4件の構文検査合格・BOMなし、自動アップロード無効の維持を確認。実サーバーアップロード・SQL適用・実環境操作は未実施。

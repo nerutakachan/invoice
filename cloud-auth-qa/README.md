@@ -4,6 +4,8 @@
 
 利用者承認済みの配布方式は [配布対象一覧](../scripts/web-deploy-manifest.json) による実行用ファイル一式の反映です。以下に残る個別差し替え・反映手順は当時の検証記録として参照してください。
 
+2026-12-21の第7-2工程で、開発用b87f2d3からテストサーバー情報へ承認済み14更新・2追加を反映しました。現行のローカル配布確認は73件全SHA-256一致、更新/追加/競合0、保全1（.htaccess）です。配布状態記録も73件一致。実サーバーへの転送と最新DBへのSQL適用は未実施です。
+
 | 開発用配布元 | テストサーバー情報の配置先 |
 | --- | --- |
 | 共通HTML・CSS・JS 68件 | `public_html/invoice-cloud-auth-qa/app/`（相対階層維持） |
@@ -27,6 +29,52 @@ PowerShell 7で開発用invoiceをVS Codeで開き、「ターミナル」→「
 同日、利用者承認後に上記2件を開発用へ取り込み、現在の配布確認は一致71・更新0・追加0・競合0・余剰1です。状態記録の2件の旧ハッシュは今回維持し、配布先は変更していません。関連検証でロゴあり・最大印影の一部Electron帳票に重なりが見つかったため、指定位置を維持してPROGRESS.mdとTESTING.mdに記録しました。形式2のクラウド管理機能の詳細設計案は [ROADMAP.md](../ROADMAP.md) 参照。実装は別途承認待ちです。
 
 その後、クラウド管理第1工程のローカル実装を承認され、配布一覧に `masters.php` を追加しました。現在の配布確認は72件中70一致、index.php更新1、masters.php追加1、競合0、余剰1です。SQL・テスト・設定は公開対象外で、実際の配置先と状態記録は変更していません。UIへの接続は後続工程です。
+
+## 第7-3工程の準備（利用者によるphpMyAdmin操作・承認待ち）
+
+第7-1工程で全90件を実行し、89件合格、既知の印影重なり1件不合格、スキップ0でした。管理機能の検証25件は合格。ローカルMySQLで管理SQLを3回適用し、既存データと構造を保持することを確認しました。実環境MariaDBの適用は以下の手順で別途確認します。
+
+1. phpMyAdminで検証用の専用DBを選択します。バックアップ取得からSQL適用結果の比較終了まで検証用Webでのデータ更新を控えます。
+2. 「エクスポート」→「詳細（カスタム）」で選択DBの全テーブル、SQL形式、構造とデータを選び、現在のDBのSQLファイルをGit管理外のローカルフォルダーへ保存します。2026-12-20の画像管理テーブル追加前のバックアップはそのまま保管し、今回の新しいバックアップとは別ファイルにします。保存ファイルが空でないこと、現在のテーブルの構造とデータが含まれること、取得日時・対象・SHA-256を記録します。画像ファイルと非公開設定の既存バックアップも保全し、最新の復旧に必要なバックアップを確認してください。
+3. 「SQL」で以下の読み取り照会を実行し、選択DB、既存テーブル、件数を確認します。既存4テーブルの構造をphpMyAdminの「構造」で確認し、アカウントID・画像IDの型と文字照合順序、主キー・一意索引、InnoDB・外部キーを照合します。内容の保全確認のため既存4テーブルのデータのみのエクスポートも保持します。認証情報や個人情報を報告資料に転記しないでください。
+
+```sql
+SELECT DATABASE();
+SHOW TABLES;
+SELECT 'accounts' AS item, COUNT(*) AS records FROM invoice_qa_registered_accounts
+UNION ALL SELECT 'invoices', COUNT(*) FROM invoice_qa_invoices
+UNION ALL SELECT 'image_assets', COUNT(*) FROM invoice_qa_image_assets
+UNION ALL SELECT 'image_versions', COUNT(*) FROM invoice_qa_image_versions;
+```
+
+4. 既存4テーブルが揃い、追加対象4テーブルが存在しないこと、最新バックアップが取得できていることを確認します。既に追加対象が存在する場合は構造を確認し、差異の解決前に適用を進めないでください。選択済みDBの「インポート」で開発用invoiceの [qa-masters.sql](qa-masters.sql) を指定し、SQL形式で実行します。SQLファイルにDBの選択命令はないため、選択先を必ず確認します。既存のアカウント・請求書・画像テーブルの初期化SQLは実行しません。
+5. 正常終了後、既存4テーブルの件数を手順3と再照合し、データのみのエクスポートを比較します。以下で追加4テーブル・索引・外部キーを確認します。今回新規作成した4テーブルの件数は0件、既存テーブルの件数とデータは適用前と一致することを期待します。
+
+```sql
+SHOW TABLES;
+SELECT 'issuers' AS item, COUNT(*) AS records FROM invoice_qa_issuers
+UNION ALL SELECT 'bank_accounts', COUNT(*) FROM invoice_qa_issuer_bank_accounts
+UNION ALL SELECT 'customers', COUNT(*) FROM invoice_qa_customers
+UNION ALL SELECT 'business_settings', COUNT(*) FROM invoice_qa_business_settings;
+
+SELECT INDEX_NAME, SEQ_IN_INDEX, COLUMN_NAME, NON_UNIQUE
+FROM information_schema.STATISTICS
+WHERE TABLE_SCHEMA = DATABASE()
+  AND TABLE_NAME = 'invoice_qa_image_versions' AND NON_UNIQUE = 0
+ORDER BY INDEX_NAME, SEQ_IN_INDEX;
+
+SELECT TABLE_NAME, CONSTRAINT_NAME, REFERENCED_TABLE_NAME
+FROM information_schema.REFERENTIAL_CONSTRAINTS
+WHERE CONSTRAINT_SCHEMA = DATABASE()
+  AND TABLE_NAME IN ('invoice_qa_issuers', 'invoice_qa_issuer_bank_accounts',
+    'invoice_qa_customers', 'invoice_qa_business_settings');
+```
+
+画像組は一意索引の列順がaccount_id、idであることを確認します。同等索引が既にあれば追加SQLは新設を省略します。新規4テーブルの外部キーは6制約（発行者のアカウント、ロゴ、印影、口座の発行者、顧客のアカウント、業務設定のアカウント）です。既存4制約も維持します。構造と外部キーの詳細はqa-masters.sqlを参照してください。
+
+SQLエラー時は操作を止め、エラー内容と現時点のテーブル・索引の状況を確認します。DDLは途中まで確定する可能性があるため、単純なロールバックを前提にしません。既存のテーブルやレコードを削除せず、最新バックアップを保全したうえで適用できた範囲と復旧案を個別確認してください。既存テーブルの構造が想定と一致しない場合は再適用前に相談します。
+
+アップロードは別途承認後に利用者自身がVS Codeで行います。DB適用結果の確認、73ファイルの配布Check、BASIC認証、画像保存先と非公開設定の維持、対象パス、FTP自動アップロード無効、公開用Web簡易版が対象外であることを確認してから、承認済みファイルを配置します。PHP、JavaScript・CSS、最後にapp/index.htmlの順で扱い、同期後に実環境の確認へ進みます。SQL・テスト・非公開設定・配布状態記録を公開用としてアップロードしません。
 
 ## クラウド管理通信・利用条件（第2工程）
 

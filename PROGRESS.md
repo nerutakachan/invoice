@@ -332,3 +332,16 @@ APIは既存index.phpの認証セッション・QA専用配置判定・DB接続�
 - 配布Checkでは共通68・検証用73・公開予定70件、一致57・更新14・追加2・競合1（app/js/invoice/cloud-invoices.js）・余剰/保全1（.htaccess）。更新対象はapp/index.html、app/js/common/seal-dimensions.js、app/js/customer/customer-manager.js・customer-ui.js、app/js/invoice/cloud-image-client.js・cloud-invoices.js・invoice-meta.js、app/js/issuer/issuer-image.js・issuer-invoice.js・issuer.js、app/js/settings/account-menu.js・cloud-auth-client.js・settings.js、index.php。追加はapp/js/management/cloud-masters.jsとmasters.php。計画ハッシュ `19BEE1125795C2E683A7B27C2174EDADFA78F78A972C58AA74C2D8D6C770868E`。既存競合と利用者指定の保存成功文言を保全し、配置先・配布状態記録・マニフェストは未変更。
 - 実際の配布先への反映は第7工程で別途承認。実サーバー接続、SQL適用、実環境検証、同期、画像容量性能測定、印影位置再調整は未実施。実機印刷とページ終了後の編集中データ復元も残件。
 - 新規QA-INVOICE-MASTER-WEB-01と関連回帰を含む14件（実Chrome/PHP/MySQL6件、Electron/Chrome4件、領域テスト4件）が最終個別結果で全件合格・スキップ0。発行者回帰では旧401を成功応答より先に返す模擬条件でもログアウト成功を確認した。台帳90件。実行方法・ログはTESTING.md参照。第6工程のローカル実装と対象検証を完了とする。
+
+## 第7-1工程 統合検証・配布差分確認（2026-12-21、利用者確認済み）
+
+- 開発用main b87f2d3、テストサーバー情報main 624d230（開始時両方差分なし）。台帳90件を実行し89合格、1不合格、スキップ0。SEAL-02の不合格は既知のロゴ併用・最大印影の明細表との重なり（A4/B5、30mm・縦長、プレビューと印刷の8指摘）。利用者方針により保留し、今回の修正対象外とする。クラウド管理関連25件は全件合格、ログアウト待ちのタイムアウト再発なし。詳細はTESTING.md。
+- 専用MySQL 8.4.13.1でqa-masters.sqlを3回適用。初回と2回目の既存4テーブル7レコードの内容、全8テーブルと一意索引・外部キー10制約、全PHP/DB関連テスト後の3回目の全431レコード・構造の不変を確認。SQLの実環境MariaDB 10.11.18での適用は未確認。ローカルにある旧DBバックアップは画像管理テーブル追加前の2テーブル分のため、次回は最新DBの構造とデータのバックアップを先に取得する。
+- 配布Checkは一致57・更新14・追加2・競合1・余剰保全1、計画ハッシュ `19BEE1125795C2E683A7B27C2174EDADFA78F78A972C58AA74C2D8D6C770868E`。コード・配置先・実サーバー無変更。
+
+## 第7-2工程 テストサーバー情報へのローカル配布準備（2026-12-21）
+
+- 利用者承認により、開発用b87f2d3からテストサーバー情報の `public_html/invoice-cloud-auth-qa/` へ既存配布スクリプトで反映した。事前Checkは第7-1工程と件数・計画ハッシュとも一致。競合はcloud-invoices.jsの利用者による保存成功文言短縮だけで、開発用でも「新規保存しました。」「上書き保存しました。」を維持していることを照合後、当該パスの個別承認を適用。配布状態記録はスクリプトで正常更新した。
+- 更新14件（app/index.html、app/js/common/seal-dimensions.js、app/js/customer/customer-manager.js・customer-ui.js、app/js/invoice/cloud-image-client.js・cloud-invoices.js・invoice-meta.js、app/js/issuer/issuer-image.js・issuer-invoice.js・issuer.js、app/js/settings/account-menu.js・cloud-auth-client.js・settings.js、index.php）、追加2件（masters.php、app/js/management/cloud-masters.js）のみ反映。既存194ファイルから196ファイル、変更15件（更新14件と.web-deployment-state.json）、追加2件、削除0件、承認外変更0件、他179件のSHA-256不変。配布対象の一致済み57件、document.css、.htaccess、設定、バックアップ、公開用Web簡易版を保全。確認できたSFTP設定のuploadOnSave=falseを前後で確認し、設定を変更していない。
+- 反映後は73件すべて配布元・配置先・配布状態記録のSHA-256一致。Checkの一致73・更新0・追加0・競合0・余剰保全1（.htaccess）、参照欠落なし、階層正常。最新計画ハッシュは `6D0ED0823DF3015B857802E6EC4AB4880C4E207ADBB4DA1F9FED69172BD7A164`。配置先PHP4件の構文検査・UTF-8 BOMなし確認済み。全体自動テストは第7-1工程で実行済みのため再実行なし。
+- 第7-3工程の最新DBバックアップ・SQL適用・保全確認は利用者自身のphpMyAdmin操作として [cloud-auth-qa/README.md](cloud-auth-qa/README.md) に手順を記録。SQL、設定、配布状態記録は公開用ファイルとしてアップロードしない。実サーバーおよびDBの操作・SFTP・Gitコミットや同期なし。第7-3工程への着手は承認待ち。
