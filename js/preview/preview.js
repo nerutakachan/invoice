@@ -102,9 +102,9 @@ function waitForRenderedInvoiceImages(timeoutMs) {
 function refreshInvoiceIssuerSealStatus() {
 	const status = document.getElementById(`meta-issuer-image-status`);
 	if (!status) return;
-	const seal = appState.meta.issuerSeal;
+	const seal = getInvoiceEditMeta().issuerSeal;
 	if (!seal || !seal.dataUrl) {
-		status.textContent = appState.meta.issuerLogo && appState.meta.issuerLogo.dataUrl
+		status.textContent = getInvoiceEditMeta().issuerLogo && getInvoiceEditMeta().issuerLogo.dataUrl
 			? `印鑑画像は未登録です。コピー済みロゴは請求書に保持されています。必要に応じて印刷後に押印してください。`
 			: `印鑑画像は未登録です。必要に応じて印刷後に押印してください。`;
 		return;
@@ -112,9 +112,9 @@ function refreshInvoiceIssuerSealStatus() {
 	const dataUrl = seal.dataUrl;
 	status.textContent = `印鑑画像を確認中です。`;
 	inspectInvoicePreviewImage(dataUrl, true).promise.then(function (result) {
-		if (!appState.meta.issuerSeal || appState.meta.issuerSeal.dataUrl !== dataUrl) return;
-		const retainedNotice = !appState.meta.issuerSourceId ? `発行者選択は解除されていますが、請求書の画像スナップショットは維持されています。` : ``;
-		const sealError = getInvoiceSealPrintError(appState.meta);
+		if (!getInvoiceEditMeta().issuerSeal || getInvoiceEditMeta().issuerSeal.dataUrl !== dataUrl) return;
+		const retainedNotice = !getInvoiceEditMeta().issuerSourceId ? `発行者選択は解除されていますが、請求書の画像スナップショットは維持されています。` : ``;
+		const sealError = getInvoiceSealPrintError(getInvoiceEditMeta());
 		if (sealError) { status.textContent = sealError; return; }
 		status.textContent = result.loaded && !result.inspectionFailed
 			? `${retainedNotice}${retainedNotice ? ` ` : ``}印鑑を乗算で表示します。白背景の画像も使用できます。`
@@ -139,7 +139,7 @@ function getInvoiceSealPrintError(meta) {
 }
 
 function buildPageHeaderHtml(pageIndex, totalPages, totals) {
-	const m = appState.meta;
+	const m = getInvoicePreviewMeta();
 	const pageNum = pageIndex + 1;
 	const pageBadge = totalPages > 1 ? `<span class="doc-page-pill">${pageNum} / ${totalPages} ページ</span>` : ``;
 	const subjectTrimmed = String(m.subject || ``).trim();
@@ -237,7 +237,7 @@ function buildPageHeaderHtml(pageIndex, totalPages, totals) {
 }
 
 function buildCombinedNotesText() {
-	const m = appState.meta;
+	const m = getInvoicePreviewMeta();
 	const parts = [];
 	const dueTrimmed = String(m.dueDate || ``).trim();
 	if (dueTrimmed) {
@@ -251,7 +251,7 @@ function buildCombinedNotesText() {
 }
 
 function buildUniformFooterHtml(pageNum, totalPages, totals, minHeightPx) {
-	const m = appState.meta;
+	const m = getInvoicePreviewMeta();
 	const heightStyle = minHeightPx > 0 ? ` style="min-height: ${minHeightPx}px;"` : ``;
 	const combinedNotes = buildCombinedNotesText();
 	return `
@@ -330,9 +330,11 @@ function buildEmptyRowHtml(rowNo) {
 /* ================================
 		Dynamic Multi-Page Pagination
 ================================ */
+let invoicePreviewUsesDraft = false;
+
 function paginateAndRenderInvoice() {
 	const requestId = ++invoicePaginationRequestSequence;
-	const meta = appState.meta;
+	const meta = getInvoicePreviewMeta();
 	const imageEntries = [];
 	if (meta.issuerLogo && meta.issuerLogo.dataUrl) imageEntries.push(inspectInvoicePreviewImage(meta.issuerLogo.dataUrl, false));
 	if (meta.issuerSeal && meta.issuerSeal.dataUrl) imageEntries.push(inspectInvoicePreviewImage(meta.issuerSeal.dataUrl, true));
@@ -458,16 +460,16 @@ function paginateAndRenderInvoiceNow() {
 	mTbody.innerHTML = ``;
 
 	totalRenderedPages = pages.length;
-	if (appState.activePage >= totalRenderedPages) {
-		appState.activePage = totalRenderedPages - 1;
+	if (getInvoicePreviewPage() >= totalRenderedPages) {
+		setInvoicePreviewPage(totalRenderedPages - 1);
 	}
-	if (appState.activePage < 0) appState.activePage = 0;
+	if (getInvoicePreviewPage() < 0) setInvoicePreviewPage(0);
 
 	const sizeClass = appState.paperSize === `B5` ? `is-b5` : `is-a4`;
 	let sheetsHtml = ``;
 	for (let p = 0; p < pages.length; p++) {
 		const page = pages[p];
-		const hiddenClass = p === appState.activePage ? `` : ` is-hidden-page`;
+		const hiddenClass = p === getInvoicePreviewPage() ? `` : ` is-hidden-page`;
 		let tbodyHtml = ``;
 		for (let r = 0; r < page.rows.length; r++) {
 			const entry = page.rows[r];
@@ -508,6 +510,7 @@ function paginateAndRenderInvoiceNow() {
 	}
 
 	paperFrame.innerHTML = sheetsHtml;
+	invoicePreviewUsesDraft = isInvoiceMetaPreviewingDraft();
 	renderPageTabs();
 	updatePaperScale();
 	updateSummaryReadouts(totals, lines.length, totalRenderedPages);
@@ -525,7 +528,7 @@ function renderPageTabs() {
 
 	let html = ``;
 	for (let i = 0; i < totalRenderedPages; i++) {
-		const isActive = i === appState.activePage;
+		const isActive = i === getInvoicePreviewPage();
 		html += `<button type="button" class="page-tab-btn${isActive ? ` is-active` : ``}"${isActive ? ` aria-current="page"` : ``} onclick="goToPage(${i})">${i + 1}</button>`;
 	}
 	wrap.innerHTML = html;
@@ -534,8 +537,8 @@ function renderPageTabs() {
 
 function goToPage(pageIndex) {
 	const next = Math.max(0, Math.min(totalRenderedPages - 1, pageIndex));
-	if (next === appState.activePage) return;
-	appState.activePage = next;
+	if (next === getInvoicePreviewPage()) return;
+	setInvoicePreviewPage(next);
 
 	const sheets = document.querySelectorAll(`#paper-frame .paper-sheet`);
 	for (let i = 0; i < sheets.length; i++) {

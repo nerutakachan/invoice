@@ -73,8 +73,8 @@ test('実ChromeとPHP/DBで画像参照を新規保存・再読込・再切り�
     await run('document.querySelector("[data-crop-confirm]").click()');
     await wait('!document.querySelector("[data-crop-confirm]")', kind + ' registered');
   }
-  const initialImages = await run('({logo:appState.meta.issuerLogo,seal:appState.meta.issuerSeal})');
-  await run('closeMetaModal()');
+  const initialImages = await run('({logo:getInvoiceEditMeta().issuerLogo,seal:getInvoiceEditMeta().issuerSeal})');
+  await run('saveAndCloseMetaModal()');
   await click('cloud-invoice-save');
   await wait(element('cloud-invoice-status')+'.textContent.includes("新規保存しました")', 'saved');
   async function api(mode, params = {}) {
@@ -96,7 +96,7 @@ test('実ChromeとPHP/DBで画像参照を新規保存・再読込・再切り�
   await wait(element('cloud-invoice-list')+'.textContent.includes("実PHP画像参照")', 'list');
   await run('document.querySelector("#cloud-invoice-list button").click()');
   await wait('appState.meta.subject==="実PHP画像参照"', 'loaded');
-  assert.deepEqual(await run('({logo:appState.meta.issuerLogo,seal:appState.meta.issuerSeal})'), initialImages);
+  assert.deepEqual(await run('({logo:getInvoiceEditMeta().issuerLogo,seal:getInvoiceEditMeta().issuerSeal})'), initialImages);
   await wait('Boolean(document.querySelector("#paper-frame .doc-issuer-logo")&&document.querySelector("#paper-frame .doc-issuer-seal"))', 'preview');
   const pdf = await send('Page.printToPDF', { printBackground: true, preferCSSPageSize: true });
   assert.ok(Buffer.from(pdf.data, 'base64').includes(Buffer.from('/Subtype /Image')));
@@ -105,14 +105,14 @@ test('実ChromeとPHP/DBで画像参照を新規保存・再読込・再切り�
   await wait('Boolean(document.querySelector("[data-crop-confirm]"))', 'recrop original');
   await run('(()=>{const z=document.querySelector("[data-crop-zoom]");z.value="30";z.dispatchEvent(new Event("input"));document.querySelector("[data-crop-confirm]").click()})()');
   await wait('!document.querySelector("[data-crop-confirm]")', 'recropped');
-  const newRef = await run('appState.meta.issuerSeal.versionId');
+  const newRef = await run('getInvoiceEditMeta().issuerSeal.versionId');
   assert.notEqual(newRef, initialImages.seal.versionId);
   assert.deepEqual((await api('images', { action: 'version', id: newRef })).version.original, original);
   await run(element('cloud-invoice-seal-width')+'.value="15"');
   await click('cloud-invoice-seal-width-confirm');
-  await wait('appState.meta.issuerSealDisplayWidthMm===15', 'width changed');
-  assert.equal(await run('appState.meta.issuerSeal.versionId'), newRef);
-  await run('closeMetaModal()');
+  await wait('getInvoiceEditMeta().issuerSealDisplayWidthMm===15', 'width changed');
+  assert.equal(await run('getInvoiceEditMeta().issuerSeal.versionId'), newRef);
+  await run('saveAndCloseMetaModal()');
   await click('cloud-invoice-save');
   await wait(element('cloud-invoice-status')+'.textContent.includes("上書き保存しました")', 'overwritten');
   assert.equal((await api('invoices')).invoices.length, 1);

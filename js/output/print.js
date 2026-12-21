@@ -8,6 +8,10 @@
  * - Electron環境: OS標準の印刷ダイアログを起動（Chromiumエラー画面の発生を回避）
  */
 function dispatchInvoicePrint() {
+  if (isInvoiceMetaEditing() || invoicePreviewUsesDraft) {
+    window.alert('編集内容を確定するかキャンセルしてから印刷してください。');
+    return;
+  }
   const sealError = typeof getInvoiceSealPrintError === 'function' && typeof appState !== 'undefined'
     ? getInvoiceSealPrintError(appState.meta) : '';
   if (sealError) {
@@ -33,12 +37,26 @@ function dispatchInvoicePrint() {
   }
 }
 
+let invoicePrintDisplay = null;
 window.addEventListener('beforeprint', () => {
+  if (isInvoiceMetaEditing() || invoicePreviewUsesDraft) {
+    const frame = document.getElementById('paper-frame');
+    if (frame && invoicePrintDisplay === null) {
+      invoicePrintDisplay = frame.style.display;
+      frame.style.display = 'none';
+    }
+  }
   document.body.classList.toggle('qa-invalid-seal-print', Boolean(getInvoiceSealPrintError(appState.meta)));
 });
-window.addEventListener('afterprint', () => document.body.classList.remove('qa-invalid-seal-print'));
+window.addEventListener('afterprint', () => {
+  const frame = document.getElementById('paper-frame');
+  if (frame && invoicePrintDisplay !== null) frame.style.display = invoicePrintDisplay;
+  invoicePrintDisplay = null;
+  document.body.classList.remove('qa-invalid-seal-print');
+});
 
 function printInvoice() {
+  if (isInvoiceMetaEditing()) return dispatchInvoicePrint();
   const meta = typeof appState !== `undefined` ? appState.meta : null;
   const hasInvoiceImages = Boolean(meta && ((meta.issuerLogo && meta.issuerLogo.dataUrl) || (meta.issuerSeal && meta.issuerSeal.dataUrl)));
   if (!hasInvoiceImages || typeof prepareInvoicePreviewImages !== `function`) return dispatchInvoicePrint();

@@ -90,6 +90,7 @@ function syncInvoiceHeaderSelects() {
 }
 
 function applyInvoiceState(state, invoiceId) {
+	if (typeof isInvoiceMetaEditing === 'function' && isInvoiceMetaEditing()) finishMetaModal();
 	appState = state;
 	appState.showBundleBadgePreview = invoiceUserSettings.showBundleBadgePreview;
 	currentInvoiceId = invoiceId || null;
@@ -197,6 +198,7 @@ function renderInvoiceList() {
 }
 
 async function saveCurrentInvoice() {
+	if (typeof isInvoiceMetaEditing === 'function' && isInvoiceMetaEditing()) return false;
 	if (!canUseSavedData() || invoiceSaveInProgress || storageSaveInProgress || issuerStorageHasChanges()) return false;
 	invoiceSaveInProgress = true;
 	const targetId = currentInvoiceId;
@@ -228,6 +230,7 @@ async function saveCurrentInvoice() {
 }
 
 function requestInvoiceTransition(transition, save = null) {
+	if (typeof isInvoiceMetaEditing === 'function' && isInvoiceMetaEditing()) return false;
 	if (invoiceSaveInProgress) return false;
 	if (!getInvoiceIsDirty()) {
 		transition();

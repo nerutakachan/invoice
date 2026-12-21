@@ -424,7 +424,7 @@ function applyCustomerToInvoice(id) {
 		? getCloudMasterDataForInvoice()?.customers.find(record => record.id === id)
 		: getCustomerById(id);
 	if (!customer) return;
-	Object.assign(appState.meta, {
+	Object.assign(getInvoiceEditMeta(), {
 		customerId: customer.id,
 		clientName: customer.name,
 		honorific: customer.honorific,
@@ -434,8 +434,7 @@ function applyCustomerToInvoice(id) {
 		clientContactPerson: customer.contactPerson
 	});
 	syncMetaModalInputsFromState();
-	paginateAndRenderInvoice();
-	scheduleSave();
+	noteInvoiceMetaEdit();
 	closeCustomerPicker();
 }
 

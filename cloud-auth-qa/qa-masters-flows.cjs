@@ -163,10 +163,16 @@ test('業務設定は本人の空オブジェクトを取得・保存・初期�
   assert.equal(first.revision, '1');
   assert.equal((await json(await b.get('business-settings'), 200)).record.exists, false);
   await json(await a.write('business-settings', [{ op: 'update', expectedRevision: '1', data: { settings: { unapproved: 1 } } }]), 422);
+  await json(await a.write('business-settings', [{ op: 'update', expectedRevision: '1', data: { settings: { invoiceMetaPreviewMode: 'invalid' } } }]), 422);
   await json(await a.write('business-settings', [{ op: 'update', expectedRevision: '2', data: { settings: {} } }]), 409);
-  const next = (await json(await a.write('business-settings', [{ op: 'update', expectedRevision: '1', data: { settings: {} } }]), 200)).records[0];
+  const next = (await json(await a.write('business-settings', [{ op: 'update', expectedRevision: '1', data: { settings: { invoiceMetaPreviewMode: 'confirmed' } } }]), 200)).records[0];
   assert.equal(next.revision, '2');
-  assert.equal((await json(await a.write('business-settings', [{ op: 'delete', expectedRevision: '2' }]), 200)).records[0].revision, '3');
+  assert.deepEqual(next.settings, { invoiceMetaPreviewMode: 'confirmed' });
+  assert.deepEqual((await json(await a.get('business-settings'), 200)).record.settings, next.settings);
+  assert.equal((await json(await b.get('business-settings'), 200)).record.exists, false);
+  const reset = (await json(await a.write('business-settings', [{ op: 'delete', expectedRevision: '2' }]), 200)).records[0];
+  assert.equal(reset.revision, '3');
+  assert.deepEqual(reset.settings, {});
 });
 
 test('入力形式・容量・管理ID・未許可項目を検証する', async () => {

@@ -1,4 +1,4 @@
-﻿'use strict';
+'use strict';
 
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -130,10 +130,10 @@ async function exerciseSealWidths(restarted) {
   check(invoiceWidth.value === '15', 'Legacy invoice input width wrong');
   invoiceWidth.value = '21';
   await confirmInvoiceSealWidth();
-  check(appState.meta.issuerSealDisplayWidthMm === 21 && !Object.hasOwn(legacy, 'sealDisplayWidthMm'), 'Invoice width modified master');
+  check(getInvoiceEditMeta().issuerSealDisplayWidthMm === 21 && !Object.hasOwn(legacy, 'sealDisplayWidthMm'), 'Invoice width modified master');
   check(getInvoiceRecord(history.id).appState.meta.issuerSealDisplayWidth === 56 &&
     !Object.hasOwn(getInvoiceRecord(history.id).appState.meta, 'issuerSealDisplayWidthMm'), 'Historical invoice was changed');
-  closeMetaModal();
+  saveAndCloseMetaModal();
   openSettingsModal();
   selectSettingsSection('company');
   selectedIssuerId = issuer.id;
@@ -153,8 +153,8 @@ async function exerciseSealWidths(restarted) {
   openMetaModal();
   document.getElementById('meta-issuer-seal-width-mm').value = '15';
   await confirmInvoiceSealWidth();
-  check(appState.meta.issuerSealDisplayWidthMm === 15 && appState.meta.issuerSeal.dataUrl === tall.dataUrl, 'Correction altered snapshot image');
-  closeMetaModal();
+  check(getInvoiceEditMeta().issuerSealDisplayWidthMm === 15 && getInvoiceEditMeta().issuerSeal.dataUrl === tall.dataUrl, 'Correction altered snapshot image');
+  saveAndCloseMetaModal();
   check(desktopSealWidthPreference.get() === 15, 'Final remembered width incorrect');
 
   window.prepareSealPdf = async (paper, invalid) => {

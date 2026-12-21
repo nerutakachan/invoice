@@ -87,7 +87,7 @@ test('請求書へのクラウドマスター適用とスナップショット�
   }
   const newSaved = () => wait(element('cloud-invoice-status')+'.textContent.includes("新規保存しました")','new save');
   const updated = () => wait(element('cloud-invoice-status')+'.textContent.includes("上書き保存しました")','overwrite');
-  const meta = () => run('structuredClone(appState.meta)');
+  const meta = () => run('structuredClone(getInvoiceEditMeta())');
   const image = (kind,shade) => run(`(async()=>{const c=document.createElement('canvas');c.width=120;c.height=120;const ctx=c.getContext('2d');ctx.fillStyle=${JSON.stringify(shade)};ctx.fillRect(10,10,85,80);const blob=await new Promise(r=>c.toBlob(r,'image/png'));const client=createCloudImageClient(cloudAuthClient.imageEndpoint),session=cloudAuthClient.getQaSession(),original=await client.registerOriginal(session,blob);return client.register(session,${JSON.stringify(kind)},original,c.toDataURL('image/png'))})()`);
   assert.equal(await run('document.getElementById("select-customer-btn").disabled'),true);
   await login(a); await configDialogs();
@@ -102,10 +102,11 @@ test('請求書へのクラウドマスター適用とスナップショット�
   Object.assign(legacy.meta,{subject:'旧Base64請求書',issuerSourceId:id('issuer'),issuerName:'旧発行者',issuerSeal:{dataUrl:seal.dataUrl},issuerSealDisplayWidth:56});
   delete legacy.meta.issuerSealDisplayWidthMm;
   await api('invoices',{},legacy);
+  const committedBeforeSelection = await run('structuredClone(appState.meta)');
   await click('open-meta-modal-btn');
   assert.equal(await run('!document.getElementById("meta-issuer-source").closest("[data-saved-data-visible]").hidden&&!document.getElementById("select-customer-btn").disabled'),true);
   await select('meta-issuer-source',issuer1);
-  await wait(`appState.meta.issuerSourceId===${JSON.stringify(issuer1)}`,'issuer copied');
+  await wait(`getInvoiceEditMeta().issuerSourceId===${JSON.stringify(issuer1)}`,'issuer copied');
   let m=await meta();
   assert.equal(m.issuerName,'合成発行者1');assert.equal(m.representative,'代表者A');assert.equal(m.postalCode,'123-4567');assert.equal(m.address,'合成住所');assert.equal(m.phone,'000-1234');assert.equal(m.regNo,'T1234567890123');
   assert.ok(!Object.hasOwn(m,'issuerEmail'));assert.equal(m.issuerLogo.versionId,logo.versionId);assert.equal(m.issuerSeal.versionId,seal.versionId);assert.equal(m.issuerSealDisplayWidthMm,21);assert.equal(m.issuerBankAccountId,'');
@@ -133,14 +134,15 @@ test('請求書へのクラウドマスター適用とスナップショット�
   assert.equal((await meta()).issuerName,'待機中の個別入力');
   assert.equal((await meta()).issuerSourceId,issuer1);
   await select('meta-issuer-source',issuer2);
-  await wait(`appState.meta.issuerSourceId===${JSON.stringify(issuer2)}`,'second issuer');
+  await wait(`getInvoiceEditMeta().issuerSourceId===${JSON.stringify(issuer2)}`,'second issuer');
   assert.equal((await meta()).issuerBankAccountId,'');assert.equal((await meta()).bankInfo,'');assert.equal(await run(element('meta-issuer-bank-account')+'.options.length'),2);
   assert.equal((await meta()).issuerSealDisplayWidth,56);assert.ok(!Object.hasOwn(await meta(),'issuerSealDisplayWidthMm'));
   await select('meta-issuer-source',issuer1);
-  await wait(`appState.meta.issuerSourceId===${JSON.stringify(issuer1)}`,'first issuer reapplied');
+  await wait(`getInvoiceEditMeta().issuerSourceId===${JSON.stringify(issuer1)}`,'first issuer reapplied');
   assert.equal(await run('masterFault.posts'),0);
   await select('meta-issuer-bank-account',bank1);
   await field('meta-client-name','個別編集の宛先');await field('meta-issuer-name','個別編集の発行者');await field('meta-subject','画像参照請求書');
+  assert.deepEqual(await run('structuredClone(appState.meta)'), committedBeforeSelection);
   await run('saveAndCloseMetaModal();void 0');
   await click('cloud-invoice-save');await newSaved();
   const saved=(await api('invoices')).invoices.find(i=>i.subject==='画像参照請求書');
@@ -148,12 +150,14 @@ test('請求書へのクラウドマスター適用とスナップショット�
   assert.deepEqual(original.meta.issuerLogo,{versionId:logo.versionId});assert.deepEqual(original.meta.issuerSeal,{versionId:seal.versionId});
   assert.equal(original.meta.clientName,'個別編集の宛先');assert.equal(original.meta.issuerName,'個別編集の発行者');
   await click('open-meta-modal-btn');
+  assert.equal(await run('getInvoiceEditMeta().issuerLogo!==appState.meta.issuerLogo&&getInvoiceEditMeta().issuerSeal!==appState.meta.issuerSeal'),true);
   await click('cloud-invoice-seal-recrop');
   await wait('Boolean(document.querySelector("[data-crop-confirm]"))','recrop original');
   await run('(()=>{const z=document.querySelector("[data-crop-zoom]");z.value="30";z.dispatchEvent(new Event("input"));document.querySelector("[data-crop-confirm]").click()})()');
   await wait('!document.querySelector("[data-crop-confirm]")','recropped');
   const recrop=(await meta()).issuerSeal.versionId;
   assert.notEqual(recrop,seal.versionId);
+  assert.equal(await run('appState.meta.issuerSeal.versionId'),seal.versionId);
   const ref1=(await api('images',{action:'version',id:seal.versionId})).version;
   const ref2=(await api('images',{action:'version',id:recrop})).version;
   assert.equal(ref1.original.id,ref2.original.id);

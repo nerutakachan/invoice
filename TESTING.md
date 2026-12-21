@@ -488,3 +488,26 @@ PHP/DBは常設専用環境で `qa-flows.cjs`、`qa-images-flows.cjs`、`qa-mast
 ## 第7-2工程 ローカル配布照合（2026-12-21）
 
 第7-1工程の合格・既知不合格記録を採用し、全体回帰の再実行なし。配布スクリプトで承認済み14更新・2追加と状態記録を正常反映。73件全SHA-256一致、Check更新0・追加0・競合0・参照欠落0、既存179ファイルの内容不変（承認外変更・削除0）、配置先PHP4件の構文検査合格・BOMなし、自動アップロード無効の維持を確認。実サーバーアップロード・SQL適用・実環境操作は未実施。
+
+## 第7-5工程追加対応：請求先編集用コピー（2026-12-21）
+
+台帳90+1=91件（親1件・子6件を含む、末端90件）。既存回帰65件、独立PHP/DB19件、実Chrome/PHP/DB7件。新規実行用ファイルなし、テスト用1ファイルを追加。
+
+| テストID・ファイル | 今回の検証範囲 |
+| --- | --- |
+| QA-META-EDIT-WEB-01 `cloud-auth-qa/qa-meta-edit-browser.cjs:12`（新規1件） | 実Chrome/PHP/MySQL、合成2アカウント、入力と確定済みメタの分離、リアルタイム・確定時プレビュー、取消・×・Esc・背景クリック、未変更時確認なし、保存・印刷・切替阻止、確定後保存と再読込、設定の永続化、認証切れ後の別人分離・本人専用復元。確認ダイアログと印刷呼出は模擬。 |
+| QA-INVOICE-MASTER-WEB-01、QA-IMG-WEB-01 | 実Chrome/PHP/DB、顧客・発行者・口座・画像適用を編集用コピーで検証し、確定前の本体保護と確定後の画像参照保存・再切り抜き・履歴保持を確認。 |
+| QA-MASTER-01〜08 | 実PHP/DB。QA-MASTER-05を新設定の保存・取得・別アカウント分離・不正値拒否に拡張。 |
+| HEADER-01/02、WEB-01、SEAL-01、IMG-01/02 | 実Chrome/Electron。簡易版設定の再読込、デスクトップ設定保存・再読込（IPC模擬）、顧客選択取消、印影幅確定前の本体・前回値保持、確定後のmm/PDF・画像回帰。 |
+| 領域関連5件（`test/storage-areas.test.js`） | 顧客・発行者選択回帰と実SQLite形式2の環境設定保存・復元、保存失敗時の保護。既存VMテストには編集用メタの入口を与え、画面の分離は実Chrome/Electronで検証。 |
+
+対象22件の最終個別結果は22合格・0不合格（PHP/DB 8、実Chrome/PHP/DB 3、Chrome/Electron 6、領域関連5）。全台帳の再実行は次の取引先登録機能後。SEAL-02は既知の印影重なりにつき今回未実行。最終4件の再確認（HEADER-01/02・WEB-01・SEAL-01）も合格。
+
+実行コマンド（PowerShell、Chromeのパスは既存 `INVOICE_QA_CHROME` を利用）：
+
+- `node --test --test-name-pattern '顧客|別領域の発行者や口座' test/storage-areas.test.js`
+- `node --test --test-name-pattern '形式2のSQLite保存は外部キー' test/storage-areas.test.js`
+- `node --test --test-concurrency=1 --test-name-pattern 'Electron seal mm|Chrome header|Electron header|QA seal initial|Electron issuer crops|binary image IPC' test/seal-width.test.js test/issuer-image.test.js test/storage-image-ipc.test.js cloud-auth-qa/header-layout-headless.cjs cloud-auth-qa/seal-height-headless.cjs`
+- 専用ローカル環境の `Invoke-InvoiceQA.ps1 -Action Functions` を使用し、起動・専用DB初期化・qa-masters.sql適用後、 `Invoke-InvoiceQaTests $qa -Tests @('qa-meta-edit-browser.cjs','qa-invoice-masters-browser.cjs','qa-image-browser.cjs','qa-masters-flows.cjs')` を実行、終了時に停止。ログは `runs/qa-20261221-180736-6aa7d519/logs/`。
+
+実サーバーへの今回の反映、実ウィンドウの手動操作、実機印刷、ページ終了後の保留復元は未確認。取引先直接登録は次工程。

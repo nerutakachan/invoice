@@ -1,6 +1,77 @@
 /* Settings UI and in-memory settings data. Nothing here is persisted or applied to invoices. */
 let settingsModalReturnFocus = null;
 const SETTINGS_SECTIONS = new Set([`invoice`, `preview`, `company`, `clients`]);
+let metaPreviewPreferenceSaving = false;
+let memoryMetaPreviewMode = 'realtime';
+
+function validMetaPreviewMode(value) {
+	return value === 'realtime' || value === 'confirmed';
+}
+
+function metaPreviewLocalKey() {
+	return window.electronAPI ? 'invoice-desktop:metaPreviewMode' : 'invoice-web:metaPreviewMode';
+}
+
+function getMetaPreviewMode() {
+	let value;
+	if (window.cloudAuthClient?.masterEndpoint && window.cloudAuthClient.getQaSession()) {
+		const state = window.cloudMasters.getState();
+		value = state.phase === 'ready' ? state.data?.businessSettings?.settings?.invoiceMetaPreviewMode : undefined;
+	} else if (window.electronAPI && canUseSavedData() && storagePersistenceMode !== 'memory') {
+		if (storagePersistenceMode === 'ready') value = restoredStorageSettings?.userEnvironmentSettings?.invoiceMetaPreviewMode;
+	} else {
+		try { value = localStorage.getItem(metaPreviewLocalKey()) ?? memoryMetaPreviewMode; }
+		catch { value = memoryMetaPreviewMode; }
+	}
+	return validMetaPreviewMode(value) ? value : 'realtime';
+}
+
+function syncMetaPreviewModeControl() {
+	const control = document.getElementById('invoice-meta-preview-mode');
+	if (!control) return;
+	control.value = getMetaPreviewMode();
+	control.disabled = metaPreviewPreferenceSaving || Boolean(window.cloudAuthClient?.masterEndpoint &&
+		window.cloudAuthClient.getQaSession() && !canUseCloudMasterData());
+}
+
+async function saveMetaPreviewMode(value) {
+	if (!validMetaPreviewMode(value) || metaPreviewPreferenceSaving) return;
+	const status = document.getElementById('invoice-meta-preview-mode-status');
+	const cloud = window.cloudAuthClient;
+	const session = cloud?.masterEndpoint ? cloud.getQaSession() : null;
+	metaPreviewPreferenceSaving = true;
+	syncMetaPreviewModeControl();
+	status.textContent = '';
+	try {
+		if (session) {
+			if (!canUseCloudMasterData()) throw new Error('管理データを取得してから設定してください。');
+			const record = window.cloudMasters.getState().data.businessSettings;
+			await window.cloudMasters.saveBusinessSettings({ ...record.settings, invoiceMetaPreviewMode: value }, record.revision);
+			cloud.assertQaSession(session);
+		} else if (window.electronAPI && canUseSavedData() && storagePersistenceMode !== 'memory') {
+			const previous = restoredStorageSettings;
+			const defaults = createStorageData(storageDataSchemaVersion);
+			restoredStorageSettings = { ...(previous ?? { businessSettings: defaults.businessSettings }),
+				userEnvironmentSettings: { ...(previous?.userEnvironmentSettings ?? defaults.userEnvironmentSettings), invoiceMetaPreviewMode: value } };
+			const result = await persistStorageSnapshot();
+			if (result.status !== 'ok') {
+				restoredStorageSettings = previous;
+				throw new Error(storageFailureMessage(result));
+			}
+		} else {
+			memoryMetaPreviewMode = value;
+			try { localStorage.setItem(metaPreviewLocalKey(), value); }
+			catch { /* The in-memory setting remains usable. */ }
+		}
+		status.textContent = '設定を保存しました。';
+	} catch (error) {
+		if (!session || cloud.getQaSession() === session) status.textContent = error.message;
+	} finally {
+		metaPreviewPreferenceSaving = false;
+		syncMetaPreviewModeControl();
+		if (isInvoiceMetaEditing()) paginateAndRenderInvoice();
+	}
+}
 
 function openSettingsModal() {
 	const backdrop = document.getElementById(`settings-modal-backdrop`);
@@ -42,13 +113,25 @@ function selectSettingsSection(sectionId) {
 	for (const panel of modal.querySelectorAll(`.settings-panel`)) panel.hidden = panel.id !== `settings-panel-${sectionId}`;
 	if (sectionId === `company`) renderCompanySettings();
 	if (sectionId === `clients`) renderCustomerManager();
-	if (sectionId === `preview`) syncPreviewControlsFromState();
+	if (sectionId === `preview`) {
+		syncPreviewControlsFromState();
+		syncMetaPreviewModeControl();
+	}
 }
 
 document.addEventListener(`DOMContentLoaded`, function () {
 	const backdrop = document.getElementById(`settings-modal-backdrop`);
 	const menu = document.querySelector(`#settings-modal-backdrop .settings-menu`);
 	const companyRoot = document.getElementById(`company-settings-root`);
+	document.getElementById('invoice-meta-preview-mode')?.addEventListener('change', event => void saveMetaPreviewMode(event.target.value));
+	document.addEventListener('qa-cloud-masters-state', () => {
+		syncMetaPreviewModeControl();
+		if (isInvoiceMetaEditing()) paginateAndRenderInvoice();
+	});
+	document.addEventListener('qa-cloud-session', () => {
+		document.getElementById('invoice-meta-preview-mode-status').textContent = '';
+		syncMetaPreviewModeControl();
+	});
 	if (backdrop) backdrop.addEventListener(`click`, event => { if (event.target === backdrop) closeSettingsModal(); });
 	if (menu) menu.addEventListener(`click`, event => {
 		const tab = event.target.closest(`[data-settings-section]`);

@@ -115,7 +115,7 @@ QAログイン時に発行者・取引先の全ページと業務設定を取得
 | 業務設定取得 | GET、IDなし、`{record}`。未作成はexists:false、revision:null、settings:{} |
 | 登録・編集・削除 | POST application/json、`{operations:[{op,id,expectedRevision,data}]}`。単独createは201、その他成功200、`{records,deleted}` |
 | 発行者と口座 | 発行者レコードのbankAccounts配列を指定した場合、その全口座を一括保存。省略時は既存口座保持。発行者のrevisionを使用 |
-| 業務設定保存・初期化 | IDなし、create/updateのdataは `{settings:{}}`、deleteはrevisionを照合して空設定を保存。承認済みの具体設定キーはまだないため任意キーは拒否 |
+| 業務設定保存・初期化 | IDなし、create/updateのdataは `{settings:{}}` または `{settings:{invoiceMetaPreviewMode:"realtime"}}`（`confirmed` も可）。deleteはrevisionを照合して空設定を保存。他のキー・不正値は拒否。既存JSON列を使用するため追加SQLなし |
 
 発行者・顧客の編集dataは指定項目を更新し、省略項目を保持。新規の未指定テキストは空欄（顧客名は必須）。画像は `logo` / `seal` に `null` または `{versionId}` を指定、所有者・用途・ファイル・印影幅を検査します。銀行口座は同一発行者の配列内でIDを保持します。保存済み請求書や画像はマスター削除に連動して削除されません。更新/削除のexpectedRevisionは正の10進文字列、古い値は409で拒否し、一括操作の途中失敗では全件ロールバック。POSTの最大容量は256 KiBです。詳細な項目・物理構造はROADMAP.md、エラーの検証結果はTESTING.mdを参照してください。
 

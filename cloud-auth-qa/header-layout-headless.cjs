@@ -188,6 +188,16 @@ test('Chrome header displays QA login/logout, cloud save and simple mode without
   }
   assert.equal(await run('document.getElementById("header-license-status").hidden && document.getElementById("storage-startup-status").hidden'), true);
   await menus();
+  assert.equal(await run('getMetaPreviewMode()'), 'realtime');
+  await run('window.simpleBefore=JSON.stringify(appState.meta);window.confirm=()=>true;openMetaModal();updateMeta("clientName","簡易版の下書き");void 0');
+  assert.equal(await run('JSON.stringify(appState.meta)===simpleBefore&&getInvoiceEditMeta().clientName==="簡易版の下書き"'),true);
+  await run('closeMetaModal();saveMetaPreviewMode("confirmed")');
+  await open('/invoice/');
+  assert.equal(await run('getMetaPreviewMode()'), 'confirmed');
+  await run('window.simpleBefore=JSON.stringify(appState.meta);openMetaModal();updateMeta("clientName","簡易版の確定");void 0');
+  assert.equal(await run('JSON.stringify(appState.meta)===simpleBefore&&!document.getElementById("paper-frame").textContent.includes("簡易版の確定")'),true);
+  await run('document.getElementById("meta-client-name").value="簡易版の確定";saveAndCloseMetaModal();void 0');
+  assert.equal(await run('appState.meta.clientName'), '簡易版の確定');
   await resize(1440);
   const qaPath = '/invoice-cloud-auth-qa/app/';
   async function loginAndSave() {
@@ -232,7 +242,7 @@ test('Electron header displays purchase and local save updates with responsive c
     let purchased = false, failNextSave = false;
     const listeners = [];
     window.electronAPI = { license: { isPurchased: async () => purchased, onUpdated(fn) { listeners.push(fn); return () => {}; } },
-      storage: { loadAtStartup: async () => ({ status:'missing', startupToken:'fixture' }), confirmStartup: async () => ({ status:'ok' }), save: async data => { if (failNextSave) { failNextSave = false; return {status:'error',message:'合成保存エラー'}; } window.fixtureLastSave = structuredClone(data); return {status:'ok'}; } } };
+      storage: { loadAtStartup: async () => { const data=localStorage.getItem('fixture:saved-storage'); return data ? {status:'ok',data:JSON.parse(data),startupToken:'fixture'} : {status:'missing',startupToken:'fixture'}; }, confirmStartup: async () => ({ status:'ok' }), save: async data => { if (failNextSave) { failNextSave = false; return {status:'error',message:'合成保存エラー'}; } window.fixtureLastSave = structuredClone(data); return {status:'ok'}; } } };
     window.fixturePurchase = () => { purchased = true; for (const listener of listeners) listener(); };
     window.fixtureFailSave = () => { failNextSave = true; window.alert = () => {}; };
   `);
@@ -292,6 +302,17 @@ test('Electron header displays purchase and local save updates with responsive c
       assert.equal(await run('listCustomers("合成取引先").length===1 && document.getElementById("customer-name").value==="変更失敗"'),true);
       await run('cancelCustomerEdit();void 0');
       await run('closeSettingsModal()');
+      await run('saveMetaPreviewMode("confirmed")');
+      assert.equal(await run('fixtureLastSave.userEnvironmentSettings.invoiceMetaPreviewMode==="confirmed"&&getMetaPreviewMode()==="confirmed"'),true);
+      await run('window.desktopBefore=JSON.stringify(appState.meta);window.confirm=()=>true;openMetaModal();applyCustomerToInvoice(listCustomers("合成取引先")[0].id);void 0');
+      assert.equal(await run('JSON.stringify(appState.meta)===desktopBefore&&getInvoiceEditMeta().clientName==="合成取引先"'),true);
+      await run('closeMetaModal();void 0');
+      assert.equal(await run('JSON.stringify(appState.meta)===desktopBefore'),true);
+      await run('localStorage.setItem("fixture:saved-storage",JSON.stringify(fixtureLastSave));void 0');
+      await load(false);
+      await run('fixturePurchase();void 0');
+      await wait('canUseSavedData()&&!document.body.inert');
+      assert.equal(await run('storagePersistenceMode==="ready"&&getMetaPreviewMode()==="confirmed"'),true);
       console.log('RESULT:'+JSON.stringify(results));app.exit(0);
     }).catch(error=>{console.error(error);app.exit(1);});
   `);

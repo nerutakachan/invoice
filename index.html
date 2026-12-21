@@ -309,7 +309,7 @@
       <div class="modal-header">
         <div class="modal-title-wrap">
           <h2 id="meta-modal-title" class="modal-title">請求先・口座情報の編集</h2>
-          <p class="modal-subtitle">請求宛名・件名・発行日・お支払い期日・お振込先などを編集し、請求書プレビューに即座に反映します。</p>
+          <p class="modal-subtitle">請求宛名・件名・発行日・お支払い期日・お振込先などを編集します。</p>
         </div>
         <button
           type="button"
@@ -542,10 +542,10 @@
       </div>
 
       <div class="modal-footer">
-        <span class="modal-footer-hint">入力内容は左側の請求書プレビュー全体に即座に反映されます。</span>
+        <span class="modal-footer-hint">「保存して反映」で請求書へ反映します。請求書の保存は別操作です。</span>
         <div class="modal-footer-actions">
           <button type="button" class="btn btn-secondary" onclick="closeMetaModal()">
-            <span>閉じる</span>
+            <span>キャンセル</span>
           </button>
           <button type="button" class="btn btn-primary" onclick="saveAndCloseMetaModal()">
             <i data-lucide="check" aria-hidden="true"></i>
@@ -582,6 +582,14 @@
           <section class="settings-panel" id="settings-panel-invoice" role="tabpanel" aria-labelledby="settings-tab-invoice"><h3>請求書設定</h3><p>請求書に関する設定項目をここに追加できます。</p></section>
           <section class="settings-panel" id="settings-panel-preview" role="tabpanel" aria-labelledby="settings-tab-preview" hidden>
             <h3>プレビュー</h3>
+            <fieldset class="preview-setting-group">
+              <legend>請求先・口座情報のプレビュー反映方法</legend>
+              <select id="invoice-meta-preview-mode" class="carbon-select" aria-label="請求先・口座情報のプレビュー反映方法">
+                <option value="realtime">リアルタイム反映</option>
+                <option value="confirmed">確定時に反映</option>
+              </select>
+              <p id="invoice-meta-preview-mode-status" role="status"></p>
+            </fieldset>
             <fieldset class="preview-setting-group">
               <legend>用紙サイズ</legend>
               <div class="segmented-group">

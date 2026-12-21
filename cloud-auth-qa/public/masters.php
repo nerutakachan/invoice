@@ -278,8 +278,11 @@ function qaMasterCustomerSave(PDO $db, string $accountId, string $id, stdClass $
 function qaMasterSettingsSave(PDO $db, string $accountId, stdClass $data, ?array $row): void
 {
     qaMasterObject($data, ['settings']);
-    // Format 2 currently defines an empty business settings object, with no approved editable keys.
-    $settings = qaMasterObject($data->settings ?? null, []);
+    $settings = qaMasterObject($data->settings ?? null, ['invoiceMetaPreviewMode']);
+    if (property_exists($settings, 'invoiceMetaPreviewMode') &&
+        !in_array($settings->invoiceMetaPreviewMode, ['realtime', 'confirmed'], true)) {
+        qaMasterFail(422, 'プレビュー反映方法が不正です。');
+    }
     $stmt = $db->prepare($row === null
         ? 'INSERT INTO invoice_qa_business_settings (settings_json, account_id) VALUES (?, CAST(? AS UNSIGNED))'
         : 'UPDATE invoice_qa_business_settings SET settings_json = ?, revision = revision + 1, updated_at = UTC_TIMESTAMP(6) WHERE account_id = CAST(? AS UNSIGNED)');

@@ -345,3 +345,12 @@ APIは既存index.phpの認証セッション・QA専用配置判定・DB接続�
 - 更新14件（app/index.html、app/js/common/seal-dimensions.js、app/js/customer/customer-manager.js・customer-ui.js、app/js/invoice/cloud-image-client.js・cloud-invoices.js・invoice-meta.js、app/js/issuer/issuer-image.js・issuer-invoice.js・issuer.js、app/js/settings/account-menu.js・cloud-auth-client.js・settings.js、index.php）、追加2件（masters.php、app/js/management/cloud-masters.js）のみ反映。既存194ファイルから196ファイル、変更15件（更新14件と.web-deployment-state.json）、追加2件、削除0件、承認外変更0件、他179件のSHA-256不変。配布対象の一致済み57件、document.css、.htaccess、設定、バックアップ、公開用Web簡易版を保全。確認できたSFTP設定のuploadOnSave=falseを前後で確認し、設定を変更していない。
 - 反映後は73件すべて配布元・配置先・配布状態記録のSHA-256一致。Checkの一致73・更新0・追加0・競合0・余剰保全1（.htaccess）、参照欠落なし、階層正常。最新計画ハッシュは `6D0ED0823DF3015B857802E6EC4AB4880C4E207ADBB4DA1F9FED69172BD7A164`。配置先PHP4件の構文検査・UTF-8 BOMなし確認済み。全体自動テストは第7-1工程で実行済みのため再実行なし。
 - 第7-3工程の最新DBバックアップ・SQL適用・保全確認は利用者自身のphpMyAdmin操作として [cloud-auth-qa/README.md](cloud-auth-qa/README.md) に手順を記録。SQL、設定、配布状態記録は公開用ファイルとしてアップロードしない。実サーバーおよびDBの操作・SFTP・Gitコミットや同期なし。第7-3工程への着手は承認待ち。
+
+## 第7-5工程 追加対応中（2026-12-21）
+
+- 利用者報告により、実サーバーの管理SQL適用と利用者によるアップロードが完了。実環境で顧客選択が確定前に請求書本体へ反映する問題を確認。本作業では実サーバー・実DBの独立確認なし。
+- 開発用0690b40を基準に、共通請求先・口座情報編集を独立した深いコピーに変更。顧客、発行者、口座、画像、手入力は確定まで本体に反映しない。破棄確認、リアルタイム/確定時プレビュー、編集時の保存・印刷・請求書切替保護、画像の遅延応答無効化と認証切れ時本人専用保留を実装。印影幅の前回値は請求書への反映確定時に記憶する。
+- 操作設定は既存のElectron環境設定保存・Web簡易版ブラウザー設定・クラウド本人のrevision付き業務設定JSONを利用。新しい許可キーinvoiceMetaPreviewModeのみを追加し、DB構造・画像保存方式・帳票レイアウトに変更なし。
+- 関連22件の最終個別結果は全22件合格。新規QA-META-EDIT-WEB-01を追加し台帳91件、全体回帰は取引先マスター直接登録後に予定。実行内容・模擬範囲はTESTING.md。masters.phpはPHP構文検査合格、BOMなし。
+- 読み取り専用配布Checkは正式73件、一致63・更新10・追加0・競合0・余剰保全1（.htaccess）、参照欠落なし。計画ハッシュ `40CC536E58A07FA0275E668E5FDC08B0F4E9C692AC0884C21649B29CC575A694`。更新対象はindex.html、customer/customer-ui.js、invoice/cloud-invoices.js、invoice/invoice-meta.js、invoice/invoice-ui.js、issuer/issuer-invoice.js、output/print.js、preview/preview.js、settings/settings.js、masters.php（JSはapp/js配下）。配布先は変更していない。
+- 第7-5工程は追加対応中。編集画面からの取引先登録、全体回帰、今回の変更の実環境確認は別途承認待ち。既知のSEAL-02印影重なり・実機印刷は保留。実ウィンドウの手動操作は未確認。

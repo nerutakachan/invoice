@@ -96,6 +96,8 @@ function renderer(source, saveThrough, references = false) {
     const syncFormControlsFromState = () => syncIssuerInvoiceSelectors();
     const renderAll = () => {};
     const syncMetaModalInputsFromState = () => syncIssuerInvoiceSelectors();
+    const getInvoiceEditMeta = () => appState.meta;
+    const noteInvoiceMetaEdit = () => { paginateAndRenderInvoice(); scheduleSave(); };
     const paginateAndRenderInvoice = () => {};
     const source = JSON.parse(input);
   `, context);
@@ -598,7 +600,8 @@ test('形式2のSQLite保存は外部キーと複数アカウントの設定を�
   const store = storage(directory);
   const original = store.load().data;
   const [first, second] = original.areas;
-  const next = { ...original, businessSettingsByArea: { [first.id]: { rate: 8 }, [second.id]: { rate: 10 } } };
+  const next = { ...original, userEnvironmentSettings: { ...original.userEnvironmentSettings, invoiceMetaPreviewMode: 'confirmed' },
+    businessSettingsByArea: { [first.id]: { rate: 8 }, [second.id]: { rate: 10 } } };
   store.save(next, original);
   assert.deepEqual(store.load().data, next);
   const db = new DatabaseSync(join(directory, 'invoice.sqlite'));

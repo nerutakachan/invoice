@@ -1,86 +1,154 @@
 let lastFocusedBeforeModal = null;
+let invoiceMetaEdit = null;
 
-/* ================================
-		Metadata Modal Dialog
-================================ */
-function openMetaModal() {
-	const backdrop = document.getElementById(`meta-modal-backdrop`);
-	if (!backdrop) return;
+function isInvoiceMetaEditing() {
+	return Boolean(invoiceMetaEdit && invoiceMetaEdit.state === appState);
+}
+
+function getInvoiceEditMeta() {
+	return isInvoiceMetaEditing() ? invoiceMetaEdit.meta : appState.meta;
+}
+
+function hasInvoiceMetaChanges() {
+	return isInvoiceMetaEditing() && JSON.stringify(invoiceMetaEdit.meta) !== JSON.stringify(appState.meta);
+}
+
+function isInvoiceMetaPreviewingDraft() {
+	return isInvoiceMetaEditing() && (typeof getMetaPreviewMode !== 'function' || getMetaPreviewMode() === 'realtime');
+}
+
+function getInvoicePreviewMeta() {
+	return isInvoiceMetaPreviewingDraft() ? invoiceMetaEdit.meta : appState.meta;
+}
+
+function getInvoicePreviewPage() {
+	return isInvoiceMetaPreviewingDraft() ? invoiceMetaEdit.page : appState.activePage;
+}
+
+function setInvoicePreviewPage(page) {
+	if (isInvoiceMetaPreviewingDraft()) invoiceMetaEdit.page = page;
+	else appState.activePage = page;
+}
+
+function noteInvoiceMetaEdit() {
+	if (isInvoiceMetaEditing()) {
+		if (isInvoiceMetaPreviewingDraft()) paginateAndRenderInvoice();
+	} else {
+		paginateAndRenderInvoice();
+		scheduleSave();
+	}
+}
+
+function rememberInvoiceSealWidth(width, preference) {
+	if (isInvoiceMetaEditing()) invoiceMetaEdit.width = width;
+	else preference.set(width);
+}
+
+function openMetaModal(restored = null) {
+	const backdrop = document.getElementById('meta-modal-backdrop');
+	if (!backdrop || isInvoiceMetaEditing()) return;
 	lastFocusedBeforeModal = document.activeElement;
+	invoiceMetaEdit = { state: appState, meta: cloneStateValue(restored?.meta ?? appState.meta),
+		page: restored?.page ?? appState.activePage, width: restored?.width };
 	syncMetaModalInputsFromState();
 	backdrop.hidden = false;
 	refreshIcons();
-	const firstInput = document.getElementById(`meta-client-name`);
-	if (firstInput) firstInput.focus();
+	document.dispatchEvent(new Event('invoice-meta-edit-opened'));
+	if (isInvoiceMetaPreviewingDraft()) paginateAndRenderInvoice();
+	document.getElementById('meta-client-name')?.focus();
+}
+
+function finishMetaModal() {
+	cancelPendingInvoiceIssuerSelection();
+	closeCropDialog(true);
+	closeCustomerPicker();
+	invoiceMetaEdit = null;
+	const backdrop = document.getElementById('meta-modal-backdrop');
+	if (backdrop) backdrop.hidden = true;
+	paginateAndRenderInvoice();
+	if (lastFocusedBeforeModal?.isConnected) lastFocusedBeforeModal.focus();
+	lastFocusedBeforeModal = null;
 }
 
 function closeMetaModal() {
-	const backdrop = document.getElementById(`meta-modal-backdrop`);
-	if (!backdrop || backdrop.hidden) return;
-	cancelPendingInvoiceIssuerSelection();
-	syncMetaStateFromModalInputs();
-	backdrop.hidden = true;
-	paginateAndRenderInvoice();
-	saveStateNow();
-	if (lastFocusedBeforeModal && typeof lastFocusedBeforeModal.focus === `function`) {
-		lastFocusedBeforeModal.focus();
-	}
+	if (!isInvoiceMetaEditing()) return false;
+	if (hasInvoiceMetaChanges() && !window.confirm('編集中の変更を破棄しますか？')) return false;
+	finishMetaModal();
+	return true;
+}
+
+function suspendInvoiceMetaEdit() {
+	if (!isInvoiceMetaEditing()) return null;
+	const edit = hasInvoiceMetaChanges() ? { meta: cloneStateValue(invoiceMetaEdit.meta),
+		page: invoiceMetaEdit.page, width: invoiceMetaEdit.width } : null;
+	finishMetaModal();
+	return edit;
 }
 
 function saveAndCloseMetaModal() {
-	cancelPendingInvoiceIssuerSelection();
-	syncMetaStateFromModalInputs();
-	const backdrop = document.getElementById(`meta-modal-backdrop`);
-	if (backdrop) backdrop.hidden = true;
-	paginateAndRenderInvoice();
-	saveStateNow();
-	if (lastFocusedBeforeModal && typeof lastFocusedBeforeModal.focus === `function`) {
-		lastFocusedBeforeModal.focus();
+	if (!isInvoiceMetaEditing()) return;
+	if (pendingInvoiceIssuerSelection || activeCropContext) {
+		window.alert('画像処理が完了してから反映してください。');
+		return;
 	}
+	syncMetaStateFromModalInputs();
+	const edit = invoiceMetaEdit;
+	appState.meta = cloneStateValue(edit.meta);
+	if (edit.width !== undefined && edit.meta.issuerSeal && edit.meta.issuerSealDisplayWidthMm === edit.width) {
+		const preference = window.cloudAuthClient?.invoiceEndpoint ? cloudSealWidthPreference : desktopSealWidthPreference;
+		preference.set(edit.width);
+	}
+	finishMetaModal();
+	scheduleSave();
 }
 
 function handleMetaBackdropClick(event) {
-	const backdrop = document.getElementById(`meta-modal-backdrop`);
-	if (event.target === backdrop) {
-		closeMetaModal();
-	}
+	if (event.target === event.currentTarget) closeMetaModal();
 }
 
 function handleGlobalKeydown(event) {
-	if (!canUseSavedData() && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === `s`) {
+	if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's' &&
+		(!canUseSavedData() || isInvoiceMetaEditing())) {
 		event.preventDefault();
 		return;
 	}
-	if (event.key === `Escape`) {
-		const backdrop = document.getElementById(`meta-modal-backdrop`);
-		if (backdrop && !backdrop.hidden) {
-			event.preventDefault();
-			closeMetaModal();
-		}
+	if (event.key === 'Escape' && isInvoiceMetaEditing()) {
+		event.preventDefault();
+		if (activeCropContext) closeCropDialog(false);
+		else if (!document.getElementById('customer-picker-backdrop').hidden) closeCustomerPicker();
+		else closeMetaModal();
 	}
 }
 
+window.addEventListener('beforeunload', event => {
+	if (hasInvoiceMetaChanges()) {
+		event.preventDefault();
+		event.returnValue = false;
+	}
+});
+
 function syncMetaModalInputsFromState() {
+    const meta = getInvoiceEditMeta();
 	const metaMap = {
-		'meta-client-name': appState.meta.clientName,
-		'meta-client-honorific': appState.meta.honorific,
-		'meta-client-postal-code': appState.meta.clientPostalCode,
-		'meta-client-address': appState.meta.clientAddress,
-		'meta-client-phone': appState.meta.clientPhone,
-		'meta-client-contact-person': appState.meta.clientContactPerson,
-		'meta-subject': appState.meta.subject,
-		'meta-issue-date': appState.meta.issueDate,
-		'meta-due-date': appState.meta.dueDate,
-		'meta-invoice-no': appState.meta.invoiceNo,
-		'meta-issuer-name': appState.meta.issuerName,
-		'meta-issuer-representative': appState.meta.representative,
-		'meta-issuer-postal-code': appState.meta.postalCode,
-		'meta-reg-no': appState.meta.regNo,
-		'meta-address': appState.meta.address,
-		'meta-phone': appState.meta.phone,
-		'meta-bank-info': appState.meta.bankInfo,
-		'meta-bank-holder': appState.meta.bankHolder,
-		'meta-notes': appState.meta.notes
+		'meta-client-name': meta.clientName,
+		'meta-client-honorific': meta.honorific,
+		'meta-client-postal-code': meta.clientPostalCode,
+		'meta-client-address': meta.clientAddress,
+		'meta-client-phone': meta.clientPhone,
+		'meta-client-contact-person': meta.clientContactPerson,
+		'meta-subject': meta.subject,
+		'meta-issue-date': meta.issueDate,
+		'meta-due-date': meta.dueDate,
+		'meta-invoice-no': meta.invoiceNo,
+		'meta-issuer-name': meta.issuerName,
+		'meta-issuer-representative': meta.representative,
+		'meta-issuer-postal-code': meta.postalCode,
+		'meta-reg-no': meta.regNo,
+		'meta-address': meta.address,
+		'meta-phone': meta.phone,
+		'meta-bank-info': meta.bankInfo,
+		'meta-bank-holder': meta.bankHolder,
+		'meta-notes': meta.notes
 	};
 	const keys = Object.keys(metaMap);
 	for (let i = 0; i < keys.length; i++) {
@@ -91,6 +159,7 @@ function syncMetaModalInputsFromState() {
 }
 
 function syncMetaStateFromModalInputs() {
+    const meta = getInvoiceEditMeta();
 	const fieldMap = {
 		'meta-client-name': `clientName`,
 		'meta-client-honorific': `honorific`,
@@ -116,13 +185,12 @@ function syncMetaStateFromModalInputs() {
 	for (let i = 0; i < ids.length; i++) {
 		const el = document.getElementById(ids[i]);
 		if (el) {
-			appState.meta[fieldMap[ids[i]]] = el.value;
+			meta[fieldMap[ids[i]]] = el.value;
 		}
 	}
 }
 
 function updateMeta(field, val) {
-	appState.meta[field] = val;
-	paginateAndRenderInvoice();
-	scheduleSave();
+	getInvoiceEditMeta()[field] = val;
+	noteInvoiceMetaEdit();
 }
