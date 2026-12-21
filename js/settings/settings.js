@@ -6,7 +6,8 @@ function openSettingsModal() {
 	const backdrop = document.getElementById(`settings-modal-backdrop`);
 	if (!backdrop) return;
 	settingsModalReturnFocus = document.activeElement;
-	const initialSection = isCloudIssuerEnvironment() && issuerStorageHasChanges() && canUseIssuerSettings() ? `company` : `invoice`;
+	const initialSection = cloudCustomerDraft && canUseCustomerSettings() ? `clients` :
+		isCloudIssuerEnvironment() && issuerStorageHasChanges() && canUseIssuerSettings() ? `company` : `invoice`;
 	selectSettingsSection(initialSection);
 	backdrop.hidden = false;
 	if (window.lucide && typeof window.lucide.createIcons === `function`) window.lucide.createIcons();
@@ -17,7 +18,7 @@ function openSettingsModal() {
 function closeSettingsModal() {
 	const backdrop = document.getElementById(`settings-modal-backdrop`);
 	if (!backdrop || backdrop.hidden) return;
-	if (!canLeaveIssuerSettings()) return;
+	if (!canLeaveIssuerSettings() || !canLeaveCustomerSettings()) return;
 	backdrop.hidden = true;
 	if (settingsModalReturnFocus && typeof settingsModalReturnFocus.focus === `function`) settingsModalReturnFocus.focus();
 	settingsModalReturnFocus = null;
@@ -26,7 +27,8 @@ function closeSettingsModal() {
 function selectSettingsSection(sectionId) {
 	if (!SETTINGS_SECTIONS.has(sectionId)) return;
 	if (sectionId === `company` && !canUseIssuerSettings()) return;
-	if (sectionId === `clients` && !canUseSavedData()) return;
+	if (sectionId === `clients` && !canUseCustomerSettings()) return;
+	if (sectionId !== `clients` && !canLeaveCustomerSettings()) return;
 	if (sectionId !== `company` && !canLeaveIssuerSettings()) return;
 	const modal = document.getElementById(`settings-modal-backdrop`);
 	if (!modal) return;
@@ -39,6 +41,7 @@ function selectSettingsSection(sectionId) {
 	}
 	for (const panel of modal.querySelectorAll(`.settings-panel`)) panel.hidden = panel.id !== `settings-panel-${sectionId}`;
 	if (sectionId === `company`) renderCompanySettings();
+	if (sectionId === `clients`) renderCustomerManager();
 	if (sectionId === `preview`) syncPreviewControlsFromState();
 }
 

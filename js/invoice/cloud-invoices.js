@@ -222,6 +222,7 @@
 		const remove = document.getElementById(`cloud-invoice-${kind}-remove`);
 		const recrop = document.getElementById(`cloud-invoice-${kind}-recrop`);
 		let selection = 0;
+		document.addEventListener('qa-invoice-master-applied', () => { selection++; });
 		async function selectImage(file, existing) {
 			if (!sessionContext || busy) return;
 			if (kind === 'seal' && !validSealWidthMm(sealWidth.valueAsNumber)) {
@@ -325,6 +326,7 @@
 		scheduleSave();
 	});
 	document.getElementById('open-meta-modal-btn').addEventListener('click', () => syncImageControls());
+	document.addEventListener('qa-invoice-master-applied', () => syncImageControls());
 
 	function requestCloudTransition(transition) {
 		const session = sessionContext;

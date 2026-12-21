@@ -1,3 +1,25 @@
+let pendingInvoiceIssuerSelection = null;
+
+function listInvoiceIssuers() {
+	return window.cloudAuthClient?.masterEndpoint
+		? getCloudMasterDataForInvoice()?.issuers ?? []
+		: listActiveIssuers();
+}
+
+function findInvoiceIssuer(id) {
+	return window.cloudAuthClient?.masterEndpoint
+		? listInvoiceIssuers().find(issuer => issuer.id === id)
+		: findActiveIssuer(id);
+}
+
+function canUseInvoiceMasterSelection() {
+	return canUseSavedData() || Boolean(window.cloudAuthClient?.masterEndpoint && getCloudMasterDataForInvoice());
+}
+
+function cancelPendingInvoiceIssuerSelection() {
+	pendingInvoiceIssuerSelection = null;
+}
+
 function syncIssuerInvoiceSelectors() {
 	const issuerSelect = document.getElementById(`meta-issuer-source`);
 	const bankSelect = document.getElementById(`meta-issuer-bank-account`);
@@ -5,7 +27,12 @@ function syncIssuerInvoiceSelectors() {
 	const bankStatus = document.getElementById(`meta-issuer-bank-status`);
 	if (!issuerSelect || !bankSelect) return;
 
-	const issuers = listActiveIssuers();
+	if (window.cloudAuthClient?.masterEndpoint) {
+		const available = canUseInvoiceMasterSelection();
+		issuerSelect.closest('[data-saved-data-visible]').hidden = !available;
+		bankSelect.closest('[data-saved-data-visible]').hidden = !available;
+	}
+	const issuers = listInvoiceIssuers();
 	const selectedIssuerId = appState.meta.issuerSourceId;
 	issuerSelect.replaceChildren(new Option(`発行者を選択（手入力情報は保持）`, ``));
 	issuers.forEach(function (issuer) {
@@ -23,7 +50,7 @@ function syncIssuerInvoiceSelectors() {
 			: `発行者マスター未登録です。発行者欄へ直接入力できます。`;
 	}
 
-	const issuer = findActiveIssuer(String(selectedIssuerId));
+	const issuer = findInvoiceIssuer(String(selectedIssuerId));
 	const accounts = issuer && Array.isArray(issuer.bankAccounts) ? issuer.bankAccounts : [];
 	bankSelect.replaceChildren(new Option(`口座を選択（振込先欄は手入力できます）`, ``));
 	accounts.forEach(function (account) {
@@ -37,7 +64,7 @@ function syncIssuerInvoiceSelectors() {
 	bankSelect.value = accounts.some(function (account) { return String(account.id) === String(appState.meta.issuerBankAccountId); })
 		? String(appState.meta.issuerBankAccountId)
 		: ``;
-	bankSelect.disabled = accounts.length === 0;
+	bankSelect.disabled = accounts.length === 0 || Boolean(pendingInvoiceIssuerSelection);
 	if (bankStatus) {
 		bankStatus.textContent = !issuer
 			? (issuers.length ? `先に発行者を選択してください。` : `発行者マスター未登録です。振込先欄へ直接入力できます。`)
@@ -96,9 +123,10 @@ function copyIssuerImageToInvoice(image) {
 }
 
 function applyInvoiceIssuerSelection(value) {
-	if (!canUseSavedData()) return;
+	if (!canUseInvoiceMasterSelection()) return;
+	cancelPendingInvoiceIssuerSelection();
 	const selectedValue = String(value || ``);
-	const issuer = findActiveIssuer(selectedValue);
+	const issuer = findInvoiceIssuer(selectedValue);
 	if (selectedValue && !issuer) return;
 	if (!issuer) {
 		appState.meta.issuerSourceId = ``;
@@ -107,10 +135,48 @@ function applyInvoiceIssuerSelection(value) {
 		scheduleSave();
 		return;
 	}
+	if (window.cloudAuthClient?.masterEndpoint) return applyCloudInvoiceIssuerSelection(issuer);
+	copyInvoiceIssuer(issuer, copyIssuerImageToInvoice(issuer.logo), copyIssuerImageToInvoice(issuer.seal));
+}
 
+async function applyCloudInvoiceIssuerSelection(issuer) {
+	const session = window.cloudAuthClient.getQaSession();
+	const state = appState;
+	const previousMeta = JSON.stringify(state.meta);
+	const pending = pendingInvoiceIssuerSelection = {};
+	const status = document.getElementById('meta-issuer-source-status');
+	const selector = document.getElementById('meta-issuer-source');
+	document.getElementById('meta-issuer-bank-account').disabled = true;
+	status.textContent = '発行者情報・画像を読み込み中です。';
+	const isCurrent = () => pendingInvoiceIssuerSelection === pending && appState === state &&
+		window.cloudAuthClient.getQaSession() === session && !document.getElementById('meta-modal-backdrop').hidden;
+	try {
+		const images = await Promise.all(['logo', 'seal'].map(async kind => {
+			const versionId = issuer[kind]?.versionId;
+			return versionId ? { versionId, dataUrl: await loadCloudIssuerImage(session, kind, versionId) } : null;
+		}));
+		if (!isCurrent()) return;
+		if (!canUseInvoiceMasterSelection() || selector.value !== issuer.id || JSON.stringify(state.meta) !== previousMeta) {
+			throw new Error('編集中の内容または管理データが変わりました。請求元を選び直してください。');
+		}
+		pendingInvoiceIssuerSelection = null;
+		copyInvoiceIssuer(issuer, images[0], images[1]);
+		document.dispatchEvent(new Event('qa-invoice-master-applied'));
+	} catch (error) {
+		if (isCurrent()) {
+			pendingInvoiceIssuerSelection = null;
+			syncIssuerInvoiceSelectors();
+			status.textContent = error.message;
+		}
+	} finally {
+		if (pendingInvoiceIssuerSelection === pending) pendingInvoiceIssuerSelection = null;
+	}
+}
+
+function copyInvoiceIssuer(issuer, logo, seal) {
 	appState.meta.issuerSourceId = issuer.id;
-	appState.meta.issuerLogo = copyIssuerImageToInvoice(issuer.logo);
-	appState.meta.issuerSeal = copyIssuerImageToInvoice(issuer.seal);
+	appState.meta.issuerLogo = logo;
+	appState.meta.issuerSeal = seal;
 	appState.meta.issuerSealDisplayWidth = Number.isFinite(Number(issuer.sealDisplayWidth))
 		? Math.max(16, Math.min(96, Number(issuer.sealDisplayWidth)))
 		: 32;
@@ -131,9 +197,9 @@ function applyInvoiceIssuerSelection(value) {
 }
 
 function applyInvoiceIssuerBankAccount(value) {
-	if (!canUseSavedData()) return;
+	if (!canUseInvoiceMasterSelection() || pendingInvoiceIssuerSelection) return;
 	const selectedValue = String(value || ``);
-	const issuer = findActiveIssuer(String(appState.meta.issuerSourceId));
+	const issuer = findInvoiceIssuer(String(appState.meta.issuerSourceId));
 	const account = selectedValue && issuer && Array.isArray(issuer.bankAccounts)
 		? issuer.bankAccounts.find(function (item) { return String(item.id) === selectedValue; })
 		: null;
@@ -156,3 +222,12 @@ function applyInvoiceIssuerBankAccount(value) {
 	paginateAndRenderInvoice();
 	scheduleSave();
 }
+
+document.addEventListener('DOMContentLoaded', () => {
+	if (!window.cloudAuthClient?.masterEndpoint) return;
+	document.addEventListener('qa-cloud-masters-state', syncIssuerInvoiceSelectors);
+	document.addEventListener('qa-cloud-session', () => {
+		cancelPendingInvoiceIssuerSelection();
+		syncIssuerInvoiceSelectors();
+	});
+});

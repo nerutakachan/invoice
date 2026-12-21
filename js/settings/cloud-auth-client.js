@@ -40,11 +40,13 @@
 		for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value);
 		const headers = { 'X-Invoice-CSRF': session.csrf };
 		if (contentType) headers['Content-Type'] = contentType;
+		const signal = qaRequests.signal;
 		const response = await fetch(url, {
 			method: body === undefined ? 'GET' : 'POST', body, headers,
-			credentials: 'same-origin', cache: 'no-store', signal: qaRequests.signal
+			credentials: 'same-origin', cache: 'no-store', signal
 		});
 		assertQaSession(session);
+		signal.throwIfAborted();
 		if (response.status === 401 || response.status === 403) {
 			setQaSession(null, 'expired');
 			throw new Error('ログイン状態を確認できません。再ログインしてください。');
@@ -56,6 +58,7 @@
 			result = await response.json();
 		}
 		assertQaSession(session);
+		signal.throwIfAborted();
 		if (!response.ok) {
 			const error = new Error(result.error || 'クラウドの操作に失敗しました。');
 			error.status = response.status;
@@ -80,8 +83,11 @@
 
 	async function submit(action, fields) {
 		// A QA logout must not use a refreshed token belonging to another login.
-		const csrf = action === 'logout' && isQaPage ? qaSession?.csrf : (await request()).csrf;
+		const logoutSession = action === 'logout' && isQaPage ? qaSession : null;
+		const csrf = action === 'logout' && isQaPage ? logoutSession?.csrf : (await request()).csrf;
 		if (!csrf) throw new Error('ログイン状態が変わりました。');
+		// A response from an old image/master request must not mark a successful explicit logout as expired.
+		if (logoutSession) qaRequests.abort();
 		try {
 			return await request(new URLSearchParams({ ...fields, action, csrf }));
 		} catch (error) {
@@ -96,6 +102,8 @@
 				setQaSession(null, 'expired');
 			}
 			throw error;
+		} finally {
+			if (logoutSession && qaSession === logoutSession) qaRequests = new AbortController();
 		}
 	}
 

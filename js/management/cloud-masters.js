@@ -178,3 +178,8 @@
 function canUseCloudMasterData() {
 	return window.cloudMasters?.canUse() === true;
 }
+
+function getCloudMasterDataForInvoice() {
+	const session = window.cloudAuthClient?.getQaSession();
+	return session?.accountId && canUseCloudMasterData() ? window.cloudMasters.getState().data : null;
+}

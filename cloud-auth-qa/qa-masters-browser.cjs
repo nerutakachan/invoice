@@ -109,7 +109,7 @@ test('クラウド管理通信・利用条件・セッション境界を実Chrom
   assert.deepEqual((await state()).data.customers, []);
   assert.deepEqual((await state()).data.issuers, []);
   assert.equal((await state()).data.businessSettings.exists, false);
-  assert.equal(await run(`!canUseSavedData()&&!${element('settings-tab-company')}.disabled&&${element('settings-tab-clients')}.disabled&&${element('select-customer-btn')}.disabled`), true);
+  assert.equal(await run(`!canUseSavedData()&&!${element('settings-tab-company')}.disabled&&!${element('settings-tab-clients')}.disabled&&!${element('select-customer-btn')}.disabled`), true);
 
   await run(`cloudMasters.create('customers',${JSON.stringify(customer)},{name:'本人取引先'})`);
   await run(`cloudMasters.saveIssuers([{op:'create',id:${JSON.stringify(issuer)},data:{name:'本人発行者',bankAccounts:[{id:${JSON.stringify(bank)},accountNumber:'001'},{id:${JSON.stringify(bank2)},accountNumber:'002'}]}}])`);

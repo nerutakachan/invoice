@@ -74,7 +74,7 @@
 		const state = window.cloudMasters?.getState();
 		masterStatus.hidden = !state || state.phase === 'unavailable';
 		masterStatus.textContent = state?.phase === 'loading' ? '管理データを読み込み中です。' :
-			state?.phase === 'ready' ? '管理データを読み込みました。事業・個人管理を利用できます。' :
+			state?.phase === 'ready' ? '管理データを読み込みました。事業・個人管理と取引先管理を利用できます。' :
 			state?.phase === 'error' ? `管理データの読み込みに失敗しました。${state.error}` : '';
 		retryMasters.hidden = state?.phase !== 'error';
 		recoverInvoice.hidden = !window.cloudInvoiceBoundary?.hasRecovery();
@@ -94,6 +94,7 @@
 					errorMessage.textContent += ' 未保存の請求書はこのページ内で保全しています。ページを閉じずに同じアカウントでログインしてください。';
 				}
 				if (issuerStorageHasChanges()) errorMessage.textContent += ' 発行者の未保存編集も保全しています。';
+				if (cloudCustomerDraft) errorMessage.textContent += ' 顧客の編集中の内容も保全しています。ページを閉じず同じアカウントでログインしてください。';
 				errorMessage.hidden = false;
 				updateActions();
 			}
@@ -151,7 +152,7 @@
 				errorMessage.hidden = false;
 				return;
 			}
-			if (!canLeaveIssuerSettings()) return;
+			if (!canLeaveIssuerSettings() || !canLeaveCustomerSettings()) return;
 			dialog.close();
 			window.cloudInvoiceBoundary.requestLogout(async () => {
 				if (window.cloudMasters?.isWriting() || window.cloudInvoiceBoundary.isBusy()) {

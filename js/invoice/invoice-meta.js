@@ -17,6 +17,7 @@ function openMetaModal() {
 function closeMetaModal() {
 	const backdrop = document.getElementById(`meta-modal-backdrop`);
 	if (!backdrop || backdrop.hidden) return;
+	cancelPendingInvoiceIssuerSelection();
 	syncMetaStateFromModalInputs();
 	backdrop.hidden = true;
 	paginateAndRenderInvoice();
@@ -27,6 +28,7 @@ function closeMetaModal() {
 }
 
 function saveAndCloseMetaModal() {
+	cancelPendingInvoiceIssuerSelection();
 	syncMetaStateFromModalInputs();
 	const backdrop = document.getElementById(`meta-modal-backdrop`);
 	if (backdrop) backdrop.hidden = true;

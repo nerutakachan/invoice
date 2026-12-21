@@ -28,11 +28,11 @@ function normalizeCustomerData(data) {
 	};
 }
 
-function listCustomers(query) {
+function listCustomers(query, records = customerRecords, filter = isCustomerInActiveAccount) {
 	const normalizedQuery = String(query || ``).trim().toLocaleLowerCase(`ja-JP`);
-	return customerRecords
+	return records
 		.filter(function (customer) {
-			if (!isCustomerInActiveAccount(customer)) return false;
+			if (!filter(customer)) return false;
 			if (!normalizedQuery) return true;
 			return [customer.name, customer.honorific, customer.postalCode, customer.address, customer.phone, customer.contactPerson]
 				.some(function (value) { return String(value || ``).toLocaleLowerCase(`ja-JP`).includes(normalizedQuery); });

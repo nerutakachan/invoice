@@ -232,7 +232,7 @@ test('Electron header displays purchase and local save updates with responsive c
     let purchased = false, failNextSave = false;
     const listeners = [];
     window.electronAPI = { license: { isPurchased: async () => purchased, onUpdated(fn) { listeners.push(fn); return () => {}; } },
-      storage: { loadAtStartup: async () => ({ status:'missing', startupToken:'fixture' }), confirmStartup: async () => ({ status:'ok' }), save: async () => { if (failNextSave) { failNextSave = false; return {status:'error',message:'合成保存エラー'}; } return {status:'ok'}; } } };
+      storage: { loadAtStartup: async () => ({ status:'missing', startupToken:'fixture' }), confirmStartup: async () => ({ status:'ok' }), save: async data => { if (failNextSave) { failNextSave = false; return {status:'error',message:'合成保存エラー'}; } window.fixtureLastSave = structuredClone(data); return {status:'ok'}; } } };
     window.fixturePurchase = () => { purchased = true; for (const listener of listeners) listener(); };
     window.fixtureFailSave = () => { failNextSave = true; window.alert = () => {}; };
   `);
@@ -285,6 +285,12 @@ test('Electron header displays purchase and local save updates with responsive c
       assert.equal(await run('document.getElementById("account-menu-dialog").open'),true);
       await run('document.getElementById("account-menu-dialog").close();document.querySelector(".header-settings-btn").click()');
       assert.equal(await run('document.getElementById("settings-modal-backdrop").hidden'),false);
+      assert.equal(await run('canUseCustomerSettings() && !document.getElementById("settings-tab-clients").disabled'),true);
+      await run('selectSettingsSection("clients");startCustomerCreate();document.getElementById("customer-name").value="合成取引先";saveCustomerFromForm({preventDefault(){}})');
+      assert.equal(await run('fixtureLastSave.customers.some(c=>c.name==="合成取引先"&&(fixtureLastSave.schemaVersion===2?c.areaId===activeManagementAreaId:c.ownerId===sessionOwner.id))'),true);
+      await run('startCustomerEdit(listCustomers("合成取引先")[0].id);document.getElementById("customer-name").value="変更失敗";fixtureFailSave();saveCustomerFromForm({preventDefault(){}})');
+      assert.equal(await run('listCustomers("合成取引先").length===1 && document.getElementById("customer-name").value==="変更失敗"'),true);
+      await run('cancelCustomerEdit();void 0');
       await run('closeSettingsModal()');
       console.log('RESULT:'+JSON.stringify(results));app.exit(0);
     }).catch(error=>{console.error(error);app.exit(1);});

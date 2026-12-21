@@ -425,3 +425,48 @@ try {
 専用ローカル検証環境 PHP 8.4.29 / MySQL 8.4.13.1 / Node v26.14.0 を使用し、第1工程と同じ一時DB初期化・qa-masters.sql適用手順で `Invoke-InvoiceQaTests $qa -Tests @('qa-issuer-browser.cjs','qa-masters-browser.cjs','qa-image-browser.cjs')` を実行。初回ログは `runs/qa-20261220-183948-bbd1fa8a/logs/`。入力不備、失敗・読込中タブ制限の追加確認は `runs/qa-20261220-184324-fb930d68/logs/` で再実行し両テスト合格。合成アカウント・画像・故障応答、alert/confirmの模擬を使用した。
 
 関連Electron/Chrome回帰は `node --test --test-concurrency=1 test/issuer-image.test.js cloud-auth-qa/header-layout-headless.cjs`、`node --test test/storage-image-ipc.test.js`、`node --test --test-name-pattern '別領域の発行者や口座|旧形式の複数領域|形式2のSQLite保存|形式1・2は起動時' test/storage-areas.test.js` を実行。Web用Chromeは INVOICE_QA_CHROME に実行ファイルの実パスを指定した。全自動テストの再実行、実サーバー、マスター画像操作、取引先操作、請求書へのマスター適用は未実施。既知の印影重なりと画像容量性能測定の保留は維持。
+
+## クラウド管理第4工程（2026-12-21記録補完）
+
+台帳87+1=88件（親1件・子6件を含む、末端87件）。既存回帰65件、独立PHP/DB19件、実Chrome/PHP/DB4件。
+
+| ID・実行ファイル | 検証範囲・方法 | 記録 |
+| --- | --- | --- |
+| QA-ISSUER-IMG-WEB-01 `cloud-auth-qa/qa-issuer-images-browser.cjs` | 実Chrome・PHP/MySQL、合成アカウント、発行者ロゴ・印影登録・再切り抜き・幅変更・参照履歴・セッション境界。ダイアログ・故障応答は模擬 | 1合格 |
+| QA-ISSUER-WEB-01、QA-MASTER-WEB-01、QA-IMG-WEB-01 | 既存画面・通信・請求書画像参照の回帰 | 各1合格 |
+
+2026-12-20 19:43の `runs/qa-20261220-194344-5eced915/logs/` の各ログで4件合格・失敗0・スキップ0を確認。第1工程の専用DB初期化・qa-masters.sql適用手順で `Invoke-InvoiceQaTests $qa -Tests @('qa-issuer-images-browser.cjs','qa-issuer-browser.cjs','qa-masters-browser.cjs','qa-image-browser.cjs')` を使用する。f02e856の実行用73ファイルすべてと当該実行コピーの内容を照合済み（29件はバイト一致、44件は改行差のみ）。記録補完の再実行なし。実サーバー・実機印刷・性能測定・印影の重なり解消は未確認または保留。
+
+## クラウド管理第5工程（2026-12-21）
+
+テスト台帳88+1=89件（親1件・子6件を含む、末端88件）。既存回帰65件、独立PHP/DB19件、実Chrome/PHP/DB5件。追加1件、既存のQA-MASTER-WEB-01・QA-ISSUER-WEB-01の取引先タブ期待値とHEADER-02のローカル顧客保存・失敗時保全を更新。
+
+| ID・テスト | 検証方法・範囲 | 件数 |
+| --- | --- | ---: |
+| QA-CUSTOMER-WEB-01 `cloud-auth-qa/qa-customer-browser.cjs` | 実Chrome・PHP/MySQL、合成2アカウント、既存画面の登録・検索・更新・削除、101件取得、再読み込み・ログアウト再ログイン、空名称と不正長、通信失敗/削除失敗、revisionの競合、未保存の閉鎖・タブ移動・ログアウト防止、認証切れと本人復元、他者の取得・更新404、保存済み請求書スナップショットの維持。確認ダイアログと通信失敗は模擬 | 1 |
+| QA-MASTER-WEB-01、QA-ISSUER-WEB-01、QA-ISSUER-IMG-WEB-01 | 実Chrome/PHP/MySQL、管理通信・発行者・発行者画像の関連回帰 | 3 |
+| HEADER-01/02 | Chrome簡易版・Electronの利用条件、Electronの合成IPCへの顧客保存・失敗時フォームとデータ保持 | 2 |
+| `test/storage-areas.test.js` の顧客および形式2 SQLite保存 | 領域所属・検索・選択・保存スナップショット、実SQLiteの既存データとロールバック | 4 |
+
+常設ローカル環境の第1工程と同じ専用DB初期化・qa-masters.sql適用手順で `Invoke-InvoiceQaTests $qa -Tests @('qa-customer-browser.cjs','qa-masters-browser.cjs','qa-issuer-browser.cjs','qa-issuer-images-browser.cjs')` を使用。初回実行 `runs/qa-20261221-005619-290dcf9d/logs/` で新規テストのリロード待ち不足を検出し、待機条件を修正。再実行 `runs/qa-20261221-005905-bed7c856/logs/` は新規1件合格。別アカウントの直接取得・更新拒否、復元した編集がある場合の明示ログアウト防止を追加した最終実行は `runs/qa-20261221-010216-071f217b/logs/`。
+
+関連回帰は `node --test --test-name-pattern '顧客|形式2のSQLite保存' test/storage-areas.test.js` と `node --test --test-concurrency=1 cloud-auth-qa/header-layout-headless.cjs`。Electronの追加確認で形式1のownerIdと形式2のareaIdを区別する期待値へ修正後、ヘッダー2件合格。領域・SQLite4件合格。全件再実行、実サーバー、ページ終了後の保留復元、請求書へのクラウドマスター適用、実機プリンターは未検証。
+
+最終個別結果は10件合格（全対象、スキップ0）。上記最終グループの発行者・口座テストのみログアウト待ちタイムアウトが一度発生した。取引先編集なしの前提確認と失敗時の状態診断を既存テストへ追加し、`runs/qa-20261221-010509-35a0f835/logs/qa-issuer-browser.cjs.log` の単独再実行で合格した。タイムアウトの原因は未特定。発行者処理の変更はなし。
+
+## クラウド管理第6工程（2026-12-21）
+
+台帳89+1=90件（親1件・子6件を含む、末端89件）。既存回帰65件、独立PHP/DB19件、実Chrome/PHP/DB6件。追加1件、既存QA-CUSTOMER-WEB-01、QA-ISSUER-WEB-01、QA-MASTER-WEB-01をマスター選択の利用条件に合わせて更新し、QA-ISSUER-WEB-01に明示ログアウト中の旧401の再現を追加した。
+
+| ID・テスト | 検証範囲・方法 | 件数 |
+| --- | --- | ---: |
+| QA-INVOICE-MASTER-WEB-01 `cloud-auth-qa/qa-invoice-masters-browser.cjs` | 実Chrome/PHP/MySQL、合成2アカウント。発行者・顧客・複数口座の実画面選択、検索・コピー・他の発行者の口座拒否、口座解除、画像組IDと原画像参照・mm/旧px、個別編集、画像再登録なし、取得失敗・遅延中編集・他アカウントへの切替後の旧応答拒否、新規保存・上書き・再読み込み、請求書再切り抜きとマスターの独立、マスター変更と削除後の履歴保持、旧Base64・マスター不存在、保存失敗と以前のデータ保持。他者のID取得拒否。通信異常・遅延・確認ダイアログは模擬 | 1 |
+| QA-ISSUER-WEB-01、QA-MASTER-WEB-01、QA-CUSTOMER-WEB-01、QA-ISSUER-IMG-WEB-01、QA-IMG-WEB-01 | 実Chrome/PHP/MySQL、認証・管理通信・発行者/口座・顧客・マスター画像・請求書画像保存の回帰、旧401競合の模擬 | 5 |
+| HEADER-01/02、IMG-01/02 | 実Chrome/実Electron、簡易版と認証後の利用条件、画像加工・発行者適用・画像専用IPC、SQLite保存・再起動・履歴・バックアップ。ヘッダーの認証/保存は模擬 | 4 |
+| `test/storage-areas.test.js` 関連4件 | 合成領域、既存顧客・検索、他領域発行者/口座の適用拒否と請求書スナップショット維持 | 4 |
+
+第1工程と同じ常設専用DB初期化・qa-masters.sql適用で `Invoke-InvoiceQaTests $qa -Tests @('qa-invoice-masters-browser.cjs','qa-issuer-browser.cjs','qa-masters-browser.cjs','qa-customer-browser.cjs','qa-issuer-images-browser.cjs','qa-image-browser.cjs')` を実行。初回 `runs/qa-20261221-011225-f1d97d11/logs/` で5件合格、発行者回帰1件がログアウト待ちタイムアウト。PHPログのセッションPOST 200直後の画像GET 401を根拠に、明示ログアウト時の旧通信中断・中断応答拒否を追加。最終の専用DB実行 `runs/qa-20261221-011614-7c358893/logs/` で旧401を再現する模擬処理と旧px、旧アカウントの遅延応答を追加して確認した。
+
+関連のElectron/Chromeは `node --test --test-concurrency=1 test/issuer-image.test.js test/storage-image-ipc.test.js cloud-auth-qa/header-layout-headless.cjs`、領域関連は `node --test --test-name-pattern '顧客|別領域の発行者や口座' test/storage-areas.test.js` を実行し、各4件合格。セッション対策後にHEADER-01/02を再実行し2件合格。全90件の再実行、実サーバー、実機印刷は未実施。
+
+最終個別結果は対象14件合格・失敗0・スキップ0。最終専用DB実行は6件すべて合格し、明示ログアウトの旧401再現条件も合格した。テスト専用PHP/MySQLを停止し、一時ドライブ割当を解除した。実データ・通常の保存プロファイル・サーバーへの反映はなし。

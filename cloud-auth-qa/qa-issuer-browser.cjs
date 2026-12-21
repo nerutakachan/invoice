@@ -80,17 +80,23 @@ test('事業・個人管理の発行者・口座を実Chrome/PHP/DBで保存す�
     await wait(`${element('account-menu-button-label')}.textContent===${JSON.stringify(account.name)}&&canUseIssuerSettings()`, 'issuer login ready');
   }
   async function logout() {
+    assert.equal(await run('canLeaveCustomerSettings()'), true);
     await click('open-account-menu');
     await wait(`${button('ログアウト')}&&!${button('ログアウト')}.disabled`, 'logout enabled');
     await run(`${button('ログアウト')}.click();void 0`);
-    await wait(`${element('header-account-status')}.textContent==="未ログイン"`, 'logged out');
+    try {
+      await wait(`${element('header-account-status')}.textContent==="未ログイン"`, 'logged out');
+    } catch (error) {
+      const status = await run('({accountStatus:document.getElementById("header-account-status").textContent,authError:document.getElementById("cloud-auth-error").textContent,issuerDirty:issuerStorageHasChanges(),customerEditing:Boolean(cloudCustomerDraft),invoiceDirty:getInvoiceIsDirty(),transitionOpen:!document.getElementById("invoice-transition-backdrop").hidden})');
+      throw new Error(error.message + ': ' + JSON.stringify(status));
+    }
     assert.equal(await run('document.getElementById("settings-tab-company").disabled'), true);
   }
   const api = (mode, params, body) => run(`(async()=>{const c=cloudAuthClient;return c.qaRequest(c.getQaSession(),${JSON.stringify(endpoint.href+'?mode=') }+${JSON.stringify(mode)},${JSON.stringify(params||{})},${body===undefined?'undefined':JSON.stringify(JSON.stringify(body))},${body===undefined?'undefined':'"application/json"'})})()`);
   assert.equal(await run('document.getElementById("settings-tab-company").disabled'), true);
   await login(a);
   await configureDialogs();
-  assert.equal(await run('!canUseSavedData()&&document.getElementById("settings-tab-clients").disabled&&document.getElementById("select-customer-btn").disabled'), true);
+  assert.equal(await run('!canUseSavedData()&&!document.getElementById("settings-tab-clients").disabled&&!document.getElementById("select-customer-btn").disabled'), true);
   await openSettings();
   await clickSelector('[data-issuer-add]');
   await field('[data-issuer-field="name"]', '発行者A1');
@@ -182,6 +188,8 @@ test('事業・個人管理の発行者・口座を実Chrome/PHP/DBで保存す�
   await selectIssuer(first);
   assert.equal(await run('getSelectedIssuer().bankAccounts[0].accountNumber'),'99999');
   await run('closeSettingsModal()');
+  // Reproduce a late 401 arriving after the logout POST has succeeded but before its response is processed.
+  await run(`(()=>{const actual=window.fetch.bind(window);let release;window.fetch=async(input,options={})=>{const u=new URL(input,location.href);if(u.searchParams.get('action')==='logout-race-test')return new Promise(resolve=>{release=resolve});const response=await actual(input,options);if(u.searchParams.get('mode')==='session'&&options.method==='POST'&&options.body?.get('action')==='logout'&&release){release(new Response(JSON.stringify({error:'合成の旧画像401'}),{status:401,headers:{'Content-Type':'application/json'}}));release=null;await new Promise(resolve=>setTimeout(resolve,50));}return response};void cloudAuthClient.qaRequest(cloudAuthClient.getQaSession(),cloudAuthClient.imageEndpoint,{action:'logout-race-test'}).catch(()=>{});})()`);
   await logout();
   await login(b);
   await openSettings();
