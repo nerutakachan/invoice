@@ -125,6 +125,10 @@
 	align-self: flex-start;
 	margin-top: var(--space-xs);
 }
+#register-invoice-customer-btn {
+	max-width: 100%;
+	white-space: normal;
+}
 .customer-picker-backdrop {
 	z-index: 1020;
 }

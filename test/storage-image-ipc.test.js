@@ -64,6 +64,28 @@ async function exerciseImageIpc(restart) {
 
   await waitFor(() => savedDataEnabled && storagePersistenceMode === 'ready', 'startup');
   window.alert = message => { window.testAlert = message; };
+  if (!restart) {
+    const oldMeta = JSON.stringify(appState.meta);
+    window.confirm = () => true;
+    openMetaModal();
+    const name = document.getElementById('meta-client-name');
+    name.value = 'IPC 合成取引先';
+    name.dispatchEvent(new Event('input', { bubbles: true }));
+    const address = document.getElementById('meta-client-address');
+    address.value = '合成住所';
+    address.dispatchEvent(new Event('input', { bubbles: true }));
+    check(!document.getElementById('register-invoice-customer-btn').disabled, 'Registration unavailable');
+    await registerInvoiceCustomer();
+    const id = getInvoiceEditMeta().customerId;
+    check(id && getCustomerById(id)?.address === '合成住所', 'Registration did not link customer');
+    check(JSON.stringify(appState.meta) === oldMeta, 'Registration changed invoice');
+    await registerInvoiceCustomer();
+    check(listCustomers('IPC 合成取引先').length === 1, 'Duplicate registration');
+    closeMetaModal();
+    check(JSON.stringify(appState.meta) === oldMeta && getCustomerById(id), 'Cancel lost master or changed invoice');
+  } else {
+    check(listCustomers('IPC 合成取引先').length === 1 && listCustomers('IPC 合成取引先')[0].address === '合成住所', 'Restart lost registered customer');
+  }
   openSettingsModal();
   selectSettingsSection('company');
   if (!restart) {

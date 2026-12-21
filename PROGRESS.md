@@ -354,3 +354,12 @@ APIは既存index.phpの認証セッション・QA専用配置判定・DB接続�
 - 関連22件の最終個別結果は全22件合格。新規QA-META-EDIT-WEB-01を追加し台帳91件、全体回帰は取引先マスター直接登録後に予定。実行内容・模擬範囲はTESTING.md。masters.phpはPHP構文検査合格、BOMなし。
 - 読み取り専用配布Checkは正式73件、一致63・更新10・追加0・競合0・余剰保全1（.htaccess）、参照欠落なし。計画ハッシュ `40CC536E58A07FA0275E668E5FDC08B0F4E9C692AC0884C21649B29CC575A694`。更新対象はindex.html、customer/customer-ui.js、invoice/cloud-invoices.js、invoice/invoice-meta.js、invoice/invoice-ui.js、issuer/issuer-invoice.js、output/print.js、preview/preview.js、settings/settings.js、masters.php（JSはapp/js配下）。配布先は変更していない。
 - 第7-5工程は追加対応中。編集画面からの取引先登録、全体回帰、今回の変更の実環境確認は別途承認待ち。既知のSEAL-02印影重なり・実機印刷は保留。実ウィンドウの手動操作は未確認。
+
+## 第7-5工程追加対応：請求先編集からの取引先登録（2026-12-21）
+
+- 開発用b8de488（開始時差分なし）を基準に実装。既存の取引先選択ボタン直下に登録ボタンと状態表示を追加し、折り返しを許容した。認証済みElectronの永続保存可能状態と、本人のクラウド管理データ取得成功時に有効。Web簡易版・製品キー未認証・管理用フォルダー未設定等では利用不可。
+- 既存の顧客正規化、ローカル新規保存・失敗時巻き戻し、cloudMastersのcustomers createを共用。所属内の全項目一致は既存顧客ID関連付けを利用者に確認。同名の異なる候補は住所等を案内して新規登録を確認。クラウドは全ページを再取得して重複確認し、結果不明時も次の手動操作で照合して同じ登録IDを使用する。連打防止、編集用コピーの同一性・セッション確認、取消後の登録済みマスター保持を実装。請求書反映は既存の確定操作で行う。
+- 今回の実行用変更はindex.html、css/customer/customer.css、js/customer/customer-ui.js、js/invoice/invoice-meta.js。新規実行用ファイル・DB/API変更なし。累積配布Checkは正式73件、一致62・更新11・追加0・競合0・余剰保全1（.htaccess）、参照欠落なし。計画ハッシュ `502CBF6DCF9124D207095604DF46D02AB3477EE7F4CB17A58D7EB03E590C5CFA`。前工程の10更新と今回追加差分のcustomer.css。配置先は無変更。
+- 本番運用環境の方針を更新。無料サーバーを運用できる間は継続、有料移行は正式公開の必須条件とせず、容量等の実環境条件を確認して必要時に検討する。今回のサーバー調査・移行は未実施。
+- 第7-5工程は追加対応中。全体回帰と配布準備は別途承認待ち。既知の印影重なり、実機印刷、公開環境確認は残件。
+- 関連テストは最終個別結果9件全件合格（失敗・スキップ0）。QA-META-EDIT-WEB-01、HEADER-01/02、IMG-02を拡張し、台帳91件で増減なし。実Chrome/PHP/MySQL、実Electron/preload/SQLiteの専用合成環境で確認。実行方法・ログと未検証条件はTESTING.md参照。

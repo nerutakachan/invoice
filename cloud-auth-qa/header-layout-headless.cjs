@@ -190,6 +190,9 @@ test('Chrome header displays QA login/logout, cloud save and simple mode without
   await menus();
   assert.equal(await run('getMetaPreviewMode()'), 'realtime');
   await run('window.simpleBefore=JSON.stringify(appState.meta);window.confirm=()=>true;openMetaModal();updateMeta("clientName","簡易版の下書き");void 0');
+  assert.equal(await run('document.getElementById("register-invoice-customer-btn").disabled'),true);
+  await run('registerInvoiceCustomer()');
+  assert.equal(await run('customerRecords.length'),0);
   assert.equal(await run('JSON.stringify(appState.meta)===simpleBefore&&getInvoiceEditMeta().clientName==="簡易版の下書き"'),true);
   await run('closeMetaModal();saveMetaPreviewMode("confirmed")');
   await open('/invoice/');
@@ -270,6 +273,9 @@ test('Electron header displays purchase and local save updates with responsive c
       }
       await load(false);
       assert.equal(await run('!canUseSavedData() && !canUseCloudMasterData() && !canUseIssuerSettings()'),true);
+      await run('openMetaModal();void 0');
+      assert.equal(await run('document.getElementById("register-invoice-customer-btn").disabled'),true);
+      await run('closeMetaModal();void 0');
       assert.equal(await run('document.getElementById("header-license-status").hidden'),true);
       await shot('after-electron-unlicensed-1440');
       await run('fixturePurchase();void 0');
@@ -302,6 +308,14 @@ test('Electron header displays purchase and local save updates with responsive c
       assert.equal(await run('listCustomers("合成取引先").length===1 && document.getElementById("customer-name").value==="変更失敗"'),true);
       await run('cancelCustomerEdit();void 0');
       await run('closeSettingsModal()');
+      await run('window.confirm=()=>true;window.desktopRegistrationBefore=JSON.stringify(appState.meta);openMetaModal();document.getElementById("meta-client-name").value="登録失敗試験";updateMeta("clientName","登録失敗試験");fixtureFailSave();registerInvoiceCustomer()');
+      assert.equal(await run('(()=>{const a=document.getElementById("select-customer-btn").getBoundingClientRect(),b=document.getElementById("register-invoice-customer-btn").getBoundingClientRect(),p=document.getElementById("meta-client-name").getBoundingClientRect();return b.top>=a.bottom&&b.right<=p.right+1&&b.left>=p.left-1})()'),true);
+      assert.equal(await run('getInvoiceEditMeta().clientName==="登録失敗試験"&&listCustomers("登録失敗試験").length===0&&JSON.stringify(appState.meta)===desktopRegistrationBefore'),true);
+      assert.match(await run('document.getElementById("invoice-customer-register-status").textContent'),/合成保存エラー/);
+      await run('registerInvoiceCustomer()');
+      assert.equal(await run('listCustomers("登録失敗試験").length===1&&getInvoiceEditMeta().customerId===listCustomers("登録失敗試験")[0].id&&JSON.stringify(appState.meta)===desktopRegistrationBefore'),true);
+      await run('closeMetaModal();void 0');
+      assert.equal(await run('JSON.stringify(appState.meta)===desktopRegistrationBefore&&listCustomers("登録失敗試験").length===1'),true);
       await run('saveMetaPreviewMode("confirmed")');
       assert.equal(await run('fixtureLastSave.userEnvironmentSettings.invoiceMetaPreviewMode==="confirmed"&&getMetaPreviewMode()==="confirmed"'),true);
       await run('window.desktopBefore=JSON.stringify(appState.meta);window.confirm=()=>true;openMetaModal();applyCustomerToInvoice(listCustomers("合成取引先")[0].id);void 0');

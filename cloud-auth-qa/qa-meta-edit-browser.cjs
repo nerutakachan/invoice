@@ -77,6 +77,9 @@ test('請求先編集用コピーとアカウント別プレビュー設定を�
     await wait(element('header-account-status')+'.textContent==="未ログイン"','logout');
   }
   const dialogs = () => run('window.confirmCount=0;window.allowDiscard=true;window.confirm=()=>{confirmCount++;return allowDiscard};window.alert=()=>{};window.printCalls=0;window.print=()=>{printCalls++};void 0');
+  await click('open-meta-modal-btn');
+  assert.equal(await run(element('register-invoice-customer-btn')+'.disabled'),true);
+  await run('closeMetaModal();void 0');
   await login(a);await dialogs();
   assert.equal(await run('getMetaPreviewMode()'),'realtime');
   const original=await committed();
@@ -143,4 +146,99 @@ test('請求先編集用コピーとアカウント別プレビュー設定を�
   assert.equal(await run('getMetaPreviewMode()'),'confirmed');
   await run('saveAndCloseMetaModal();void 0');
   assert.equal((await committed()).clientName,'認証切れの保留');
+
+  const registerCustomer = () => run('registerInvoiceCustomer()');
+  const customerStatus = () => run(element('invoice-customer-register-status')+'.textContent');
+  const originalInvoice = await committed();
+  await click('open-meta-modal-btn');
+  await field('meta-client-name','');
+  await registerCustomer();
+  assert.match(await customerStatus(),/顧客名を入力/);
+  await field('meta-client-name','登録試験');
+  await field('meta-client-address','合成住所1');
+  await field('meta-client-phone','000-0001');
+  await field('meta-client-postal-code','000-0000');
+  await field('meta-client-contact-person','合成担当');
+  await run('window.confirmMessages=[];window.confirm=m=>{confirmMessages.push(m);return allowDiscard};void 0');
+  await run('Promise.all([registerInvoiceCustomer(),registerInvoiceCustomer()])');
+  assert.match(await customerStatus(),/登録しました/);
+  const firstId=(await current()).customerId;
+  assert.ok(firstId);
+  assert.deepEqual(await committed(),originalInvoice);
+  assert.equal((await state()).data.customers.length,1);
+  assert.equal((await state()).data.customers[0].postalCode,'000-0000');
+  assert.equal((await state()).data.customers[0].contactPerson,'合成担当');
+  await run('closeMetaModal();void 0');
+  assert.deepEqual(await committed(),originalInvoice);
+  await click('open-meta-modal-btn');
+  await run(`applyCustomerToInvoice(${JSON.stringify(firstId)});void 0`);
+  await registerCustomer();
+  assert.match(await customerStatus(),/登録済み/);
+  assert.equal((await current()).customerId,firstId);
+  assert.equal((await state()).data.customers.length,1);
+  await field('meta-client-address','合成住所2');
+  await run('allowDiscard=false;void 0');
+  await registerCustomer();
+  assert.match(await customerStatus(),/キャンセル/);
+  assert.match(await run('confirmMessages.at(-1)'),/合成住所1.*\n電話: 000-0001/);
+  await run('allowDiscard=true;void 0');
+  await registerCustomer();
+  const secondId=(await current()).customerId;
+  assert.notEqual(secondId,firstId);
+  assert.equal((await state()).data.customers.find(c=>c.id===firstId).address,'合成住所1');
+  assert.deepEqual(await committed(),originalInvoice);
+  await run('saveAndCloseMetaModal();void 0');
+  assert.equal((await committed()).customerId,secondId);
+
+  // Simulate lost acknowledgement after the real DB commit, then reconcile on a manual retry.
+  await click('open-meta-modal-btn');await field('meta-client-name','長'.repeat(256));
+  const invalidInput=await current();
+  await registerCustomer();assert.match(await customerStatus(),/登録を確認できません/);
+  assert.deepEqual(await current(),invalidInput);
+  assert.equal((await state()).data.customers.length,2);
+  await field('meta-client-name','応答消失試験');
+  await run(`window.originalCustomerFetch=window.fetch;window.customerWriteCount=0;window.fetch=async (url,opts)=>{
+    const u=new URL(url,location.href);if(u.searchParams.get('resource')==='customers'&&opts?.method==='POST'){
+      customerWriteCount++;const response=await originalCustomerFetch(url,opts);if(response.ok)throw new Error('合成応答消失');return response;
+    }return originalCustomerFetch(url,opts);};void 0`);
+  const failedInput=await current();
+  await registerCustomer();assert.match(await customerStatus(),/登録を確認できません/);
+  assert.deepEqual(await current(),failedInput);
+  await run('window.fetch=originalCustomerFetch;void 0');
+  await registerCustomer();assert.match(await customerStatus(),/登録済み/);
+  assert.equal(await run('customerWriteCount'),1);
+  assert.equal((await state()).data.customers.filter(c=>c.name==='応答消失試験').length,1);
+
+  // A response arriving after closing the editor must not attach to another invoice draft.
+  await field('meta-client-name','遅延登録試験');
+  await run(`window.fetch=async(url,opts)=>{const response=await originalCustomerFetch(url,opts);if(new URL(url,location.href).searchParams.get('resource')==='customers'&&opts?.method==='POST')await new Promise(resolve=>window.releaseCustomerResponse=resolve);return response;};void registerInvoiceCustomer()`);
+  await wait('typeof releaseCustomerResponse==="function"','delayed registration');
+  await run('closeMetaModal();openMetaModal();void 0');
+  const nextDraft=await current();
+  await run('releaseCustomerResponse();window.fetch=originalCustomerFetch;void 0');
+  await wait('!cloudMasters.isWriting()','delayed completion');
+  assert.deepEqual(await current(),nextDraft);
+  await run('closeMetaModal();void 0');
+  await run('window.confirm=()=>true;void 0');
+  // The invoice is already dirty; the existing transition confirmation is required on logout.
+  await click('cloud-invoice-save');
+  await wait(element('cloud-invoice-status')+'.textContent.includes("上書き保存しました")','updated invoice');
+  await logout();await login(b);
+  assert.equal((await state()).data.customers.length,0);
+  await logout();await login(a);
+  assert.equal((await state()).data.customers.length,4);
+  await click('open-meta-modal-btn');await field('meta-client-name','認証切れ登録試験');
+  await run(`window.originalCustomerFetch=window.fetch;window.fetch=async(url,opts)=>{
+    if(new URL(url,location.href).searchParams.get('resource')==='customers'&&opts?.method==='POST'){
+      const s=await cloudAuthClient.getSession();await originalCustomerFetch(${JSON.stringify(endpoint.href+'?mode=session')},{method:'POST',body:new URLSearchParams({action:'logout',csrf:s.csrf})});
+    }return originalCustomerFetch(url,opts);};void registerInvoiceCustomer()`);
+  await wait('!isInvoiceMetaEditing()&&!canUseCloudMasterData()','registration expired');
+  await run('window.fetch=originalCustomerFetch;void 0');
+  await login(b);assert.equal((await state()).data.customers.length,0);
+  assert.equal(await run('isInvoiceMetaEditing()'),false);
+  await logout();await login(a);
+  await wait('isInvoiceMetaEditing()&&canUseCloudMasterData()','registration draft restored');
+  assert.equal((await current()).clientName,'認証切れ登録試験');
+  assert.equal((await state()).data.customers.length,4);
+  await registerCustomer();assert.match(await customerStatus(),/登録しました/);
 });

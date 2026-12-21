@@ -511,3 +511,25 @@ PHP/DBは常設専用環境で `qa-flows.cjs`、`qa-images-flows.cjs`、`qa-mast
 - 専用ローカル環境の `Invoke-InvoiceQA.ps1 -Action Functions` を使用し、起動・専用DB初期化・qa-masters.sql適用後、 `Invoke-InvoiceQaTests $qa -Tests @('qa-meta-edit-browser.cjs','qa-invoice-masters-browser.cjs','qa-image-browser.cjs','qa-masters-flows.cjs')` を実行、終了時に停止。ログは `runs/qa-20261221-180736-6aa7d519/logs/`。
 
 実サーバーへの今回の反映、実ウィンドウの手動操作、実機印刷、ページ終了後の保留復元は未確認。取引先直接登録は次工程。
+
+## 第7-5工程追加対応：編集画面からの取引先マスター登録（2026-12-21）
+
+基準b8de488。既存テスト3件を拡張。台帳91件（末端90件、親1件・子6件を含む）で増減なし。対象は次の9件。
+
+| テストID・ファイル | 検証範囲 | 件数 |
+| --- | --- | ---: |
+| QA-META-EDIT-WEB-01 `cloud-auth-qa/qa-meta-edit-browser.cjs` | 編集用コピーと設定の既存検証に加え、実Chrome/PHP/MySQLの合成2アカウントで未ログイン制限、必須項目、6項目の登録、連打防止、既存ID関連付け、同名確認・取消・新規登録、既存マスター保全、確定と取消、API不正入力、応答消失後の再照合、遅延応答後の別編集への混入防止、認証切れと本人復元、再ログインでの永続登録・所属分離を検証。確認ダイアログと通信障害は模擬。 | 1 |
+| QA-CUSTOMER-WEB-01 | 既存の取引先管理画面、検索・CRUD、ページング・所有者と失敗保護の実Chrome/PHP/MySQL回帰。 | 1 |
+| HEADER-01/02 `cloud-auth-qa/header-layout-headless.cjs` | Web簡易版・製品キー未認証時の制限、認証済みElectronの保存失敗時入力保持・ロールバック、成功後の取消、狭い幅でボタンの座標・重なり、従来の設定・保存・編集用コピー。認証・保存IPC等は模擬。 | 2 |
+| IMG-02 `test/storage-image-ipc.test.js` | 既存の実Electron・preload・SQLite専用フォルダーのテストに、編集中の顧客情報の登録、重複抑止、取消と請求書本体保護、プロセス再起動後の顧客復元を追加。ライセンス状態と確認ダイアログは模擬。 | 1 |
+| AREA-04/06/09/13 | 既存の領域・顧客・請求元の所属制限、旧形式のデータ保護回帰。 | 4 |
+
+実行方法：
+
+- `node --test --test-concurrency=1 cloud-auth-qa/header-layout-headless.cjs test/storage-image-ipc.test.js`
+- `node --test --test-name-pattern '顧客|別領域の発行者や口座' test/storage-areas.test.js`
+- 常設ローカル専用環境の `Invoke-InvoiceQA.ps1 -Action Functions` で起動・専用DB初期化・qa-masters.sql適用後、`Invoke-InvoiceQaTests $qa -Tests @('qa-meta-edit-browser.cjs','qa-customer-browser.cjs')`。さらにAPI不正入力の条件を追加して `qa-meta-edit-browser.cjs` 単独実行。終了時に停止。
+
+全91件の回帰、実サーバーへの反映、実ウィンドウの手動操作、実機印刷、複数端末の同時新規登録競合は未検証。DBへの顧客名一意制約は追加していない。結果不明の登録IDは同一ページの本人別メモリで保持する。ページを閉じた場合は登録前の本人一覧再照合で確認する。
+
+最終個別結果は対象9件全件合格・不合格0・スキップ0。内訳は実Chrome/PHP/MySQL 2件、Chrome/Electron/SQLite関連3件、領域関連4件。QA-META-EDIT-WEB-01は追加した不正入力条件の単独再実行も合格。実PHP/MySQLログは `runs/qa-20261221-204028-89c61356/logs/`（2件）と `runs/qa-20261221-204249-1f951b8a/logs/`（最終1件）。同一テストの再実行は台帳・対象件数に重複計上しない。

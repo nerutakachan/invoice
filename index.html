@@ -335,6 +335,8 @@
                 oninput="updateMeta('clientName', this.value)"
               >
               <button type="button" data-saved-data-enabled disabled id="select-customer-btn" class="btn btn-secondary btn-sm customer-apply-trigger" onclick="openCustomerPicker()">顧客マスターから選択</button>
+              <button type="button" disabled id="register-invoice-customer-btn" class="btn btn-secondary btn-sm customer-apply-trigger" onclick="registerInvoiceCustomer()">取引先マスターに登録</button>
+              <small id="invoice-customer-register-status" role="status"></small>
             </div>
             <div class="field-block">
               <label for="meta-client-honorific">敬称</label>

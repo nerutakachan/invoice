@@ -5,6 +5,8 @@ let cloudCustomerSession = null;
 let cloudCustomerDraft = null;
 let cloudCustomerOperation = null;
 const suspendedCustomerEdits = new Map();
+const uncertainInvoiceCustomerRegistrations = new Map();
+let invoiceCustomerRegistration = null;
 const legacyCustomerScopeNotice = `複数の管理領域がある形式1の共通顧客は、形式2のアカウントに所属を割り当てて移行するまで、この画面では利用できません。`;
 
 function isCloudCustomerEnvironment() {
@@ -85,6 +87,7 @@ function syncCloudCustomerSettings() {
 function syncCloudCustomerPicker() {
 	const available = canUseInvoiceMasterSelection();
 	document.getElementById('select-customer-btn').disabled = !available;
+	syncInvoiceCustomerRegistration();
 	const backdrop = document.getElementById('customer-picker-backdrop');
 	if (!available) {
 		backdrop.hidden = true;
@@ -96,6 +99,10 @@ function syncCloudCustomerPicker() {
 }
 
 function initializeCustomerUI() {
+	document.addEventListener('invoice-meta-edit-opened', () => {
+		document.getElementById('invoice-customer-register-status').textContent = '';
+		syncInvoiceCustomerRegistration();
+	});
 	if (isCloudCustomerEnvironment()) {
 		document.addEventListener('qa-cloud-masters-state', syncCloudCustomerSettings);
 		document.addEventListener('qa-cloud-session', ({ detail }) => {
@@ -269,21 +276,11 @@ async function saveCustomerFromForm(event) {
 		document.getElementById(`customer-name`).focus();
 		return;
 	}
-	const previous = cloneStateValue(customerRecords);
-	const customer = editingCustomerId ? updateCustomer(editingCustomerId, data) : createCustomer(data);
-	if (!customer) {
-		const error = document.getElementById(`customer-form-error`);
-		if (error) error.textContent = `顧客を保存できませんでした。もう一度お試しください。`;
+	let customer;
+	try { customer = await saveLocalCustomerRecord(data, editingCustomerId); }
+	catch (failure) {
+		document.getElementById('customer-form-error').textContent = failure.message;
 		return;
-	}
-	if (storagePersistenceMode !== `memory`) {
-		const result = await persistStorageSnapshot();
-		if (result.status !== `ok`) {
-			restoreStorageCollection(customerRecords, previous);
-			const error = document.getElementById(`customer-form-error`);
-			if (error) error.textContent = storageFailureMessage(result);
-			return;
-		}
 	}
 	selectedCustomerId = customer.id;
 	editingCustomerId = null;
@@ -292,6 +289,128 @@ async function saveCustomerFromForm(event) {
 	setCustomerFormValues(null);
 	renderCustomerManager();
 	setSaveStatus(storagePersistenceMode === `memory` ? `顧客マスターをメモリ内で更新しました` : `顧客マスターを保存しました`, false, false);
+}
+
+async function saveLocalCustomerRecord(data, id = null) {
+	const previous = cloneStateValue(customerRecords);
+	const customer = id ? updateCustomer(id, data) : createCustomer(data);
+	if (!customer) throw new Error('顧客を保存できませんでした。もう一度お試しください。');
+	if (storagePersistenceMode !== 'memory') {
+		const result = await persistStorageSnapshot();
+		if (result.status !== 'ok') {
+			restoreStorageCollection(customerRecords, previous);
+			throw new Error(storageFailureMessage(result));
+		}
+	}
+	return customer;
+}
+
+function saveCloudCustomerRecord(id, revision, data) {
+	return revision === null ? window.cloudMasters.create('customers', id, data)
+		: window.cloudMasters.update('customers', id, revision, data);
+}
+
+function invoiceCustomerData(meta) {
+	return normalizeCustomerData({ name: meta.clientName, honorific: meta.honorific,
+		postalCode: meta.clientPostalCode, address: meta.clientAddress, phone: meta.clientPhone,
+		contactPerson: meta.clientContactPerson });
+}
+
+function isInvoiceCustomerRegistrationPending() {
+	return isInvoiceMetaEditing() && invoiceCustomerRegistration?.meta === getInvoiceEditMeta();
+}
+
+function canRegisterInvoiceCustomer() {
+	return isInvoiceMetaEditing() && canUseCustomerSettings() && canUseInvoiceMasterSelection() &&
+		(isCloudCustomerEnvironment() || (storagePersistenceMode === 'ready' && !isLegacyCustomerScopeBlocked() &&
+			!storageSaveInProgress && !issuerStorageHasChanges()));
+}
+
+function syncInvoiceCustomerRegistration() {
+	const button = document.getElementById('register-invoice-customer-btn');
+	if (button) button.disabled = !canRegisterInvoiceCustomer() || isInvoiceCustomerRegistrationPending();
+}
+
+async function registerInvoiceCustomer() {
+	if (!canRegisterInvoiceCustomer() || isInvoiceCustomerRegistrationPending()) return;
+	const meta = getInvoiceEditMeta();
+	const data = invoiceCustomerData(meta);
+	const status = document.getElementById('invoice-customer-register-status');
+	if (!data.name) {
+		status.textContent = '顧客名を入力してください。';
+		document.getElementById('meta-client-name').focus();
+		return;
+	}
+	const cloud = isCloudCustomerEnvironment();
+	const session = cloud ? cloudCustomerSession : null;
+	const area = activeManagementAreaId;
+	const operation = invoiceCustomerRegistration = { meta };
+	const current = () => invoiceCustomerRegistration === operation && isInvoiceMetaEditing() &&
+		getInvoiceEditMeta() === meta && (cloud ? session === window.cloudAuthClient.getQaSession() : area === activeManagementAreaId);
+	const unchanged = () => current() && JSON.stringify(invoiceCustomerData(meta)) === JSON.stringify(data);
+	const key = cloud ? JSON.stringify([session.accountId, data]) : null;
+	syncInvoiceCustomerRegistration();
+	status.textContent = '登録状況を確認しています。';
+	try {
+		// Fetch every page before a cloud create, including retries after an uncertain response.
+		const records = cloud ? await window.cloudMasters.list('customers') : listCustomers('');
+		if (!unchanged()) {
+			if (current()) status.textContent = '入力が変わりました。もう一度登録してください。';
+			return;
+		}
+		const same = records.filter(customer => JSON.stringify(normalizeCustomerData(customer)) === JSON.stringify(data));
+		const pendingId = uncertainInvoiceCustomerRegistrations.get(key);
+		const existing = same.find(customer => customer.id === pendingId) || same.find(customer => customer.id === meta.customerId) || same[0];
+		if (existing) {
+			if (cloud && !cloudCustomerRecords().some(customer => customer.id === existing.id && JSON.stringify(normalizeCustomerData(customer)) === JSON.stringify(data))) {
+				if (!await window.cloudMasters.reload()) throw new Error('登録状況を再取得できませんでした。');
+				if (!unchanged()) return;
+				if (!cloudCustomerRecords().some(customer => customer.id === existing.id && JSON.stringify(normalizeCustomerData(customer)) === JSON.stringify(data))) {
+					throw new Error('取引先情報が変わりました。もう一度確認してください。');
+				}
+			}
+			if (pendingId === existing.id) uncertainInvoiceCustomerRegistrations.delete(key);
+			status.textContent = '同じ内容の取引先が登録済みです。';
+			if (window.confirm('同じ内容の取引先が登録済みです。既存の顧客IDを編集中の請求書に関連付けますか？')) {
+				meta.customerId = existing.id;
+				noteInvoiceMetaEdit();
+				status.textContent = '登録済みの取引先を関連付けました。';
+			}
+			return;
+		}
+		const names = records.filter(customer => normalizeCustomerData(customer).name === data.name);
+		const candidates = names.map(customer => `${customer.name} ${customer.honorific || ''}\n〒${customer.postalCode || '未登録'} ${customer.address || '住所未登録'}\n電話: ${customer.phone || '未登録'}　担当者: ${customer.contactPerson || '未登録'}`).join('\n\n');
+		const notice = '取引先マスターへ新規登録します。請求書への反映とは別の操作です。請求書編集をキャンセルしても登録は残ります。';
+		const retry = pendingId ? '前回の登録結果を照合しました。まだ一覧にありません。同じ登録IDで再試行します。\n\n' : '';
+		if (!window.confirm(retry + (names.length ? `同名の取引先が登録されています。\n\n${candidates}\n\n` : '') + notice)) {
+			status.textContent = '登録をキャンセルしました。';
+			return;
+		}
+		if (!unchanged() || !canRegisterInvoiceCustomer()) return;
+		status.textContent = '取引先マスターに保存中です。';
+		let id;
+		if (cloud) {
+			id = pendingId || createManagementId('customer');
+			uncertainInvoiceCustomerRegistrations.set(key, id);
+			const result = await saveCloudCustomerRecord(id, null, data);
+			if (!result.records.some(record => record.id === id)) throw new Error('登録結果を確認できませんでした。');
+			uncertainInvoiceCustomerRegistrations.delete(key);
+		} else {
+			id = (await saveLocalCustomerRecord(data)).id;
+		}
+		if (!cloud || session === window.cloudAuthClient.getQaSession()) renderCustomerManager();
+		if (!current()) return;
+		if (unchanged()) {
+			meta.customerId = id;
+			noteInvoiceMetaEdit();
+			status.textContent = '取引先マスターに登録しました。';
+		} else status.textContent = '取引先マスターに登録しました。入力が変わったため関連付けは行いませんでした。';
+	} catch (failure) {
+		if (current()) status.textContent = `登録を確認できませんでした。${failure.message}${cloud ? ' 再登録前に登録状況を確認します。' : ''}`;
+	} finally {
+		if (invoiceCustomerRegistration === operation) invoiceCustomerRegistration = null;
+		syncInvoiceCustomerRegistration();
+	}
 }
 
 async function deleteCustomerFromManager(id) {
@@ -331,8 +450,7 @@ async function saveCloudCustomer() {
 	setCloudCustomerStatus('保存中です。');
 	error.textContent = '';
 	try {
-		if (draft.revision === null) await window.cloudMasters.create('customers', draft.id, data);
-		else await window.cloudMasters.update('customers', draft.id, draft.revision, data);
+		await saveCloudCustomerRecord(draft.id, draft.revision, data);
 		if (cloudCustomerOperation !== operation || cloudCustomerSession !== session) return;
 		cloudCustomerOperation = null;
 		selectedCustomerId = draft.id;

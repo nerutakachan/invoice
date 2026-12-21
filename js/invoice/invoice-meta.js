@@ -87,6 +87,10 @@ function suspendInvoiceMetaEdit() {
 
 function saveAndCloseMetaModal() {
 	if (!isInvoiceMetaEditing()) return;
+	if (isInvoiceCustomerRegistrationPending()) {
+		window.alert('取引先マスターの登録結果を確認してから反映してください。');
+		return;
+	}
 	if (pendingInvoiceIssuerSelection || activeCropContext) {
 		window.alert('画像処理が完了してから反映してください。');
 		return;
