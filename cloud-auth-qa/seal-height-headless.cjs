@@ -134,7 +134,7 @@ test('QA seal initial value, physical height, and print protection', { timeout: 
   const setWidth = mm => run(width + '.value=' + JSON.stringify(String(mm)));
   const current = () => run('getInvoiceEditMeta().issuerSealDisplayWidthMm');
   const remembered = () => run('localStorage.getItem(' + JSON.stringify(storageKey) + ')');
-  const openMeta = () => click('open-meta-modal-btn');
+  const openMeta = async () => { await click('open-meta-modal-btn'); await click('meta-tab-issuer'); };
   const closeMeta = () => run('saveAndCloseMetaModal();setInvoiceBaseline()');
   const confirm = () => click('cloud-invoice-seal-width-confirm');
   const getImage = (w, h, white = false) => run('(' + syntheticPng.toString() + ')(' + w + ',' + h + ',' + white + ')');

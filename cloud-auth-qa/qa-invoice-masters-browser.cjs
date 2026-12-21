@@ -51,7 +51,7 @@ test('請求書へのクラウドマスター適用とスナップショット�
   browser = await connect(tabs.find(tab => tab.type === 'page'));
   const { run, send } = browser;
   const element = name => `document.getElementById(${JSON.stringify(name)})`;
-  const click = name => run(element(name) + '.click()');
+  const click = name => run(`(()=>{const control=${element(name)};const panel=control.closest('#meta-modal-dialog [role="tabpanel"]');if(panel)document.getElementById(panel.getAttribute('aria-labelledby')).click();control.click()})()`);
   const button = name => `[...document.querySelectorAll('#account-menu-items button')].find(b=>b.textContent===${JSON.stringify(name)})`;
   const wait = (expression, label) => waitFor(() => run(expression), label);
   const state = () => run('cloudMasters.getState()');
@@ -62,7 +62,7 @@ test('請求書へのクラウドマスター適用とスナップショット�
   await wait('document.readyState==="complete"&&typeof canUseIssuerSettings==="function"', 'issuer UI loaded');
   const id = prefix => prefix+'_'+randomUUID().replaceAll('-','');
   const issuer1=id('issuer'), issuer2=id('issuer'), bank1=id('bank'), bank2=id('bank'), bank3=id('bank'), customer=id('customer');
-  const field = (name,value,event='input') => run(`(()=>{const input=${element(name)};input.value=${JSON.stringify(value)};input.dispatchEvent(new Event(${JSON.stringify(event)},{bubbles:true}))})()`);
+  const field = (name,value,event='input') => run(`(()=>{const input=${element(name)};const panel=input.closest('#meta-modal-dialog [role="tabpanel"]');if(panel)document.getElementById(panel.getAttribute('aria-labelledby')).click();input.value=${JSON.stringify(value)};input.dispatchEvent(new Event(${JSON.stringify(event)},{bubbles:true}))})()`);
   const select = (name,value) => field(name,value,'change');
   const api = (mode, params, body) => run(`(async()=>{const c=cloudAuthClient;return c.qaRequest(c.getQaSession(),${JSON.stringify(endpoint.href+'?mode=')}+${JSON.stringify(mode)},${JSON.stringify(params||{})},${body===undefined?'undefined':JSON.stringify(JSON.stringify(body))},${body===undefined?'undefined':'"application/json"'})})()`);
   const configDialogs = () => run('window.alert=()=>{};window.confirm=()=>true;void 0');

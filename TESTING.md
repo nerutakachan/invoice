@@ -533,3 +533,19 @@ PHP/DBは常設専用環境で `qa-flows.cjs`、`qa-images-flows.cjs`、`qa-mast
 全91件の回帰、実サーバーへの反映、実ウィンドウの手動操作、実機印刷、複数端末の同時新規登録競合は未検証。DBへの顧客名一意制約は追加していない。結果不明の登録IDは同一ページの本人別メモリで保持する。ページを閉じた場合は登録前の本人一覧再照合で確認する。
 
 最終個別結果は対象9件全件合格・不合格0・スキップ0。内訳は実Chrome/PHP/MySQL 2件、Chrome/Electron/SQLite関連3件、領域関連4件。QA-META-EDIT-WEB-01は追加した不正入力条件の単独再実行も合格。実PHP/MySQLログは `runs/qa-20261221-204028-89c61356/logs/`（2件）と `runs/qa-20261221-204249-1f951b8a/logs/`（最終1件）。同一テストの再実行は台帳・対象件数に重複計上しない。
+
+## 第7-5工程追加対応：請求書設定の4タブ化（2026-12-21）
+
+基準2a429d5。既存7ファイルのテストをUI構造に合わせて更新、台帳91件（末端90件、親1・子6）で増減なし。関連8件合格、不合格・スキップ0。
+
+| テストID | 今回の確認範囲 | 件数 |
+| --- | --- | ---: |
+| QA-META-EDIT-WEB-01（qa-meta-edit-browser.cjs） | 実Chrome/PHP/MySQLで初期タブ・フォーカス、矢印/Home/End、全入力項目の保持、非表示タブを含む一括適用・永続保存、取消・プレビュー設定、取引先登録・セッション境界の回帰。 | 1 |
+| QA-INVOICE-MASTER-WEB-01（qa-invoice-masters-browser.cjs） | 発行者・口座の別タブ操作、所属関係、顧客選択、画像参照・再切り抜きと過去請求書保全、保存失敗保護。 | 1 |
+| QA-IMG-WEB-01（qa-image-browser.cjs） | 発行者情報タブで既存のロゴ・印影登録、再切り抜き・幅指定・参照ID保存の回帰。 | 1 |
+| HEADER-01/02（header-layout-headless.cjs） | 実Chrome/Electron、1440/560/360pxの共通画面、簡易版の4パネルの座標・横はみ出し・共通フッター、全タブの取消・確定時反映、既存設定の操作と認証前後の制限、登録ボタンが全入力欄の後にあること。IPC/HTTP応答は模擬。 | 2 |
+| WEB-01、SEAL-01、IMG-02 | 発行者情報タブからの既存画像・印影寸法確定、旧形式・プレビュー・PDF・実SQLiteの保存と再起動、取引先登録の回帰。 | 3 |
+
+実行コマンド：`node --test --test-concurrency=1 --test-name-pattern 'Chrome header|Electron header|Electron seal mm|QA seal initial|binary image IPC' cloud-auth-qa/header-layout-headless.cjs test/seal-width.test.js cloud-auth-qa/seal-height-headless.cjs test/storage-image-ipc.test.js`。全タブ取消の条件追加後、`node --test --test-name-pattern 'Chrome header' cloud-auth-qa/header-layout-headless.cjs` も合格（対象件数には重複計上しない）。Chromeのパスは既存INVOICE_QA_CHROMEを利用。
+
+実PHP/DBは常設専用環境で既存スクリプトを使い、専用DB初期化とqa-masters.sql適用後、`Invoke-InvoiceQaTests $qa -Tests @('qa-meta-edit-browser.cjs','qa-invoice-masters-browser.cjs','qa-image-browser.cjs')`。ログ `runs/qa-20261221-210136-e4f04cac/logs/`、終了時停止。既存入力・操作IDの維持を基準HTMLのID一覧と照合。利用者によるCSS手動調整、実ウィンドウでの目視・実サーバー・全体回帰・既知SEAL-02は未実施。

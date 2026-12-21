@@ -169,7 +169,7 @@
           <div class="toolbar-group">
             <button type="button" id="open-meta-modal-btn" class="btn btn-secondary btn-sm" onclick="openMetaModal()">
               <i data-lucide="file-edit" aria-hidden="true"></i>
-              <span>請求先・口座編集</span>
+              <span>請求書設定</span>
             </button>
           </div>
         </div>
@@ -292,7 +292,7 @@
     </main>
   </div>
 
-  <!-- Modal Dialog: 請求先・口座編集 -->
+  <!-- Modal Dialog: 請求書設定 -->
   <div
     id="meta-modal-backdrop"
     class="modal-backdrop no-print"
@@ -308,8 +308,8 @@
     >
       <div class="modal-header">
         <div class="modal-title-wrap">
-          <h2 id="meta-modal-title" class="modal-title">請求先・口座情報の編集</h2>
-          <p class="modal-subtitle">請求宛名・件名・発行日・お支払い期日・お振込先などを編集します。</p>
+          <h2 id="meta-modal-title" class="modal-title">請求書設定</h2>
+          <p class="modal-subtitle">請求情報・請求先・発行者・振込先を編集します。</p>
         </div>
         <button
           type="button"
@@ -321,52 +321,16 @@
         </button>
       </div>
 
-      <div class="modal-body">
-        <div class="modal-section">
-          <h3 class="modal-section-title">請求先・件名・発行情報</h3>
+      <div class="meta-tab-list" id="meta-tab-list" role="tablist" aria-label="請求書設定の項目">
+        <button type="button" id="meta-tab-invoice" role="tab" aria-selected="true" aria-controls="meta-panel-invoice" tabindex="0">請求情報</button>
+        <button type="button" id="meta-tab-customer" role="tab" aria-selected="false" aria-controls="meta-panel-customer" tabindex="-1">請求先情報</button>
+        <button type="button" id="meta-tab-issuer" role="tab" aria-selected="false" aria-controls="meta-panel-issuer" tabindex="-1">発行者情報</button>
+        <button type="button" id="meta-tab-bank" role="tab" aria-selected="false" aria-controls="meta-panel-bank" tabindex="-1">振込先情報</button>
+      </div>
+
+      <div class="modal-body meta-tab-content">
+        <section class="modal-section meta-tab-panel" id="meta-panel-invoice" role="tabpanel" aria-labelledby="meta-tab-invoice">
           <div class="modal-grid">
-            <div class="field-block field-span-2">
-              <label for="meta-client-name">請求先宛名（貴社名・お客様名）</label>
-              <input
-                type="text"
-                id="meta-client-name"
-                class="carbon-input"
-                placeholder="例：藤原 拓海"
-                oninput="updateMeta('clientName', this.value)"
-              >
-              <button type="button" data-saved-data-enabled disabled id="select-customer-btn" class="btn btn-secondary btn-sm customer-apply-trigger" onclick="openCustomerPicker()">顧客マスターから選択</button>
-              <button type="button" disabled id="register-invoice-customer-btn" class="btn btn-secondary btn-sm customer-apply-trigger" onclick="registerInvoiceCustomer()">取引先マスターに登録</button>
-              <small id="invoice-customer-register-status" role="status"></small>
-            </div>
-            <div class="field-block">
-              <label for="meta-client-honorific">敬称</label>
-              <select
-                id="meta-client-honorific"
-                class="carbon-select"
-                onchange="updateMeta('honorific', this.value)"
-              >
-                <option value="様">様</option>
-                <option value="御中">御中</option>
-              </select>
-            </div>
-
-            <div class="field-block">
-              <label for="meta-client-postal-code">宛先郵便番号</label>
-              <input type="text" id="meta-client-postal-code" class="carbon-input" autocomplete="postal-code" oninput="updateMeta('clientPostalCode', this.value)">
-            </div>
-            <div class="field-block field-span-3">
-              <label for="meta-client-address">宛先住所</label>
-              <input type="text" id="meta-client-address" class="carbon-input" autocomplete="street-address" oninput="updateMeta('clientAddress', this.value)">
-            </div>
-            <div class="field-block">
-              <label for="meta-client-phone">宛先電話番号（帳票には表示しません）</label>
-              <input type="text" id="meta-client-phone" class="carbon-input" autocomplete="tel" oninput="updateMeta('clientPhone', this.value)">
-            </div>
-            <div class="field-block field-span-2">
-              <label for="meta-client-contact-person">宛先担当者名（帳票には表示しません）</label>
-              <input type="text" id="meta-client-contact-person" class="carbon-input" oninput="updateMeta('clientContactPerson', this.value)">
-            </div>
-
             <div class="field-block field-span-2">
               <label for="meta-subject">件名</label>
               <input
@@ -408,11 +372,68 @@
                 oninput="updateMeta('dueDate', this.value)"
               >
             </div>
+            <div class="field-block field-span-3">
+              <label for="meta-notes">備考・特記事項</label>
+              <textarea
+                id="meta-notes"
+                class="carbon-textarea"
+                oninput="updateMeta('notes', this.value)"
+              ></textarea>
+            </div>
           </div>
-        </div>
+        </section>
 
-        <div class="modal-section">
-          <h3 class="modal-section-title">発行元情報</h3>
+        <section class="modal-section meta-tab-panel" id="meta-panel-customer" role="tabpanel" aria-labelledby="meta-tab-customer" hidden>
+          <div class="meta-customer-actions">
+            <button type="button" data-saved-data-enabled disabled id="select-customer-btn" class="btn btn-secondary btn-sm customer-apply-trigger" onclick="openCustomerPicker()">取引先から選択</button>
+          </div>
+          <div class="modal-grid">
+            <div class="field-block field-span-2">
+              <label for="meta-client-name">請求先宛名（貴社名・お客様名）</label>
+              <input
+                type="text"
+                id="meta-client-name"
+                class="carbon-input"
+                placeholder="例：藤原 拓海"
+                oninput="updateMeta('clientName', this.value)"
+              >
+            </div>
+            <div class="field-block">
+              <label for="meta-client-honorific">敬称</label>
+              <select
+                id="meta-client-honorific"
+                class="carbon-select"
+                onchange="updateMeta('honorific', this.value)"
+              >
+                <option value="様">様</option>
+                <option value="御中">御中</option>
+              </select>
+            </div>
+
+            <div class="field-block">
+              <label for="meta-client-postal-code">宛先郵便番号</label>
+              <input type="text" id="meta-client-postal-code" class="carbon-input" autocomplete="postal-code" oninput="updateMeta('clientPostalCode', this.value)">
+            </div>
+            <div class="field-block field-span-3">
+              <label for="meta-client-address">宛先住所</label>
+              <input type="text" id="meta-client-address" class="carbon-input" autocomplete="street-address" oninput="updateMeta('clientAddress', this.value)">
+            </div>
+            <div class="field-block">
+              <label for="meta-client-phone">宛先電話番号（帳票には表示しません）</label>
+              <input type="text" id="meta-client-phone" class="carbon-input" autocomplete="tel" oninput="updateMeta('clientPhone', this.value)">
+            </div>
+            <div class="field-block field-span-2">
+              <label for="meta-client-contact-person">宛先担当者名（帳票には表示しません）</label>
+              <input type="text" id="meta-client-contact-person" class="carbon-input" oninput="updateMeta('clientContactPerson', this.value)">
+            </div>
+          </div>
+          <div class="meta-customer-actions">
+            <button type="button" disabled id="register-invoice-customer-btn" class="btn btn-secondary btn-sm customer-apply-trigger" onclick="registerInvoiceCustomer()">取引先に登録</button>
+            <small id="invoice-customer-register-status" role="status"></small>
+          </div>
+        </section>
+
+        <section class="modal-section meta-tab-panel" id="meta-panel-issuer" role="tabpanel" aria-labelledby="meta-tab-issuer" hidden>
           <div class="modal-grid">
             <div class="field-block field-span-3 issuer-invoice-selector" data-saved-data-visible hidden>
               <label for="meta-issuer-source">請求元を選択</label>
@@ -484,45 +505,6 @@
                 oninput="updateMeta('address', this.value)"
               >
             </div>
-          </div>
-        </div>
-
-        <div class="modal-section">
-          <h3 class="modal-section-title">お振込先・備考</h3>
-          <div class="modal-grid">
-            <div class="field-block field-span-2">
-              <label for="meta-bank-info">お振込先金融機関</label>
-              <input
-                type="text"
-                id="meta-bank-info"
-                class="carbon-input"
-                oninput="updateMeta('bankInfo', this.value)"
-              >
-            </div>
-            <div class="field-block field-span-3 issuer-invoice-selector" data-saved-data-visible hidden>
-              <label for="meta-issuer-bank-account">発行者の登録口座</label>
-              <select id="meta-issuer-bank-account" class="carbon-input" onchange="applyInvoiceIssuerBankAccount(this.value)">
-                <option value="">口座を選択（振込先欄は手入力できます）</option>
-              </select>
-              <small id="meta-issuer-bank-status" class="issuer-invoice-help">発行者を選択すると登録口座を表示します。</small>
-            </div>
-            <div class="field-block">
-              <label for="meta-bank-holder">口座名義</label>
-              <input
-                type="text"
-                id="meta-bank-holder"
-                class="carbon-input"
-                oninput="updateMeta('bankHolder', this.value)"
-              >
-            </div>
-            <div class="field-block field-span-3">
-              <label for="meta-notes">備考・特記事項</label>
-              <textarea
-                id="meta-notes"
-                class="carbon-textarea"
-                oninput="updateMeta('notes', this.value)"
-              ></textarea>
-            </div>
             <fieldset id="cloud-invoice-images" class="field-block field-span-3" hidden>
               <legend>ロゴ・印影</legend>
               <label for="cloud-invoice-logo">ロゴ画像</label>
@@ -540,18 +522,48 @@
               <p id="cloud-invoice-image-status" role="status"></p>
             </fieldset>
           </div>
-        </div>
+        </section>
+
+        <section class="modal-section meta-tab-panel" id="meta-panel-bank" role="tabpanel" aria-labelledby="meta-tab-bank" hidden>
+          <div class="modal-grid">
+            <div class="field-block field-span-3 issuer-invoice-selector" data-saved-data-visible hidden>
+              <label for="meta-issuer-bank-account">発行者の登録口座</label>
+              <select id="meta-issuer-bank-account" class="carbon-input" onchange="applyInvoiceIssuerBankAccount(this.value)">
+                <option value="">口座を選択（振込先欄は手入力できます）</option>
+              </select>
+              <small id="meta-issuer-bank-status" class="issuer-invoice-help">発行者を選択すると登録口座を表示します。</small>
+            </div>
+            <div class="field-block field-span-2">
+              <label for="meta-bank-info">お振込先金融機関</label>
+              <input
+                type="text"
+                id="meta-bank-info"
+                class="carbon-input"
+                oninput="updateMeta('bankInfo', this.value)"
+              >
+            </div>
+            <div class="field-block">
+              <label for="meta-bank-holder">口座名義</label>
+              <input
+                type="text"
+                id="meta-bank-holder"
+                class="carbon-input"
+                oninput="updateMeta('bankHolder', this.value)"
+              >
+            </div>
+          </div>
+        </section>
       </div>
 
       <div class="modal-footer">
-        <span class="modal-footer-hint">「保存して反映」で請求書へ反映します。請求書の保存は別操作です。</span>
+        <span class="modal-footer-hint">「適用」で請求書へ反映します。請求書の保存は別操作です。</span>
         <div class="modal-footer-actions">
           <button type="button" class="btn btn-secondary" onclick="closeMetaModal()">
             <span>キャンセル</span>
           </button>
           <button type="button" class="btn btn-primary" onclick="saveAndCloseMetaModal()">
             <i data-lucide="check" aria-hidden="true"></i>
-            <span>保存して反映</span>
+            <span>適用</span>
           </button>
         </div>
       </div>
@@ -585,8 +597,8 @@
           <section class="settings-panel" id="settings-panel-preview" role="tabpanel" aria-labelledby="settings-tab-preview" hidden>
             <h3>プレビュー</h3>
             <fieldset class="preview-setting-group">
-              <legend>請求先・口座情報のプレビュー反映方法</legend>
-              <select id="invoice-meta-preview-mode" class="carbon-select" aria-label="請求先・口座情報のプレビュー反映方法">
+              <legend>請求書設定のプレビュー反映方法</legend>
+              <select id="invoice-meta-preview-mode" class="carbon-select" aria-label="請求書設定のプレビュー反映方法">
                 <option value="realtime">リアルタイム反映</option>
                 <option value="confirmed">確定時に反映</option>
               </select>

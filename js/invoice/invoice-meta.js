@@ -1,6 +1,39 @@
 let lastFocusedBeforeModal = null;
 let invoiceMetaEdit = null;
 
+function selectInvoiceMetaTab(tab) {
+	const tablist = document.getElementById('meta-tab-list');
+	if (!tablist?.contains(tab) || tab.getAttribute('role') !== 'tab') return;
+	for (const item of tablist.querySelectorAll('[role="tab"]')) {
+		const selected = item === tab;
+		item.setAttribute('aria-selected', String(selected));
+		item.tabIndex = selected ? 0 : -1;
+		document.getElementById(item.getAttribute('aria-controls')).hidden = !selected;
+	}
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+	const tablist = document.getElementById('meta-tab-list');
+	if (!tablist) return;
+	tablist.addEventListener('click', event => selectInvoiceMetaTab(event.target.closest('[role="tab"]')));
+	tablist.addEventListener('keydown', event => {
+		const tabs = Array.from(tablist.querySelectorAll('[role="tab"]'));
+		const index = tabs.indexOf(event.target);
+		if (index < 0) return;
+		let next;
+		switch (event.key) {
+			case 'ArrowRight': next = tabs[(index + 1) % tabs.length]; break;
+			case 'ArrowLeft': next = tabs[(index + tabs.length - 1) % tabs.length]; break;
+			case 'Home': next = tabs[0]; break;
+			case 'End': next = tabs[tabs.length - 1]; break;
+			default: return;
+		}
+		event.preventDefault();
+		selectInvoiceMetaTab(next);
+		next.focus();
+	});
+});
+
 function isInvoiceMetaEditing() {
 	return Boolean(invoiceMetaEdit && invoiceMetaEdit.state === appState);
 }
@@ -52,10 +85,12 @@ function openMetaModal(restored = null) {
 		page: restored?.page ?? appState.activePage, width: restored?.width };
 	syncMetaModalInputsFromState();
 	backdrop.hidden = false;
+	const initialTab = document.getElementById('meta-tab-invoice');
+	selectInvoiceMetaTab(initialTab);
 	refreshIcons();
 	document.dispatchEvent(new Event('invoice-meta-edit-opened'));
 	if (isInvoiceMetaPreviewingDraft()) paginateAndRenderInvoice();
-	document.getElementById('meta-client-name')?.focus();
+	initialTab?.focus();
 }
 
 function finishMetaModal() {
@@ -88,11 +123,11 @@ function suspendInvoiceMetaEdit() {
 function saveAndCloseMetaModal() {
 	if (!isInvoiceMetaEditing()) return;
 	if (isInvoiceCustomerRegistrationPending()) {
-		window.alert('取引先マスターの登録結果を確認してから反映してください。');
+		window.alert('取引先の登録結果を確認してから「適用」を押してください。');
 		return;
 	}
 	if (pendingInvoiceIssuerSelection || activeCropContext) {
-		window.alert('画像処理が完了してから反映してください。');
+		window.alert('画像処理が完了してから「適用」を押してください。');
 		return;
 	}
 	syncMetaStateFromModalInputs();

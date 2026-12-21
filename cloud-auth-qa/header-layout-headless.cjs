@@ -189,17 +189,27 @@ test('Chrome header displays QA login/logout, cloud save and simple mode without
   assert.equal(await run('document.getElementById("header-license-status").hidden && document.getElementById("storage-startup-status").hidden'), true);
   await menus();
   assert.equal(await run('getMetaPreviewMode()'), 'realtime');
-  await run('window.simpleBefore=JSON.stringify(appState.meta);window.confirm=()=>true;openMetaModal();updateMeta("clientName","簡易版の下書き");void 0');
+  await run('window.simpleBefore=JSON.stringify(appState.meta);window.confirm=()=>true;openMetaModal();void 0');
+  for (const width of [1440,560,360]) {
+    await resize(width);
+    for (const tab of ['invoice','customer','issuer','bank']) {
+      assert.equal(await run(`(()=>{document.getElementById('meta-tab-${tab}').click();const dialog=document.getElementById('meta-modal-dialog'),r=dialog.getBoundingClientRect(),panel=document.getElementById('meta-panel-${tab}'),footer=dialog.querySelector('.modal-footer').getBoundingClientRect();return !panel.hidden&&r.left>=0&&r.right<=innerWidth+1&&footer.bottom<=innerHeight+1&&panel.scrollWidth<=panel.clientWidth+1})()`),true,`${width}px ${tab}`);
+    }
+  }
+  await run('document.getElementById("meta-tab-customer").click();updateMeta("clientName","簡易版の下書き");void 0');
   assert.equal(await run('document.getElementById("register-invoice-customer-btn").disabled'),true);
   await run('registerInvoiceCustomer()');
   assert.equal(await run('customerRecords.length'),0);
   assert.equal(await run('JSON.stringify(appState.meta)===simpleBefore&&getInvoiceEditMeta().clientName==="簡易版の下書き"'),true);
+  await run('document.getElementById("meta-tab-invoice").click();document.getElementById("meta-subject").value="取消件名";updateMeta("subject","取消件名");document.getElementById("meta-tab-issuer").click();document.getElementById("meta-issuer-name").value="取消発行者";updateMeta("issuerName","取消発行者");document.getElementById("meta-tab-bank").click();document.getElementById("meta-bank-info").value="取消口座";updateMeta("bankInfo","取消口座");void 0');
+  assert.equal(await run('getInvoiceEditMeta().subject==="取消件名"&&getInvoiceEditMeta().issuerName==="取消発行者"&&getInvoiceEditMeta().bankInfo==="取消口座"'),true);
   await run('closeMetaModal();saveMetaPreviewMode("confirmed")');
+  assert.equal(await run('JSON.stringify(appState.meta)===simpleBefore'),true);
   await open('/invoice/');
   assert.equal(await run('getMetaPreviewMode()'), 'confirmed');
-  await run('window.simpleBefore=JSON.stringify(appState.meta);openMetaModal();updateMeta("clientName","簡易版の確定");void 0');
+  await run('window.simpleBefore=JSON.stringify(appState.meta);openMetaModal();document.getElementById("meta-tab-customer").click();updateMeta("clientName","簡易版の確定");void 0');
   assert.equal(await run('JSON.stringify(appState.meta)===simpleBefore&&!document.getElementById("paper-frame").textContent.includes("簡易版の確定")'),true);
-  await run('document.getElementById("meta-client-name").value="簡易版の確定";saveAndCloseMetaModal();void 0');
+  await run('document.getElementById("meta-client-name").value="簡易版の確定";document.getElementById("meta-tab-bank").click();saveAndCloseMetaModal();void 0');
   assert.equal(await run('appState.meta.clientName'), '簡易版の確定');
   await resize(1440);
   const qaPath = '/invoice-cloud-auth-qa/app/';
@@ -308,8 +318,8 @@ test('Electron header displays purchase and local save updates with responsive c
       assert.equal(await run('listCustomers("合成取引先").length===1 && document.getElementById("customer-name").value==="変更失敗"'),true);
       await run('cancelCustomerEdit();void 0');
       await run('closeSettingsModal()');
-      await run('window.confirm=()=>true;window.desktopRegistrationBefore=JSON.stringify(appState.meta);openMetaModal();document.getElementById("meta-client-name").value="登録失敗試験";updateMeta("clientName","登録失敗試験");fixtureFailSave();registerInvoiceCustomer()');
-      assert.equal(await run('(()=>{const a=document.getElementById("select-customer-btn").getBoundingClientRect(),b=document.getElementById("register-invoice-customer-btn").getBoundingClientRect(),p=document.getElementById("meta-client-name").getBoundingClientRect();return b.top>=a.bottom&&b.right<=p.right+1&&b.left>=p.left-1})()'),true);
+      await run('window.confirm=()=>true;window.desktopRegistrationBefore=JSON.stringify(appState.meta);openMetaModal();document.getElementById("meta-tab-customer").click();document.getElementById("meta-client-name").value="登録失敗試験";updateMeta("clientName","登録失敗試験");fixtureFailSave();registerInvoiceCustomer()');
+      assert.equal(await run('(()=>{const a=document.getElementById("select-customer-btn").getBoundingClientRect(),b=document.getElementById("register-invoice-customer-btn").getBoundingClientRect(),p=document.getElementById("meta-client-name").getBoundingClientRect(),last=document.getElementById("meta-client-contact-person").getBoundingClientRect(),panel=document.getElementById("meta-panel-customer").getBoundingClientRect();return a.bottom<=p.top&&b.top>=last.bottom&&b.right<=panel.right+1&&b.left>=panel.left-1&&b.width>0})()'),true);
       assert.equal(await run('getInvoiceEditMeta().clientName==="登録失敗試験"&&listCustomers("登録失敗試験").length===0&&JSON.stringify(appState.meta)===desktopRegistrationBefore'),true);
       assert.match(await run('document.getElementById("invoice-customer-register-status").textContent'),/合成保存エラー/);
       await run('registerInvoiceCustomer()');

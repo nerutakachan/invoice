@@ -126,6 +126,7 @@ async function exerciseSealWidths(restarted) {
   const history = saveInvoiceRecord(null, cloneInvoiceState(appState));
   closeSettingsModal();
   openMetaModal();
+  document.getElementById('meta-tab-issuer').click();
   const invoiceWidth = document.getElementById('meta-issuer-seal-width-mm');
   check(invoiceWidth.value === '15', 'Legacy invoice input width wrong');
   invoiceWidth.value = '21';
@@ -151,6 +152,7 @@ async function exerciseSealWidths(restarted) {
   check(window.printCalls === 0 && window.lastAlert.includes('高さは30mmまで'), 'Invalid print was not stopped');
   check(JSON.stringify(appState.meta) === JSON.stringify(invalidMeta), 'Print protection changed data');
   openMetaModal();
+  document.getElementById('meta-tab-issuer').click();
   document.getElementById('meta-issuer-seal-width-mm').value = '15';
   await confirmInvoiceSealWidth();
   check(getInvoiceEditMeta().issuerSealDisplayWidthMm === 15 && getInvoiceEditMeta().issuerSeal.dataUrl === tall.dataUrl, 'Correction altered snapshot image');

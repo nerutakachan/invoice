@@ -68,6 +68,7 @@ async function exerciseImageIpc(restart) {
     const oldMeta = JSON.stringify(appState.meta);
     window.confirm = () => true;
     openMetaModal();
+    document.getElementById('meta-tab-customer').click();
     const name = document.getElementById('meta-client-name');
     name.value = 'IPC 合成取引先';
     name.dispatchEvent(new Event('input', { bubbles: true }));

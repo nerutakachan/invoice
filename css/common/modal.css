@@ -1,4 +1,4 @@
-/* Modal Dialog for 「請求先・口座編集」 */
+/* Modal Dialog */
 .modal-backdrop {
 	position: fixed;
 	inset: 0;
@@ -20,6 +20,7 @@
 	box-shadow: var(--shadow-modal);
 	overflow: hidden;
 	animation: modalSlideIn var(--dur-short) var(--ease-out);
+	min-height: 700px;
 }
 @keyframes modalSlideIn {
 	from {
@@ -130,6 +131,7 @@
 	border-top: var(--rule);
 	background-color: var(--surface-container);
 	flex-shrink: 0;
+	margin-top: auto;
 }
 .modal-footer-hint {
 	font-size: var(--label-size);
@@ -139,5 +141,45 @@
 	display: flex;
 	align-items: center;
 	gap: var(--space-sm);
+}
+
+/* 請求書設定: tabs, scrollable content, and customer actions. */
+.meta-tab-list {
+	display: flex;
+	flex-wrap: wrap;
+	flex-shrink: 0;
+	gap: var(--space-xs);
+	padding: var(--space-xs) var(--space-lg) 0;
+	border-bottom: var(--rule);
+}
+.meta-tab-list [role="tab"] {
+	flex: 1 1 auto;
+	padding: var(--space-sm) var(--space-md);
+	border: 0;
+	border-bottom: 3px solid transparent;
+	background: transparent;
+	color: var(--on-surface-variant);
+	font: inherit;
+	cursor: pointer;
+}
+.meta-tab-list [role="tab"][aria-selected="true"] {
+	border-bottom-color: var(--primary);
+	color: var(--on-surface);
+	font-weight: 600;
+}
+.meta-tab-list [role="tab"]:hover {
+	background-color: var(--surface-container);
+}
+.meta-tab-content {
+	min-height: 0;
+}
+.meta-tab-panel .field-block {
+	min-width: 0;
+}
+.meta-customer-actions {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--space-xs);
 }
 

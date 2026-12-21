@@ -65,6 +65,7 @@ test('実ChromeとPHP/DBで画像参照を新規保存・再読込・再切り�
   await click('cloud-invoice-new');
   await run('appState.meta.subject="実PHP画像参照"');
   await click('open-meta-modal-btn');
+  await click('meta-tab-issuer');
   await run(element('cloud-invoice-seal-width')+'.value="21"');
   for (const kind of ['logo', 'seal']) {
     await run('(async()=>{const c=document.createElement("canvas");c.width=1000;c.height='+(kind==='logo'?500:1000)+
@@ -101,6 +102,7 @@ test('実ChromeとPHP/DBで画像参照を新規保存・再読込・再切り�
   const pdf = await send('Page.printToPDF', { printBackground: true, preferCSSPageSize: true });
   assert.ok(Buffer.from(pdf.data, 'base64').includes(Buffer.from('/Subtype /Image')));
   await click('open-meta-modal-btn');
+  await click('meta-tab-issuer');
   await click('cloud-invoice-seal-recrop');
   await wait('Boolean(document.querySelector("[data-crop-confirm]"))', 'recrop original');
   await run('(()=>{const z=document.querySelector("[data-crop-zoom]");z.value="30";z.dispatchEvent(new Event("input"));document.querySelector("[data-crop-confirm]").click()})()');

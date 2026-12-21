@@ -60,7 +60,7 @@ test('請求先編集用コピーとアカウント別プレビュー設定を�
   await send('Page.navigate', { url: new URL('app/', base).href });
   await wait('typeof cloudMasters!=="undefined" && typeof appState!=="undefined" && currentInvoiceBaseline!==null', 'QA page');
   await wait('document.readyState==="complete"&&typeof canUseIssuerSettings==="function"', 'issuer UI loaded');
-  const field = (name,value) => run(`(()=>{const input=${element(name)};input.value=${JSON.stringify(value)};input.dispatchEvent(new Event('input',{bubbles:true}))})()`);
+  const field = (name,value) => run(`(()=>{const input=${element(name)};const panel=input.closest('[role="tabpanel"]');document.getElementById(panel.getAttribute('aria-labelledby')).click();input.value=${JSON.stringify(value)};input.dispatchEvent(new Event(input.tagName==='SELECT'?'change':'input',{bubbles:true}))})()`);
   const waitPreview = value => wait(`document.getElementById('paper-frame').textContent.includes(${JSON.stringify(value)})`,'preview');
   const committed = () => run('structuredClone(appState.meta)');
   const current = () => run('structuredClone(getInvoiceEditMeta())');
@@ -84,6 +84,13 @@ test('請求先編集用コピーとアカウント別プレビュー設定を�
   assert.equal(await run('getMetaPreviewMode()'),'realtime');
   const original=await committed();
   await click('open-meta-modal-btn');
+  assert.equal(await run('document.getElementById("meta-tab-invoice").getAttribute("aria-selected")==="true"&&document.activeElement.id==="meta-tab-invoice"'),true);
+  await run('document.activeElement.dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowRight",bubbles:true}));void 0');
+  assert.equal(await run('document.activeElement.id==="meta-tab-customer"&&!document.getElementById("meta-panel-customer").hidden'),true);
+  await run('document.activeElement.dispatchEvent(new KeyboardEvent("keydown",{key:"End",bubbles:true}));void 0');
+  assert.equal(await run('document.activeElement.id==="meta-tab-bank"'),true);
+  await run('document.activeElement.dispatchEvent(new KeyboardEvent("keydown",{key:"Home",bubbles:true}));void 0');
+  assert.equal(await run('document.activeElement.id==="meta-tab-invoice"'),true);
   assert.equal(await run('invoiceMetaEdit.meta!==appState.meta'),true);
   await field('meta-client-name','リアルタイム試験');
   await waitPreview('リアルタイム試験');
@@ -116,9 +123,19 @@ test('請求先編集用コピーとアカウント別プレビュー設定を�
   assert.equal((await state()).data.businessSettings.settings.invoiceMetaPreviewMode,'confirmed');
   await run('closeSettingsModal();void 0');
   await click('open-meta-modal-btn');await field('meta-client-name','確定時試験');
+  const allFields={ 'meta-subject':'四タブ試験', 'meta-invoice-no':'QA-123','meta-issue-date':'2026/12/21','meta-due-date':'2027/01/31','meta-notes':'備考試験',
+    'meta-client-honorific':'御中','meta-client-postal-code':'123-4567','meta-client-address':'宛先住所','meta-client-phone':'000-1234','meta-client-contact-person':'担当者',
+    'meta-issuer-name':'発行者試験','meta-issuer-representative':'代表試験','meta-issuer-postal-code':'234-5678','meta-reg-no':'T1234567890123','meta-phone':'000-5678','meta-address':'発行者住所',
+    'meta-bank-info':'合成銀行 支店 普通 1234567','meta-bank-holder':'合成名義' };
+  for(const [name,value] of Object.entries(allFields)) await field(name,value);
+  for(const [name,value] of Object.entries(allFields)) assert.equal(await run(element(name)+'.value'),value);
+  await click('meta-tab-invoice');
+  assert.equal(await run('document.getElementById("meta-panel-bank").hidden&&document.querySelectorAll("#meta-modal-dialog [role=tabpanel]:not([hidden])").length===1'),true);
+  const completeDraft=await current();
   assert.deepEqual(await committed(),original);
   assert.equal(await run(element('paper-frame')+'.textContent.includes("確定時試験")'),false);
   await run('saveAndCloseMetaModal();void 0');
+  assert.deepEqual(await committed(),completeDraft);
   await waitPreview('確定時試験');assert.equal((await committed()).clientName,'確定時試験');
   await click('cloud-invoice-save');
   await wait(element('cloud-invoice-status')+'.textContent.includes("新規保存しました")','saved');
