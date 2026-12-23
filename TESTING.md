@@ -607,3 +607,23 @@ Invoke-InvoiceQaTests $qa -Tests @(
 ```
 
 今回のプログラム・CSS・判定条件の変更、PHP/MySQL環境構築、実サーバー接続、FTP、配布、Gitコミット・同期はなし。残り26件、HEADER-02の原因特定、既知SEAL-02、実機印刷・実データ・実環境の確認は別途承認待ち。
+
+## 第7-5工程：メインPC引き継ぎと累積統合回帰結果（2026-12-23記録）
+
+対象e5a78ad87ba24349e4afbac1a3a8a51178b44a2f。上記サブPC記録とメインPCのRESULT.mdを統合。同期済み27fce35との差は管理資料2件のみ。再実行・台帳増減なし。台帳92件（親1件・子6件を含む、末端91件）。
+
+| 実行区分 | 件数 | 合格 | 既知不合格 | 中断 |
+| --- | ---: | ---: | ---: | ---: |
+| サブPC統合実行（引き継ぎ） | 66 | 64 | 1（SEAL-02） | 1（HEADER-02） |
+| メインPC：HEADER-02個別再確認 | 1 | 1 | 0 | 0 |
+| メインPC：QA-01〜04 | 4 | 4 | 0 | 0 |
+| メインPC：QA-IMG-01〜07 | 7 | 7 | 0 | 0 |
+| メインPC：QA-MASTER-01〜08 | 8 | 8 | 0 | 0 |
+| メインPC：QA-IMG-WEB-01、QA-MASTER-WEB-01、QA-ISSUER-WEB-01、QA-ISSUER-IMG-WEB-01、QA-CUSTOMER-WEB-01、QA-INVOICE-MASTER-WEB-01、QA-META-EDIT-WEB-01 | 7 | 7 | 0 | 0 |
+| 累積最終判定（HEADER-02は1件として集計） | 92 | 91 | 1 | 0 |
+
+新規不合格・未実施・スキップはいずれも0。サブPCの診断単独合格は重複計上しない。HEADER-02はメインPCで約14.9秒で合格、90秒タイムアウト原因は未特定。SEAL-02の既知8条件と印影幅初期空白は保留。
+
+メインPC環境: Windows 11 Home 10.0.26300、Node 26.14.0、Electron 45.6.1、Chrome 159.0.8154.108、PHP 8.4.29、MySQL 8.4.13。既存常設環境・合成データ・専用一時DBを使用、検証用PHP/MySQL停止済み。HEADER-02は `node --test --test-name-pattern 'Electron header' cloud-auth-qa/header-layout-headless.cjs`。PHP/MySQL関連は既存Invoke-InvoiceQA.ps1のFunctionsモードで専用DB初期化・qa-masters.sql適用後、上のサブPC節の10スクリプトを実行した。
+
+根拠: C:/Users/takas/AppData/Local/InvoiceQA/integration-7-5-main-20261222-205226/RESULT.md（個別ログ、qa-tests、exit-codes.txt、qa-log-location.txt）。実環境の利用者報告とChatGPTのHTTP比較70件一致はPROGRESS.mdに記録し、自動テスト合格数へ含めない。PHP4件ソース照合と実機印刷は未確認。今後の共通化に必要な検証はROADMAP.mdの詳細設計参照。
