@@ -572,3 +572,38 @@ PHP/DBは常設専用環境で `qa-flows.cjs`、`qa-images-flows.cjs`、`qa-mast
 - 常設専用環境を `Invoke-InvoiceQA.ps1 -Action Functions` で起動、専用DB初期化・qa-masters.sql適用、`Invoke-InvoiceQaTests $qa -Tests @('qa-image-browser.cjs','qa-invoice-masters-browser.cjs','qa-meta-edit-browser.cjs')`。ログ `runs/qa-20261221-214539-26d508ff/logs/`。最終共通FileReader・画像状況表示の調整後 `qa-image-browser.cjs` 単独再確認合格、ログ `runs/qa-20261221-214824-d88c15b1/logs/`。両検証環境とも終了時停止。重複再実行を件数に加算していない。
 
 未確認は利用者の実データ・実ウィンドウの目視、実サーバーでの動作、実機印刷、全92件回帰、既知SEAL-02。画像ファイルの自動削除・容量変更・帳票CSS変更なし。
+
+
+## 第7-5工程：サブPC統合回帰（2026-12-22）
+
+利用者承認により現行HEAD `e5a78ad87ba24349e4afbac1a3a8a51178b44a2f` を検証。開始時・統合実行終了時は作業ツリー差分なし、ローカルのorigin/mainと一致。台帳92件のうちNode/Electron/Chromeの66件（親1件・子6件を含む）を2026-12-22 10:44:03〜10:47:33 JSTに直列実行した。統合実行結果は64合格・1不合格・1タイムアウト中断・0スキップ、別途PHP/MySQLの26件未実施。終了コード1。
+
+| テストID | 結果 | 件数 |
+| --- | --- | ---: |
+| KEY-01〜02、LIC-01〜02 | 合格 | 4 |
+| AREA-01〜29、AREA-22-01〜06 | 合格 | 35 |
+| REST-01〜14、DONE-01〜05 | 合格 | 19 |
+| IMG-01、IMG-02、IMG-INVOICE-01 | 合格 | 3 |
+| SEAL-01、WEB-01、HEADER-01 | 合格 | 3 |
+| SEAL-02 | 既知の不合格 | 1 |
+| HEADER-02 | 統合実行で90秒タイムアウト中断、診断単独実行で合格 | 1 |
+| QA-01〜04、QA-IMG-01〜07、QA-MASTER-01〜08 | 未実施（PHP/MySQL） | 19 |
+| QA-IMG-WEB-01、QA-MASTER-WEB-01、QA-ISSUER-WEB-01、QA-ISSUER-IMG-WEB-01、QA-CUSTOMER-WEB-01、QA-INVOICE-MASTER-WEB-01、QA-META-EDIT-WEB-01 | 未実施（Chrome/PHP/MySQL） | 7 |
+
+- WindowsサブPC、Node v26.14.0、npm 11.21.3、Electron 45.6.1、Chrome 159.0.8154.112、PowerShell 7.6.11 / Windows PowerShell 5.1。Chromeの実行パスは `C:/Program Files (x86)/Google/Chrome/Application/chrome.exe`。合成データ、専用一時プロファイル・DB・ローカルHTTPフィクスチャを使用し、外部通信を抑止。未導入の @fontsource-variable/noto-sans-jp、@fontsource/ibm-plex-mono、@fontsource/ibm-plex-sans、electron-builder、lucide は配布ビルド用途で今回の実行に不要。テストでは外部CDNを遮断し代替フォント等で検証。追加インストールなし。
+- 実行コマンドは `node --test --test-concurrency=1 --test-reporter=spec test/*.test.js cloud-auth-qa/seal-height-headless.cjs cloud-auth-qa/header-layout-headless.cjs` 相当（実際には9本のtest/*.test.jsを明示指定）。`INVOICE_QA_CHROME` と `INVOICE_LAYOUT_ARTIFACT_DIR` を指定。正確なコマンドはrun-metadata.json。
+- SEAL-02は第7-1工程と同じ、A4/B5×ロゴあり80明細・短い発行者×30mm正方形・縦長15×30mmのプレビュー/印刷で印影と明細表が重なる8指摘。利用者調整の位置指定と絶対配置が関係する既知課題として保留。
+- HEADER-02は90秒のタイムアウトで中断。新規不具合と確定できないため、隔離したテストのコピーに診断出力だけを追加し、同じソース・判定条件・制限時間で単独実行を1回実施。1件合格（約1.72秒）で再現せず、停止箇所・原因は不明。統合実行の64合格という結果は維持し、診断合格を重複計上しない。再発時はElectron子プロセスの起動・非同期IPC/画面待機・終了の時系列を取得し、原因を確認してから修正案を判断する。
+- ログ・成果物（サブPCのみ）：`C:/Users/Owner/AppData/Local/InvoiceQA/integration-7-5-subpc-20261222-104403/`。node-regression.log、run-metadata.json、header-02-diagnostic.log、artifacts/（PDF18件・座標JSON1件）。PDFの生成・自動判定を実施、全PDFの目視は未実施。メインPCの過去記録は今回の合格件数に加算していない。
+- 残り26件はメインPCの常設専用ローカル環境で、本書第1工程の `Invoke-InvoiceQA.ps1 -Action Functions` → `Start-InvoiceQa` → `Initialize-InvoiceQa $qa` → 専用DBへのqa-masters.sql適用の手順を使用。以下の10スクリプトを実行し、finallyで `Stop-InvoiceQa $qa` を実行する。
+
+```powershell
+Invoke-InvoiceQaTests $qa -Tests @(
+    'qa-flows.cjs', 'qa-images-flows.cjs', 'qa-masters-flows.cjs',
+    'qa-image-browser.cjs', 'qa-masters-browser.cjs', 'qa-issuer-browser.cjs',
+    'qa-issuer-images-browser.cjs', 'qa-customer-browser.cjs',
+    'qa-invoice-masters-browser.cjs', 'qa-meta-edit-browser.cjs'
+)
+```
+
+今回のプログラム・CSS・判定条件の変更、PHP/MySQL環境構築、実サーバー接続、FTP、配布、Gitコミット・同期はなし。残り26件、HEADER-02の原因特定、既知SEAL-02、実機印刷・実データ・実環境の確認は別途承認待ち。
