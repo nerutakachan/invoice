@@ -24,6 +24,7 @@
 	let busy = false;
 	let saving = false;
 	let records = [];
+	let total = 0;
 	const suspendedDrafts = new Map();
 	const draftKey = session => session.accountId ? `account:${session.accountId}` : `session:${session.csrf}`;
 	function hasRecovery() {
@@ -101,10 +102,11 @@
 
 	function clearList() {
 		records = [];
+		total = 0;
 		nextBefore = null;
 		more.hidden = true;
 		list.replaceChildren();
-		document.getElementById('invoice-list-count').textContent = '取得済み 0件';
+		document.getElementById('invoice-list-count').textContent = '—';
 	}
 
 	function setBusy(value) {
@@ -186,7 +188,7 @@
 			saving = false;
 			if (result) {
 				refreshInvoiceStatus();
-				if (!dialog.hidden) await openList();
+				if (!dialog.hidden) await openList(true);
 			} else {
 				setSaveStatus('保存に失敗しました', false, false);
 				status.textContent = message.textContent;
@@ -231,6 +233,36 @@
 		isAvailable: () => Boolean(sessionContext),
 		isSaving: () => saving,
 		currentId: () => openedCloudInvoice?.state === appState ? openedCloudInvoice.id : null,
+		getRecord: id => records.find(record => record.id === id),
+		remove(id) {
+			if (busy || !sessionContext || !records.some(record => record.id === id)) return;
+			const remove = async () => {
+				const session = sessionContext;
+				const state = appState;
+				const snapshot = JSON.stringify(cloneInvoiceState(state));
+				const current = openedCloudInvoice?.state === state && openedCloudInvoice.id === id;
+				const removed = await run(async () => {
+					await request({ id, action: 'delete' }, {});
+					cloud.assertQaSession(session);
+					if (current && appState === state) {
+						openedCloudInvoice = null;
+						if (JSON.stringify(cloneInvoiceState(state)) === snapshot) applyInvoiceState(createNewInvoiceState(), null);
+						else setSaveStatus('クラウド・未保存の変更あり', false, false);
+						refreshInvoiceStatus();
+						status.textContent = '';
+					}
+					records = records.filter(record => record.id !== id);
+					total = Math.max(0, total - 1);
+					renderInvoiceList(records, true, total);
+					setInvoiceListBusy(busy);
+					nextBefore = null;
+					more.hidden = true;
+				}, listStatus);
+				if (removed && session === sessionContext) await openList(true);
+			};
+			if (openedCloudInvoice?.state === appState && openedCloudInvoice.id === id) return requestCloudTransition(remove);
+			return remove();
+		},
 		clearResult: () => { if (!saving) status.textContent = ''; },
 		loadList: openList,
 		loadMore: () => { if (nextBefore) return run(() => loadList(nextBefore), listStatus); },
@@ -267,20 +299,22 @@
 
 	async function loadList(before) {
 		const session = sessionContext;
-		const { invoices, nextBefore: cursor } = await request(before ? { before } : {});
+		const { invoices, nextBefore: cursor, total: count } = await request(before ? { before } : {});
 		cloud.assertQaSession(session);
 		if (!before) clearList();
 		const known = new Set(records.map(record => record.id));
 		records.push(...invoices.filter(record => !known.has(record.id)));
-		renderInvoiceList(records, true);
+		total = count;
+		renderInvoiceList(records, true, total);
 		setInvoiceListBusy(busy);
 		nextBefore = cursor;
 		more.hidden = !cursor;
 	}
 
-	function openList() {
+	function openList(preserve = false) {
 		if (busy || !sessionContext) return;
-		clearList();
+		if (!preserve) clearList();
+		else { nextBefore = null; more.hidden = true; }
 		listStatus.hidden = false;
 		return run(() => loadList(), listStatus);
 	}

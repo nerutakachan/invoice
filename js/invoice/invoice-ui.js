@@ -190,11 +190,11 @@ function formatInvoiceUpdatedAt(value) {
 	return new Intl.DateTimeFormat(`ja-JP`, { year: `numeric`, month: `2-digit`, day: `2-digit`, hour: `2-digit`, minute: `2-digit` }).format(date);
 }
 
-function renderInvoiceList(records = listInvoiceRecords(), cloud = false) {
+function renderInvoiceList(records = listInvoiceRecords(), cloud = false, total = records.length) {
 	const list = document.getElementById(`invoice-list`);
 	const count = document.getElementById(`invoice-list-count`);
 	if (!list) return;
-	if (count) count.textContent = cloud ? `取得済み ${records.length}件` : `${records.length}件`;
+	if (count) count.textContent = `${total}件`;
 	if (!records.length) {
 		list.innerHTML = `<div class="invoice-list-empty">保存済みの請求書はありません。<br>「新規作成」から作成し、「保存」で${!cloud && storagePersistenceMode === `memory` ? `この画面内に登録` : `登録`}できます。</div>`;
 		return;
@@ -204,18 +204,18 @@ function renderInvoiceList(records = listInvoiceRecords(), cloud = false) {
 		const invoiceNo = meta.invoiceNo ? `請求書番号 ${escapeHtml(meta.invoiceNo)}` : `請求書番号未入力`;
 		const client = meta.clientName ? escapeHtml(meta.clientName) : `宛先未入力`;
 		const subject = meta.subject ? escapeHtml(meta.subject) : `件名未入力`;
-		const issueDate = cloud ? `発行日未取得` : meta.issueDate ? escapeHtml(meta.issueDate) : `発行日未入力`;
+		const issueDate = meta.issueDate ? escapeHtml(meta.issueDate) : `発行日未入力`;
 		const currentClass = record.id === (cloud ? cloudInvoiceAccess()?.currentId() : currentInvoiceId) ? ` is-current` : ``;
 		const title = escapeHtml([meta.invoiceNo, meta.clientName, meta.subject].filter(Boolean).join(' ・ ') || '無題の請求書');
 		return `<article class="invoice-list-item${currentClass}">
 			<div class="invoice-list-item-main">
 				<div class="invoice-list-item-title">${invoiceNo} <span>${client}</span></div>
 				<div class="invoice-list-item-subtitle">${subject} ・ ${issueDate}</div>
-				<div class="invoice-list-item-updated">更新：${cloud ? `未取得` : formatInvoiceUpdatedAt(record.updatedAt)}</div>
+				<div class="invoice-list-item-updated">更新：${cloud && !record.updatedAt ? `未記録` : formatInvoiceUpdatedAt(record.updatedAt)}</div>
 			</div>
 			<div class="invoice-list-item-actions">
 				<button type="button" class="btn btn-primary btn-sm" aria-label="${title}を開く" data-invoice-open="${escapeHtml(record.id)}">開く</button>
-				${cloud ? '' : `<button type="button" class="btn btn-ghost btn-sm" data-invoice-delete="${escapeHtml(record.id)}">削除</button>`}
+				<button type="button" class="btn btn-ghost btn-sm" data-invoice-delete="${escapeHtml(record.id)}">削除</button>
 			</div>
 		</article>`;
 	}).join(``);
@@ -344,12 +344,14 @@ function openInvoiceRecord(id) {
 }
 
 function deleteInvoiceRecordFromList(id) {
-	if (!canUseSavedData()) return;
-	const record = getInvoiceRecord(id);
+	const cloud = cloudInvoiceAccess();
+	if ((!cloud && !canUseSavedData()) || cloud?.isBusy()) return;
+	const record = cloud ? cloud.getRecord(id) : getInvoiceRecord(id);
 	if (!record) return;
-	const meta = record.appState.meta || {};
+	const meta = cloud ? record : record.appState.meta || {};
 	const label = meta.invoiceNo || meta.clientName || `この請求書`;
 	if (!window.confirm(`「${label}」を請求書一覧から削除しますか？`)) return;
+	if (cloud) return cloud.remove(id);
 	const remove = async function () {
 		if (storageSaveInProgress || issuerStorageHasChanges()) return;
 		const previous = cloneStateValue(invoiceRecords);

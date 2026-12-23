@@ -44,7 +44,7 @@ function fixtureServer() {
         }
         res.end(JSON.stringify({ displayName: name, csrf: 'fixture', error: '' }));
       } else {
-        res.end(JSON.stringify(req.method === 'POST' ? { id: '1' } : { invoices: [], nextBefore: null }));
+        res.end(JSON.stringify(req.method === 'POST' ? { id: '1' } : { invoices: [], nextBefore: null, total: 0 }));
       }
       return;
     }
@@ -242,7 +242,7 @@ test('Chrome header displays QA login/logout, cloud save and simple mode without
   assert.equal(await run('document.querySelectorAll("#cloud-invoices-dialog,#cloud-invoice-new,#cloud-invoice-save,#open-cloud-invoices").length'), 0);
   await run('document.getElementById("open-invoice-manager").focus();document.getElementById("open-invoice-manager").click()');
   await wait('!document.getElementById("invoice-manager-backdrop").hidden&&!document.getElementById("invoice-new-btn").disabled','shared list');
-  assert.match(await run('document.getElementById("invoice-list-count").textContent'), /取得済み/);
+  assert.equal(await run('document.getElementById("invoice-list-count").textContent'), '0件');
   await wait('document.activeElement.id === "invoice-new-btn"','shared list focus');
   await run('document.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape"}));void 0');
   assert.equal(await run('document.getElementById("invoice-manager-backdrop").hidden && document.activeElement.id === "open-invoice-manager"'),true);
@@ -367,6 +367,12 @@ test('Electron header displays purchase and local save updates with responsive c
       await run('fixturePurchase();void 0');
       await wait('canUseSavedData()&&!document.body.inert');
       assert.equal(await run('storagePersistenceMode==="ready"&&getMetaPreviewMode()==="confirmed"'),true);
+      await run('window.confirm=()=>true;document.getElementById("open-invoice-manager").click();void 0');
+      const localCount = await run('listInvoiceRecords().length');
+      assert.ok(localCount > 0);
+      await run('document.querySelector("#invoice-list [data-invoice-delete]").click();void 0');
+      await wait('!storageSaveInProgress&&listInvoiceRecords().length==='+String(localCount-1));
+      assert.equal(await run('fixtureLastSave.invoices.length'),localCount-1);
       console.log('RESULT:'+JSON.stringify(results));app.exit(0);
     }).catch(error=>{console.error(error);app.exit(1);});
   `);

@@ -67,7 +67,7 @@ function fixtureServer(records) {
       const result = url.searchParams.get('mode') === 'session'
         ? { displayName: 'Seal fixture', csrf: 'synthetic', error: '' }
         : url.searchParams.has('id') ? { appState: records.get(url.searchParams.get('id')) }
-          : { invoices: [...records].map(([id, value]) => ({ id, subject: value.meta.subject })), nextBefore: null };
+          : { invoices: [...records].map(([id, value]) => ({ id, subject: value.meta.subject })), nextBefore: null, total: records.size };
       res.end(JSON.stringify(result));
       return;
     }
@@ -141,8 +141,8 @@ test('QA seal initial value, physical height, and print protection', { timeout: 
   async function openInvoice(subject) {
     await run('window.fixturePreviousState=appState');
     await click('open-invoice-manager');
-    await wait(element('invoice-list') + '.textContent.includes(' + JSON.stringify(subject) + ')', 'list');
-    await run('[...document.querySelectorAll("#invoice-list button")].find(b=>b.closest(".invoice-list-item").textContent.includes(' + JSON.stringify(subject) + ')).click()');
+    await wait('[...document.querySelectorAll("#invoice-list [data-invoice-open]")].some(b=>!b.disabled&&b.closest(".invoice-list-item").textContent.includes(' + JSON.stringify(subject) + '))', 'list');
+    await run('[...document.querySelectorAll("#invoice-list [data-invoice-open]")].find(b=>b.closest(".invoice-list-item").textContent.includes(' + JSON.stringify(subject) + ')).click()');
     await wait('appState!==window.fixturePreviousState && appState.meta.subject===' + JSON.stringify(subject), 'opened');
     await run('waitForInvoicePagination()');
   }
@@ -375,7 +375,7 @@ test('QA seal initial value, physical height, and print protection', { timeout: 
     }
   }
   await send('Page.navigate', { url: 'http://127.0.0.1:' + server.address().port + '/invoice/' });
-  await wait('location.pathname==="/invoice/" && typeof appState!=="undefined" && typeof printInvoice==="function"', 'simple web');
+  await wait('location.pathname==="/invoice/" && document.readyState==="complete" && typeof appState!=="undefined" && typeof printInvoice==="function" && typeof isInvoiceImageOperationPending==="function"', 'simple web');
   assert.equal(await run('typeof window.cloudAuthClient'), 'undefined');
   assert.equal(await run(element('cloud-invoice-images')+'.hidden'), true);
   await run('getInvoiceEditMeta().issuerSeal={dataUrl:'+JSON.stringify(old)+'};getInvoiceEditMeta().issuerSealDisplayWidth=56;getInvoiceEditMeta().issuerSealDisplayWidthMm=30;paginateAndRenderInvoice()');

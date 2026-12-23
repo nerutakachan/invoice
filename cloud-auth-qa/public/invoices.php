@@ -170,6 +170,18 @@ function handleQaInvoices(string $method, ?array $hostedConfig): never
     }
 
     try {
+        $action = $_GET['action'] ?? null;
+        if ($action !== null && ($action !== 'delete' || $method !== 'POST' || $id === null)) {
+            qaInvoiceResponse(400, ['error' => '請求書の操作が不正です。']);
+        }
+        $db = qaDatabase($hostedConfig);
+        $db->exec("SET time_zone = '+00:00'");
+        if ($action === 'delete') {
+            $stmt = $db->prepare('DELETE FROM invoice_qa_invoices WHERE account_id = CAST(? AS UNSIGNED) AND id = CAST(? AS UNSIGNED)');
+            $stmt->execute([$accountId, $id]);
+            if ($stmt->rowCount() !== 1) qaInvoiceResponse(404, ['error' => '請求書が見つかりません。']);
+            qaInvoiceResponse(200, ['id' => $id]);
+        }
         if ($method === 'POST') {
             if (strtolower(trim(explode(';', $_SERVER['CONTENT_TYPE'] ?? '', 2)[0])) !== 'application/json') {
                 qaInvoiceResponse(415, ['error' => '請求書データはJSONで送信してください。']);
@@ -182,12 +194,11 @@ function handleQaInvoices(string $method, ?array $hostedConfig): never
             if (strlen($body) > $maxBytes) {
                 qaInvoiceResponse(413, ['error' => '請求書データが保存できるサイズを超えています。']);
             }
-            $db = qaDatabase($hostedConfig);
             if ($id !== null) findQaInvoice($db, $accountId, $id);
             validateQaInvoiceState(json_decode($body, false, 16, JSON_THROW_ON_ERROR), $db, $accountId, $hostedConfig);
             if ($id !== null) {
                 $stmt = $db->prepare(
-                    'UPDATE invoice_qa_invoices SET app_state = ? WHERE account_id = CAST(? AS UNSIGNED) AND id = CAST(? AS UNSIGNED)'
+                    'UPDATE invoice_qa_invoices SET app_state = ?, updated_at = CURRENT_TIMESTAMP(6) WHERE account_id = CAST(? AS UNSIGNED) AND id = CAST(? AS UNSIGNED)'
                 );
                 $stmt->execute([$body, $accountId, $id]);
                 if ($stmt->rowCount() === 0) {
@@ -196,35 +207,51 @@ function handleQaInvoices(string $method, ?array $hostedConfig): never
                 }
                 qaInvoiceResponse(200, ['id' => $id]);
             }
-            $stmt = $db->prepare('INSERT INTO invoice_qa_invoices (account_id, app_state) VALUES (?, ?)');
+            $stmt = $db->prepare('INSERT INTO invoice_qa_invoices (account_id, app_state, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP(6))');
             $stmt->execute([$accountId, $body]);
             qaInvoiceResponse(201, ['id' => $db->lastInsertId()]);
         }
 
         if ($id !== null) {
-            $state = findQaInvoice(qaDatabase($hostedConfig), $accountId, $id);
+            $state = findQaInvoice($db, $accountId, $id);
             qaInvoiceResponse(200, ['appState' => json_decode($state, false, 16, JSON_THROW_ON_ERROR)]);
         }
 
         $before = $_GET['before'] ?? null;
-        if ($before !== null && !qaInvoiceId($before)) {
-            qaInvoiceResponse(400, ['error' => '一覧の位置が不正です。']);
+        if ($before !== null) {
+            if (!is_string($before) || !preg_match('/\A(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{6})\|([1-9][0-9]{0,19})\z/', $before, $cursor) || !qaInvoiceId($cursor[2])) {
+                qaInvoiceResponse(400, ['error' => '一覧の位置が不正です。']);
+            }
+            $date = DateTimeImmutable::createFromFormat('!Y-m-d H:i:s.u', $cursor[1]);
+            if (!$date || $date->format('Y-m-d H:i:s.u') !== $cursor[1]) qaInvoiceResponse(400, ['error' => '一覧の位置が不正です。']);
         }
-        $sql = "SELECT CAST(id AS CHAR) AS id, created_at AS createdAt,
+        $db->exec('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
+        $db->beginTransaction();
+        $count = $db->prepare('SELECT COUNT(*) FROM invoice_qa_invoices WHERE account_id = CAST(? AS UNSIGNED)');
+        $count->execute([$accountId]);
+        $total = (int) $count->fetchColumn();
+        $sql = "SELECT CAST(id AS CHAR) AS id,
+                    DATE_FORMAT(created_at, '%Y-%m-%dT%H:%i:%sZ') AS createdAt,
+                    DATE_FORMAT(updated_at, '%Y-%m-%dT%H:%i:%s.%fZ') AS updatedAt,
+                    DATE_FORMAT(sort_at, '%Y-%m-%d %H:%i:%s.%f') AS sortAt,
                     JSON_UNQUOTE(JSON_EXTRACT(app_state, '$.meta.invoiceNo')) AS invoiceNo,
                     JSON_UNQUOTE(JSON_EXTRACT(app_state, '$.meta.clientName')) AS clientName,
-                    JSON_UNQUOTE(JSON_EXTRACT(app_state, '$.meta.subject')) AS subject
+                    JSON_UNQUOTE(JSON_EXTRACT(app_state, '$.meta.subject')) AS subject,
+                    JSON_UNQUOTE(JSON_EXTRACT(app_state, '$.meta.issueDate')) AS issueDate
                 FROM invoice_qa_invoices WHERE account_id = CAST(? AS UNSIGNED)";
-        $stmt = qaDatabase($hostedConfig)->prepare($sql . ($before === null ? '' : ' AND id < CAST(? AS UNSIGNED)') .
-            ' ORDER BY id DESC LIMIT 51');
-        $stmt->execute($before === null ? [$accountId] : [$accountId, $before]);
+        $stmt = $db->prepare($sql . ($before === null ? '' : ' AND (sort_at < ? OR (sort_at = ? AND id < CAST(? AS UNSIGNED)))') .
+            ' ORDER BY sort_at DESC, invoice_qa_invoices.id DESC LIMIT 51');
+        $stmt->execute($before === null ? [$accountId] : [$accountId, $cursor[1], $cursor[1], $cursor[2]]);
         $invoices = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        $db->commit();
         $nextBefore = null;
         if (count($invoices) > 50) {
             array_pop($invoices);
-            $nextBefore = $invoices[49]['id'];
+            $nextBefore = $invoices[49]['sortAt'] . '|' . $invoices[49]['id'];
         }
-        qaInvoiceResponse(200, ['invoices' => $invoices, 'nextBefore' => $nextBefore]);
+        foreach ($invoices as &$invoice) unset($invoice['sortAt']);
+        unset($invoice);
+        qaInvoiceResponse(200, ['invoices' => $invoices, 'nextBefore' => $nextBefore, 'total' => $total]);
     } catch (InvalidArgumentException $exception) {
         qaInvoiceResponse(422, ['error' => $exception->getMessage()]);
     } catch (JsonException) {

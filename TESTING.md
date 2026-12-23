@@ -643,3 +643,21 @@ Invoke-InvoiceQaTests $qa -Tests @(
 実行: `node --test --test-concurrency=1 cloud-auth-qa/header-layout-headless.cjs cloud-auth-qa/seal-height-headless.cjs test/invoice-images.test.js test/storage-image-ipc.test.js`、HEADER-01/02は表記期待値とフォーカス条件修正後に同ヘッダーファイル単独で最終2件合格。AREAは `node --test --test-name-pattern '別領域の請求書ID|別領域の発行者や口座' test/storage-areas.test.js`。Chrome実行ファイルをINVOICE_QA_CHROMEで指定。
 
 実PHP/MySQLは既存Invoke-InvoiceQA.ps1 Functionsモード、専用一時DB初期化・qa-masters.sql適用後、上記7 browserスクリプトを実行。ログ: ローカル検証環境/runs/qa-20261223-110937-73c7f399/logs/。停止処理完了。最終の共通一覧フォーカス/Esc調整はHEADER-01/02で確認した（PHP検証環境のコピー作成後の変更）。実サーバー、実ウィンドウの手動目視、既知SEAL-02・印影幅初期空白、実機印刷、全体回帰は未実施。
+
+## 基本操作共通化 第3工程（2026-12-23）
+
+基準a71508b。台帳92件（親1件・子6件を含む、末端91件）の増減なし。既存テストの検証範囲を拡張し、移行SQLは別の隔離DB検証として記録する。
+
+| ID | 件数 | 今回の確認範囲 |
+| --- | ---: | --- |
+| QA-01〜04 | 4 | セッション、本人限定削除・他者/未認証/CSRF・不正ID・不存在の拒否、新規/上書き日時、入力不正失敗で日時不変、発行日と全件数。QA-02は専用のINVOICE_QA_MIGRATION_FIXTURE=1で同じ作成日時・未記録更新日時の旧51件を50+1件で取得して数値ID順、重複なし、旧参照JSON取得、削除後件数を確認 |
+| QA-IMG-01〜07 | 7 | 実PHP/DB、画像登録・参照・所属・失敗時の既存画像と請求書保全 |
+| QA-INVOICE-MASTER-WEB-01 | 1 | 実Chrome/PHP/MySQL、共通一覧の全件数、発行日/更新日時、51件取得、削除キャンセル・HTTP失敗模擬・本人削除・編集中IDの解除と履歴保持。更新日時順・画像参照付き削除も対象 |
+| QA-META-EDIT-WEB-01、QA-IMG-WEB-01 | 2 | 実Chrome/PHP/MySQL、編集保護と画像参照保存/読込の回帰 |
+| HEADER-01/02、WEB-01、IMG-INVOICE-01 | 4 | 実Chrome/Electron、共通UIと簡易版制限、保存状態、Electronの既存保存・削除（HEADER-02はIPC模擬）、画像実IPC、帳票/印刷保護回帰 |
+
+隔離SQL検証: 既存常設環境のStart-InvoiceQa/Initialize-InvoiceQaで専用DBを構築し、qa-masters.sqlを適用。空の請求書テーブルを基準コミットの旧qa-invoices.sqlへ置き換え、合成アカウント1件、画像資産2件/画像組1件、発行者・取引先各1件、同一created_atの旧請求書51件（画像参照JSON）を投入。移行SQLを2回適用し、請求書JSONのSHA-256・ID/所属/作成日時、画像ID・ハッシュ・参照、マスターJSONと外部キー一覧が一致、全旧行のupdated_atがNULLであることを確認した。初回API検証は文字列id別名による辞書順並べ替えの不具合を検出、SQLを数値主キーの修飾名へ修正し、同一日時ページ分割を再検証して合格。別の専用新規DBでも同じ旧データ条件で再確認、請求書削除後に旧請求書50、画像資産2・画像組1・発行者1・取引先1を確認。ログ: ローカル検証環境/runs/qa-20261223-130006-27421993/logs/migration-check.txt、同qa-20261223-130223-be9a5fd2/logs/delete-check.txt。実行はMySQL 8.4.13/PHP 8.4.29、MariaDB 10.11.18実機適用は未確認。
+
+関連実行コマンド: `node --test --test-concurrency=1 cloud-auth-qa/header-layout-headless.cjs cloud-auth-qa/seal-height-headless.cjs test/invoice-images.test.js`、必要な個別再実行。PHP/MySQLは専用Invoke-InvoiceQA.ps1 Functionsモード、上記の合成データを使用し `Invoke-InvoiceQaTests $qa -Tests @('qa-flows.cjs','qa-images-flows.cjs','qa-invoice-masters-browser.cjs','qa-meta-edit-browser.cjs','qa-image-browser.cjs')`。初回のWEB-01は一覧再取得時の古い要素と簡易版のロード完了待ち不足を修正後合格。QA-INVOICE-MASTER-WEB-01は削除ボタン追加に対応した取得ボタン限定セレクターで再確認。
+
+最終個別合計18件合格、不合格・スキップ0（再実行を重複計上しない）。QA-INVOICE-MASTER-WEB-01は更新日時順・画像参照付き削除/画像保持を追加後の最終実行でも合格（ログ: ローカル検証環境/runs/qa-20261223-130400-cc469228/logs/qa-invoice-masters-browser.cjs.log）。HEADER-02は既存Electronの一覧から削除し保存用IPCの記録件数が減ることを追加確認し、個別合格。QA-IMG-01〜07・QA-META-EDIT-WEB-01・QA-IMG-WEB-01・IMG-INVOICE-01は初回実行で合格し、後の数値ソート・一覧再取得調整は最終QA-02/QA-INVOICE-MASTER-WEB-01/WEB-01で確認。全体回帰・MariaDB実環境・別端末の同時変更・実機印刷は未確認。検証用PHP/MySQL停止済み。

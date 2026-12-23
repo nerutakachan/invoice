@@ -33,12 +33,12 @@ function browser(initialCookie = '') {
     csrf = /name="csrf" value="([a-f0-9]{64})"/.exec(html)?.[1] ?? '';
     return { status: response.status, html };
   }
-  async function invoices(query = {}, state) {
+  async function invoices(query = {}, state, csrfOverride = csrf) {
     const endpoint = new URL('/invoice-cloud-auth-qa/index.php', url);
     endpoint.search = new URLSearchParams({ mode: 'invoices', ...query });
     const response = await fetch(endpoint, {
       method: state ? 'POST' : 'GET',
-      headers: { Cookie: cookie, 'X-Invoice-CSRF': csrf, ...(state && { 'Content-Type': 'application/json' }) },
+      headers: { Cookie: cookie, 'X-Invoice-CSRF': csrfOverride, ...(state && { 'Content-Type': 'application/json' }) },
       body: state && JSON.stringify(state)
     });
     assert.match(response.headers.get('content-type') ?? '', /^application\/json/);
@@ -99,10 +99,48 @@ test('画像なし請求書を保存・取得でき、別のログインセッ�
   assert.equal((await reloaded.request()).status, 200);
   assert.deepEqual((await reloaded.invoices()).body.invoices.map(invoice => invoice.id), [saved.body.id]);
   assert.deepEqual(await reloaded.invoices({ id: saved.body.id }), { status: 200, body: { appState: state } });
-  assert.deepEqual(await b.invoices(), { status: 200, body: { invoices: [], nextBefore: null } });
+  assert.deepEqual(await b.invoices(), { status: 200, body: { invoices: [], nextBefore: null, total: 0 } });
   assert.equal((await b.invoices({ id: saved.body.id })).status, 404);
   assert.equal((await browser().invoices({ id: saved.body.id })).status, 401);
   assert.equal((await b.invoices({}, { ...state, meta: { ...state.meta, issuerSeal: { dataUrl: 'data:image/png;base64,AA==' } } })).status, 422);
+  const first = (await a.invoices()).body.invoices[0];
+  assert.ok(first.updatedAt && first.createdAt);
+  const revised = { ...state, meta: { ...state.meta, issueDate: '2026-12-23', subject: '更新' } };
+  assert.equal((await a.invoices({id: saved.body.id}, revised)).status, 200);
+  const updated = (await a.invoices()).body.invoices[0];
+  assert.equal(updated.createdAt, first.createdAt);
+  assert.ok(updated.updatedAt > first.updatedAt);
+  assert.equal(updated.issueDate, '2026-12-23');
+  assert.equal((await a.invoices({id: saved.body.id}, {})).status, 422);
+  assert.deepEqual((await a.invoices()).body.invoices[0], updated);
+  const deletion = { id: saved.body.id, action: 'delete' };
+  assert.equal((await b.invoices(deletion, {})).status, 404);
+  assert.equal((await browser().invoices(deletion, {})).status, 401);
+  assert.equal((await a.invoices(deletion, {}, 'invalid')).status, 403);
+  assert.equal((await a.invoices({ action: 'delete', id: '0' }, {})).status, 400);
+  assert.equal((await a.invoices(deletion)).status, 400);
+  assert.equal((await a.invoices()).body.total, 1);
+  assert.equal((await a.invoices(deletion, {})).status, 200);
+  assert.equal((await a.invoices(deletion, {})).status, 404);
+  assert.equal((await a.invoices()).body.total, 0);
+  if (process.env.INVOICE_QA_MIGRATION_FIXTURE === '1') {
+    const legacy = browser();
+    await legacy.request();
+    assert.equal((await legacy.request({email:'migration@example.test',password:'Synthetic-Password-12',action:'login'})).status,303);
+    await legacy.request();
+    const firstPage = (await legacy.invoices()).body;
+    assert.equal(firstPage.total,51);
+    assert.equal(firstPage.invoices.length,50);
+    assert.ok(firstPage.invoices.every(row => row.updatedAt === null));
+    const secondPage = (await legacy.invoices({before:firstPage.nextBefore})).body;
+    const all = [...firstPage.invoices,...secondPage.invoices];
+    assert.equal(new Set(all.map(row=>row.id)).size,51);
+    assert.deepEqual(all.map(row=>BigInt(row.id)),all.map(row=>BigInt(row.id)).sort((a,b)=>a>b?-1:a<b?1:0));
+    const original = (await legacy.invoices({id:all[50].id})).body.appState;
+    assert.equal(original.meta.issuerLogo.versionId,'33333333333333333333333333333333');
+    assert.equal((await legacy.invoices({id:all[50].id,action:'delete'},{})).status,200);
+    assert.equal((await legacy.invoices()).body.total,50);
+  }
 });
 
 test('旧pxと新mmの印影幅を区別して保存・取得し、不正なmmを拒否する', async () => {
