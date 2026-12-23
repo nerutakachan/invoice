@@ -143,7 +143,7 @@ test('事業・個人管理の発行者・口座を実Chrome/PHP/DBで保存す�
   const images = await run(`(async()=>{const c=document.createElement('canvas');c.width=c.height=32;c.getContext('2d').fillRect(0,0,16,16);const blob=await new Promise(r=>c.toBlob(r,'image/png'));const session=cloudAuthClient.getQaSession(),client=createCloudImageClient(cloudAuthClient.imageEndpoint);const original=await client.registerOriginal(session,blob);const logo=await client.register(session,'logo',original,c.toDataURL()),seal=await client.register(session,'seal',original,c.toDataURL());return {logo,seal}})()`);
   await run(`cloudMasters.update('issuers',${JSON.stringify(first)},'1',${JSON.stringify({logo:{versionId:images.logo.versionId},seal:{versionId:images.seal.versionId},sealDisplayWidthMm:21})})`);
   await run(`Object.assign(appState.meta,${JSON.stringify({subject:'保存済み請求書',issuerName:'旧発行者',issuerLogo:images.logo,issuerSeal:images.seal,issuerSealDisplayWidthMm:21,issuerSealDisplayWidth:79})});void 0`);
-  await click('cloud-invoice-save');
+  await click('save-invoice-btn');
   await wait('document.getElementById("cloud-invoice-status").textContent.includes("新規保存しました")','invoice saved');
   const invoiceId = (await api('invoices')).invoices[0].id;
   const invoiceBefore = (await api('invoices',{id:invoiceId})).appState;

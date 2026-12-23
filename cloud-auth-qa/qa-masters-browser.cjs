@@ -83,7 +83,7 @@ test('クラウド管理通信・利用条件・セッション境界を実Chrom
     await wait(`${button('ログイン')}&&!${button('ログイン')}.disabled`, 'login enabled');
     await run(`${button('ログイン')}.click();void 0`);
     await run(`(()=>{const f=${element('cloud-login-form')};f.elements.email.value=${JSON.stringify(account.email)};f.elements.password.value=${JSON.stringify(account.password)};f.requestSubmit()})()`);
-    await wait(`${element('account-menu-button-label')}.textContent===${JSON.stringify(account.name)}&&!${element('cloud-invoice-save')}.hidden`, 'logged in');
+    await wait(`${element('account-menu-button-label')}.textContent===${JSON.stringify(account.name)}&&!${element('save-invoice-btn')}.hidden`, 'logged in');
   }
   async function logout() {
     await click('open-account-menu');
@@ -180,7 +180,7 @@ test('クラウド管理通信・利用条件・セッション境界を実Chrom
   await login(a);
   await wait('canUseCloudMasterData()', 'A ready again');
   await run('appState.meta.subject="期限切れ保留";fault.hold={mode:"invoices",method:"POST"};void 0');
-  await click('cloud-invoice-save');
+  await click('save-invoice-btn');
   await wait('Boolean(fault.held)', 'old save response held');
   await run(`(async()=>{const s=await cloudAuthClient.getSession();await fetch(${JSON.stringify(endpoint.href+'?mode=session')},{method:'POST',body:new URLSearchParams({action:'logout',csrf:s.csrf})});void cloudMasters.reload()})()`);
   await wait('cloudMasters.getState().phase==="unavailable"', 'expired');

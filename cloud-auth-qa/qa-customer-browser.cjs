@@ -146,7 +146,7 @@ test('取引先管理の保存・検索・セッション境界を実Chrome/PHP/
   assert.equal(await run(element('customer-manager-count')+'.textContent'),'101件');
   await run('closeSettingsModal();void 0');
   await run(`Object.assign(appState.meta,{customerId:${JSON.stringify(first.id)},clientName:'保存時の宛先'});void 0`);
-  await click('cloud-invoice-save');
+  await click('save-invoice-btn');
   await wait(element('cloud-invoice-status')+'.textContent.includes("新規保存しました")','invoice saved');
   const invoiceId = (await api('invoices')).invoices[0].id;
   const invoiceBefore = (await api('invoices',{id:invoiceId})).appState;

@@ -2,17 +2,14 @@
 	const endpoint = window.cloudAuthClient?.invoiceEndpoint;
 	if (!endpoint) return;
 
-	const trigger = document.getElementById('open-cloud-invoices');
-	const dialog = document.getElementById('cloud-invoices-dialog');
-	const create = document.getElementById('cloud-invoice-new');
-	const save = document.getElementById('cloud-invoice-save');
+	const trigger = document.getElementById('open-invoice-manager');
+	const dialog = document.getElementById('invoice-manager-backdrop');
+	const save = document.getElementById('save-invoice-btn');
 	const status = document.getElementById('cloud-invoice-status');
-	const listStatus = document.getElementById('cloud-invoice-list-status');
+	const listStatus = document.getElementById('invoice-list-status');
 	const transitionStatus = document.getElementById('cloud-invoice-transition-status');
-	const transitionSave = document.getElementById('invoice-transition-save-btn');
-	const localStatus = document.getElementById('save-status-pill');
-	const list = document.getElementById('cloud-invoice-list');
-	const more = document.getElementById('cloud-invoices-more');
+	const list = document.getElementById('invoice-list');
+	const more = document.getElementById('invoice-list-more');
 	const imageFields = [
 		{ kind: 'logo', key: 'issuerLogo', label: 'ロゴ' },
 		{ kind: 'seal', key: 'issuerSeal', label: '印影' }
@@ -25,6 +22,8 @@
 	let openedCloudInvoice = null;
 	let nextBefore = null;
 	let busy = false;
+	let saving = false;
+	let records = [];
 	const suspendedDrafts = new Map();
 	const draftKey = session => session.accountId ? `account:${session.accountId}` : `session:${session.csrf}`;
 	function hasRecovery() {
@@ -43,6 +42,7 @@
 		applyInvoiceState(draft.state, null);
 		setInvoiceBaseline(draft.baseline);
 		openedCloudInvoice = draft.id ? { id: draft.id, state: appState } : null;
+		refreshInvoiceStatus();
 		syncMetaModalInputsFromState();
 		if (draft.metaEdit) openMetaModal(draft.metaEdit);
 		status.textContent = '保留した請求書を復元しました。';
@@ -74,14 +74,18 @@
 		}
 		sessionContext = current;
 		openedCloudInvoice = null;
+		saving = false;
 		setBusy(false);
-		for (const control of [create, save, trigger, status]) control.hidden = !current;
-		localStatus.hidden = Boolean(current);
-		status.textContent = current ? '検証用クラウド' : '';
+		for (const control of [save, trigger, status]) control.hidden = !current;
+		document.getElementById('storage-save-label').textContent = '保存';
+		document.getElementById('invoice-storage-note').textContent = 'クラウドに保存します。';
+		document.getElementById('invoice-storage-detail').textContent = 'ログイン中の本人の請求書を表示します。';
+		status.textContent = '';
+		refreshInvoiceStatus();
 		transitionStatus.textContent = '';
 		listStatus.textContent = '';
 		clearList();
-		if (dialog.open) dialog.close();
+		if (!dialog.hidden) closeInvoiceManager(true);
 		if (hasRecovery() && !getInvoiceIsDirty()) restoreDraft();
 		notifyRecovery();
 	});
@@ -96,14 +100,16 @@
 	}
 
 	function clearList() {
+		records = [];
 		nextBefore = null;
 		more.hidden = true;
 		list.replaceChildren();
+		document.getElementById('invoice-list-count').textContent = '取得済み 0件';
 	}
 
 	function setBusy(value) {
 		busy = value;
-		for (const button of [create, save, trigger, transitionSave, more, ...list.querySelectorAll('button')]) button.disabled = value;
+		setInvoiceListBusy(value);
 	}
 
 	async function run(operation, message = status) {
@@ -139,12 +145,18 @@
 		}
 		applyInvoiceState(state, null);
 		openedCloudInvoice = { id, state };
+		refreshInvoiceStatus();
 		status.textContent = '請求書を開きました。';
 	}
 
-	function saveInvoice(message = status) {
+	async function saveInvoice(message = status) {
 		if (isInvoiceMetaEditing() || isInvoiceImageOperationPending()) return Promise.resolve(false);
-		return run(async () => {
+		if (busy || !sessionContext) return false;
+		const session = sessionContext;
+		status.textContent = '';
+		saving = true;
+		refreshInvoiceStatus(true);
+		const result = await run(async () => {
 			const session = sessionContext;
 			const state = appState;
 			const baseline = cloneInvoiceState(state);
@@ -165,8 +177,22 @@
 				openedCloudInvoice = { id: saved.id, state };
 				setInvoiceBaseline(baseline);
 			}
-			message.textContent = id ? '上書き保存しました。' : '新規保存しました。';
+			if (!getInvoiceIsDirty()) {
+				message.textContent = id ? '上書き保存しました。' : '新規保存しました。';
+				status.textContent = message.textContent;
+			}
 		}, message);
+		if (session === sessionContext) {
+			saving = false;
+			if (result) {
+				refreshInvoiceStatus();
+				if (!dialog.hidden) await openList();
+			} else {
+				setSaveStatus('保存に失敗しました', false, false);
+				status.textContent = message.textContent;
+			}
+		}
+		return result;
 	}
 
 	function pngByteLength(dataUrl) {
@@ -202,6 +228,30 @@
 	}
 
 	window.cloudInvoiceBoundary = Object.freeze({
+		isAvailable: () => Boolean(sessionContext),
+		isSaving: () => saving,
+		currentId: () => openedCloudInvoice?.state === appState ? openedCloudInvoice.id : null,
+		clearResult: () => { if (!saving) status.textContent = ''; },
+		loadList: openList,
+		loadMore: () => { if (nextBefore) return run(() => loadList(nextBefore), listStatus); },
+		save: saveInvoice,
+		create() {
+			if (busy || !sessionContext) return;
+			requestCloudTransition(() => {
+				applyInvoiceState(createNewInvoiceState(), null);
+				openedCloudInvoice = null;
+				status.textContent = '';
+				refreshInvoiceStatus();
+				closeInvoiceManager();
+			});
+		},
+		open(id) {
+			if (busy || !sessionContext) return;
+			requestCloudTransition(async () => {
+				closeInvoiceManager();
+				return run(() => loadInvoice(id));
+			});
+		},
 		isBusy: () => busy || Boolean(activeCropContext?.confirming),
 		requestLogout: transition => requestCloudTransition(transition),
 		hasRecovery,
@@ -220,44 +270,18 @@
 		const { invoices, nextBefore: cursor } = await request(before ? { before } : {});
 		cloud.assertQaSession(session);
 		if (!before) clearList();
-		for (const invoice of invoices) {
-			const row = document.createElement('div');
-			row.className = 'invoice-list-item';
-			const title = document.createElement('span');
-			title.textContent = [invoice.invoiceNo, invoice.clientName, invoice.subject].filter(Boolean).join(' ・ ') || '無題の請求書';
-			const open = document.createElement('button');
-			open.type = 'button';
-			open.className = 'btn btn-secondary';
-			open.textContent = '開く';
-			open.setAttribute('aria-label', title.textContent + 'を開く');
-			open.disabled = busy;
-			open.addEventListener('click', () => {
-				dialog.close();
-				requestCloudTransition(() => run(() => loadInvoice(invoice.id)));
-			});
-			row.append(title, open);
-			list.append(row);
-		}
-		if (!before && !invoices.length) list.textContent = '保存済みの請求書はありません。';
+		const known = new Set(records.map(record => record.id));
+		records.push(...invoices.filter(record => !known.has(record.id)));
+		renderInvoiceList(records, true);
+		setInvoiceListBusy(busy);
 		nextBefore = cursor;
 		more.hidden = !cursor;
 	}
 
-	trigger.addEventListener('click', () => {
-		if (document.body.inert || document.querySelector('.modal-backdrop:not([hidden]), dialog[open]')) return;
+	function openList() {
+		if (busy || !sessionContext) return;
 		clearList();
-		dialog.showModal();
-		void run(() => loadList(), listStatus);
-	});
-	dialog.addEventListener('cancel', event => { if (busy) event.preventDefault(); });
-	dialog.querySelector('form').addEventListener('submit', event => { if (busy) event.preventDefault(); });
-	more.addEventListener('click', () => void run(() => loadList(nextBefore), listStatus));
-	save.addEventListener('click', () => void saveInvoice());
-	create.addEventListener('click', () => {
-		requestCloudTransition(() => {
-			applyInvoiceState(createNewInvoiceState(), null);
-			openedCloudInvoice = null;
-			status.textContent = '新規の請求書です。';
-		});
-	});
+		listStatus.hidden = false;
+		return run(() => loadList(), listStatus);
+	}
 })();

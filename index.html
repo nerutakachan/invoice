@@ -25,10 +25,7 @@
             <p class="app-subtitle">請求書プレビュー ／ 作業入力パネル</p>
           </div>
           <div class="header-actions">
-            <button type="button" id="cloud-invoice-new" class="btn btn-secondary" hidden>新規作成</button>
-            <button type="button" id="cloud-invoice-save" class="btn btn-primary" hidden>保存</button>
-            <button type="button" id="open-cloud-invoices" class="btn btn-secondary" aria-haspopup="dialog" aria-controls="cloud-invoices-dialog" hidden>開く</button>
-            <button type="button" class="btn btn-secondary" onclick="openInvoiceManager()" aria-haspopup="dialog" data-saved-data-visible hidden>
+            <button type="button" id="open-invoice-manager" class="btn btn-secondary" onclick="openInvoiceManager()" aria-haspopup="dialog" data-saved-data-visible hidden>
               <i data-lucide="files" aria-hidden="true"></i>
               <span>請求書一覧</span>
             </button>
@@ -733,19 +730,6 @@
     </div>
   </dialog>
 
-  <dialog id="cloud-invoices-dialog" class="modal-dialog no-print" aria-labelledby="cloud-invoices-title">
-    <div class="modal-header">
-      <h2 id="cloud-invoices-title" class="modal-title">クラウドの請求書を開く</h2>
-      <form method="dialog"><button class="btn btn-secondary">閉じる</button></form>
-    </div>
-    <div class="modal-body">
-      <p id="cloud-invoice-list-status" role="status"></p>
-      <h3>保存済み請求書</h3>
-      <div id="cloud-invoice-list" class="invoice-list"></div>
-      <button type="button" id="cloud-invoices-more" class="btn btn-secondary" hidden>さらに表示</button>
-    </div>
-  </dialog>
-
   <dialog id="account-menu-dialog" class="modal-dialog no-print" aria-labelledby="account-menu-title">
     <div class="modal-header">
       <div class="modal-title-wrap">
@@ -896,11 +880,13 @@
         <div class="invoice-manager-toolbar">
           <span>保存済み請求書 <strong id="invoice-list-count">0件</strong></span>
           <div class="invoice-manager-toolbar-actions">
-            <button type="button" class="btn btn-secondary btn-sm" onclick="saveCurrentInvoice()">現在の請求書を保存</button>
+            <button type="button" id="invoice-manager-save-btn" class="btn btn-secondary btn-sm" onclick="saveCurrentInvoice()">現在の請求書を保存</button>
             <button type="button" id="invoice-new-btn" class="btn btn-primary btn-sm" onclick="createNewInvoice()">新規作成</button>
           </div>
         </div>
+        <p id="invoice-list-status" role="status" hidden></p>
         <div id="invoice-list" class="invoice-list" aria-live="polite"></div>
+        <button type="button" id="invoice-list-more" class="btn btn-secondary" onclick="loadMoreInvoices()" hidden>さらに表示</button>
       </div>
     </section>
   </div>

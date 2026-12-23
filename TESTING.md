@@ -627,3 +627,19 @@ Invoke-InvoiceQaTests $qa -Tests @(
 メインPC環境: Windows 11 Home 10.0.26300、Node 26.14.0、Electron 45.6.1、Chrome 159.0.8154.108、PHP 8.4.29、MySQL 8.4.13。既存常設環境・合成データ・専用一時DBを使用、検証用PHP/MySQL停止済み。HEADER-02は `node --test --test-name-pattern 'Electron header' cloud-auth-qa/header-layout-headless.cjs`。PHP/MySQL関連は既存Invoke-InvoiceQA.ps1のFunctionsモードで専用DB初期化・qa-masters.sql適用後、上のサブPC節の10スクリプトを実行した。
 
 根拠: C:/Users/takas/AppData/Local/InvoiceQA/integration-7-5-main-20261222-205226/RESULT.md（個別ログ、qa-tests、exit-codes.txt、qa-log-location.txt）。実環境の利用者報告とChatGPTのHTTP比較70件一致はPROGRESS.mdに記録し、自動テスト合格数へ含めない。PHP4件ソース照合と実機印刷は未確認。今後の共通化に必要な検証はROADMAP.mdの詳細設計参照。
+
+## 基本操作共通化 第2工程（2026-12-23）
+
+基準dddcb5a。既存台帳92件（親1件・子6件を含む、末端91件）に増減なし。以下の関連14件の最終個別結果は全件合格。全体回帰は第7工程で実施する。
+
+| ID | 件数 | 今回の確認内容 |
+| --- | ---: | --- |
+| HEADER-01/02 | 2 | 実Chrome/Electronの共通ヘッダー、A4印刷を含む名称/順序、利用権限、共通一覧、開閉・フォーカス（Web）、新規・保存・読込（Electron）、保存中の操作抑止・編集後の未保存・失敗時の成功案内解除、1440/560/360px。認証・保存・HTTP/IPCは既存の模擬応答 |
+| WEB-01 | 1 | 共通一覧への変更に合わせた既存画像参照・保存/上書き・再読込・画像取得/保存失敗時の編集保持と印刷保護（実Chrome・模擬API） |
+| IMG-INVOICE-01、IMG-02 | 2 | 実Electron・IPC/SQLiteの画像登録/請求書保存/再読込・履歴・容量・バックアップ回帰 |
+| AREA-08/09 | 2 | ローカルの別領域請求書・発行者・口座・削除・新規登録の所属・スナップショット（模擬レンダラー） |
+| QA-IMG-WEB-01、QA-MASTER-WEB-01、QA-ISSUER-WEB-01、QA-ISSUER-IMG-WEB-01、QA-CUSTOMER-WEB-01、QA-INVOICE-MASTER-WEB-01、QA-META-EDIT-WEB-01 | 7 | 実Chrome/PHP/MySQL。共通操作入口へ変更、既存画像・マスター・本人境界・編集保護の回帰。QA-INVOICE-MASTER-WEB-01で本人の合成請求書51件を作成し50件＋1件のページ取得・取得済み件数・重複なし・未取得日時・削除なしを確認。保存失敗に対する状態表示の検査を追加 |
+
+実行: `node --test --test-concurrency=1 cloud-auth-qa/header-layout-headless.cjs cloud-auth-qa/seal-height-headless.cjs test/invoice-images.test.js test/storage-image-ipc.test.js`、HEADER-01/02は表記期待値とフォーカス条件修正後に同ヘッダーファイル単独で最終2件合格。AREAは `node --test --test-name-pattern '別領域の請求書ID|別領域の発行者や口座' test/storage-areas.test.js`。Chrome実行ファイルをINVOICE_QA_CHROMEで指定。
+
+実PHP/MySQLは既存Invoke-InvoiceQA.ps1 Functionsモード、専用一時DB初期化・qa-masters.sql適用後、上記7 browserスクリプトを実行。ログ: ローカル検証環境/runs/qa-20261223-110937-73c7f399/logs/。停止処理完了。最終の共通一覧フォーカス/Esc調整はHEADER-01/02で確認した（PHP検証環境のコピー作成後の変更）。実サーバー、実ウィンドウの手動目視、既知SEAL-02・印影幅初期空白、実機印刷、全体回帰は未実施。

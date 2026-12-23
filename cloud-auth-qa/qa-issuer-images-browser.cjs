@@ -218,7 +218,7 @@ test('発行者マスターの画像操作・参照履歴・セッション境�
   // A historical invoice uses the old immutable refs. Its snapshot survives later master changes/deletion.
   const historical = await run(`(async()=>{const c=createCloudImageClient(cloudAuthClient.imageEndpoint),s=cloudAuthClient.getQaSession();return {logo:await c.restore(s,${JSON.stringify(logo)},'logo'),seal:await c.restore(s,${JSON.stringify(seal)},'seal')}})()`);
   await run(`Object.assign(appState.meta,${JSON.stringify({subject:'画像履歴',issuerLogo:historical.logo,issuerSeal:historical.seal,issuerSealDisplayWidthMm:21,issuerSealDisplayWidth:79})});void 0`);
-  await click('cloud-invoice-save');
+  await click('save-invoice-btn');
   await wait('document.getElementById("cloud-invoice-status").textContent.includes("新規保存しました")','historical saved');
   const invoiceId=(await api('invoices')).invoices[0].id;
   const snapshot=(await api('invoices',{id:invoiceId})).appState;

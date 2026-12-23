@@ -61,8 +61,10 @@ test('実ChromeとPHP/DBで画像参照を新規保存・再読込・再切り�
   // Synthetic credentials are used only in the dedicated browser profile.
   await run('(()=>{const f=document.getElementById("cloud-login-form");f.elements.email.value=' + JSON.stringify(email) +
     ';f.elements.password.value=' + JSON.stringify(password) + ';f.requestSubmit()})()');
-  await wait('!'+element('cloud-invoice-save')+'.hidden&&'+element('account-menu-button-label')+'.textContent==="合成画像ブラウザー"', 'logged in');
-  await click('cloud-invoice-new');
+  await wait('!'+element('save-invoice-btn')+'.hidden&&'+element('account-menu-button-label')+'.textContent==="合成画像ブラウザー"', 'logged in');
+  await click('open-invoice-manager');
+  await wait('!document.getElementById(\"invoice-new-btn\").disabled','invoice list ready');
+  await click('invoice-new-btn');
   await run('appState.meta.subject="実PHP画像参照"');
   await click('open-meta-modal-btn');
   await click('meta-tab-issuer');
@@ -80,7 +82,7 @@ test('実ChromeとPHP/DBで画像参照を新規保存・再読込・再切り�
   await click('meta-tab-bank');await click('meta-tab-issuer');
   assert.equal(await run('document.querySelectorAll("#cloud-invoice-images .company-image-preview img").length'),2);
   await run('saveAndCloseMetaModal()');
-  await click('cloud-invoice-save');
+  await click('save-invoice-btn');
   await wait(element('cloud-invoice-status')+'.textContent.includes("新規保存しました")', 'saved');
   async function api(mode, params = {}) {
     return run('(async()=>{const s=await cloudAuthClient.getSession();const u=new URL('+JSON.stringify(endpoint.href)+
@@ -96,10 +98,10 @@ test('実ChromeとPHP/DBで画像参照を新規保存・再読込・再切り�
   assert.equal(original.width, 1000);
   await run('window.fixtureBeforeReload=true');
   await send('Page.reload');
-  await wait('typeof appState!=="undefined"&&!window.fixtureBeforeReload&&!'+element('cloud-invoice-save')+'.hidden', 'reloaded session');
-  await click('open-cloud-invoices');
-  await wait(element('cloud-invoice-list')+'.textContent.includes("実PHP画像参照")', 'list');
-  await run('document.querySelector("#cloud-invoice-list button").click()');
+  await wait('typeof appState!=="undefined"&&!window.fixtureBeforeReload&&!'+element('save-invoice-btn')+'.hidden', 'reloaded session');
+  await click('open-invoice-manager');
+  await wait(element('invoice-list')+'.textContent.includes("実PHP画像参照")', 'list');
+  await run('document.querySelector("#invoice-list button").click()');
   await wait('appState.meta.subject==="実PHP画像参照"', 'loaded');
   assert.deepEqual(await run('({logo:getInvoiceEditMeta().issuerLogo,seal:getInvoiceEditMeta().issuerSeal})'), initialImages);
   await wait('Boolean(document.querySelector("#paper-frame .doc-issuer-logo")&&document.querySelector("#paper-frame .doc-issuer-seal"))', 'preview');
@@ -126,7 +128,7 @@ test('実ChromeとPHP/DBで画像参照を新規保存・再読込・再切り�
   await wait('getInvoiceEditMeta().issuerSealDisplayWidthMm===15', 'width changed');
   assert.equal(await run('getInvoiceEditMeta().issuerSeal.versionId'), newRef);
   await run('saveAndCloseMetaModal()');
-  await click('cloud-invoice-save');
+  await click('save-invoice-btn');
   await wait(element('cloud-invoice-status')+'.textContent.includes("上書き保存しました")', 'overwritten');
   assert.equal((await api('invoices')).invoices.length, 1);
   const updated = (await api('invoices', { id })).appState;

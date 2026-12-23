@@ -50,18 +50,19 @@ async function saveStateNow() {
 }
 
 function refreshInvoiceStatus(isSaving) {
-	if (!canUseSavedData()) {
+	const cloud = cloudInvoiceAccess();
+	if (!canUseSavedData() && !cloud) {
 		setSaveStatus(`簡易モード`, false, false);
 		return;
 	}
-	const destination = storagePersistenceMode === `memory` ? `メモリ内` : `ローカル`;
-	if (isSaving) {
+	const destination = cloud ? `クラウド` : storagePersistenceMode === `memory` ? `メモリ内` : `ローカル`;
+	if (isSaving || cloud?.isSaving()) {
 		setSaveStatus(`${destination}に保存中…`, false, true);
 		return;
 	}
 	if (getInvoiceIsDirty()) {
 		setSaveStatus(`${destination}・未保存の変更あり`, false, false);
-	} else if (currentInvoiceId) {
+	} else if (cloud ? cloud.currentId() : currentInvoiceId) {
 		setSaveStatus(`${destination}に保存済み`, true, false);
 	} else {
 		setSaveStatus(`${destination}・新規（未保存）`, false, false);
@@ -70,7 +71,21 @@ function refreshInvoiceStatus(isSaving) {
 
 function noteInvoiceStateChanged() {
 	invoiceUserSettings.showBundleBadgePreview = Boolean(appState.showBundleBadgePreview);
+	if (getInvoiceIsDirty()) cloudInvoiceAccess()?.clearResult();
 	refreshInvoiceStatus(invoiceSaveInProgress);
+}
+
+function cloudInvoiceAccess() {
+	const boundary = window.cloudInvoiceBoundary;
+	return boundary?.isAvailable() ? boundary : null;
+}
+
+function setInvoiceListBusy(busy) {
+	for (const id of ['open-invoice-manager', 'save-invoice-btn', 'invoice-new-btn', 'invoice-manager-save-btn', 'invoice-list-more', 'invoice-transition-save-btn']) {
+		const button = document.getElementById(id);
+		if (button) button.disabled = busy;
+	}
+	for (const button of document.querySelectorAll('#invoice-list button, #invoice-manager-backdrop .modal-close-btn')) button.disabled = busy;
 }
 
 function clearInvoiceTransientUI() {
@@ -139,18 +154,27 @@ function handleResetClick(btn) {
 }
 
 function openInvoiceManager() {
-	if (!canUseSavedData()) return;
+	const cloud = cloudInvoiceAccess();
+	if ((!canUseSavedData() && !cloud) || invoiceSaveInProgress || cloud?.isBusy()) return;
+	if (document.body.inert || document.querySelector('.modal-backdrop:not([hidden]), dialog[open]')) return;
 	const backdrop = document.getElementById(`invoice-manager-backdrop`);
 	if (!backdrop) return;
 	invoiceModalReturnFocus = document.activeElement;
-	renderInvoiceList();
 	backdrop.hidden = false;
 	refreshIcons();
 	const firstButton = document.getElementById(`invoice-new-btn`);
-	if (firstButton) firstButton.focus();
+	if (cloud) {
+		void cloud.loadList().then(() => {
+			if (!backdrop.hidden && cloudInvoiceAccess() === cloud && !cloud.isBusy()) firstButton?.focus();
+		});
+	} else {
+		renderInvoiceList();
+		firstButton?.focus();
+	}
 }
 
-function closeInvoiceManager() {
+function closeInvoiceManager(force = false) {
+	if (!force && (invoiceSaveInProgress || cloudInvoiceAccess()?.isBusy())) return;
 	const backdrop = document.getElementById(`invoice-manager-backdrop`);
 	if (backdrop) backdrop.hidden = true;
 	if (invoiceModalReturnFocus && typeof invoiceModalReturnFocus.focus === `function`) invoiceModalReturnFocus.focus();
@@ -166,42 +190,51 @@ function formatInvoiceUpdatedAt(value) {
 	return new Intl.DateTimeFormat(`ja-JP`, { year: `numeric`, month: `2-digit`, day: `2-digit`, hour: `2-digit`, minute: `2-digit` }).format(date);
 }
 
-function renderInvoiceList() {
+function renderInvoiceList(records = listInvoiceRecords(), cloud = false) {
 	const list = document.getElementById(`invoice-list`);
 	const count = document.getElementById(`invoice-list-count`);
 	if (!list) return;
-	const records = listInvoiceRecords();
-	if (count) count.textContent = `${records.length}件`;
+	if (count) count.textContent = cloud ? `取得済み ${records.length}件` : `${records.length}件`;
 	if (!records.length) {
-		list.innerHTML = `<div class="invoice-list-empty">保存済みの請求書はありません。<br>「新規作成」から作成し、「保存」で${storagePersistenceMode === `memory` ? `この画面内に登録` : `登録`}できます。</div>`;
+		list.innerHTML = `<div class="invoice-list-empty">保存済みの請求書はありません。<br>「新規作成」から作成し、「保存」で${!cloud && storagePersistenceMode === `memory` ? `この画面内に登録` : `登録`}できます。</div>`;
 		return;
 	}
 	list.innerHTML = records.map(function (record) {
-		const meta = record.appState.meta || {};
+		const meta = cloud ? record : record.appState.meta || {};
 		const invoiceNo = meta.invoiceNo ? `請求書番号 ${escapeHtml(meta.invoiceNo)}` : `請求書番号未入力`;
 		const client = meta.clientName ? escapeHtml(meta.clientName) : `宛先未入力`;
 		const subject = meta.subject ? escapeHtml(meta.subject) : `件名未入力`;
-		const issueDate = meta.issueDate ? escapeHtml(meta.issueDate) : `発行日未入力`;
-		const currentClass = record.id === currentInvoiceId ? ` is-current` : ``;
+		const issueDate = cloud ? `発行日未取得` : meta.issueDate ? escapeHtml(meta.issueDate) : `発行日未入力`;
+		const currentClass = record.id === (cloud ? cloudInvoiceAccess()?.currentId() : currentInvoiceId) ? ` is-current` : ``;
+		const title = escapeHtml([meta.invoiceNo, meta.clientName, meta.subject].filter(Boolean).join(' ・ ') || '無題の請求書');
 		return `<article class="invoice-list-item${currentClass}">
 			<div class="invoice-list-item-main">
 				<div class="invoice-list-item-title">${invoiceNo} <span>${client}</span></div>
 				<div class="invoice-list-item-subtitle">${subject} ・ ${issueDate}</div>
-				<div class="invoice-list-item-updated">更新：${formatInvoiceUpdatedAt(record.updatedAt)}</div>
+				<div class="invoice-list-item-updated">更新：${cloud ? `未取得` : formatInvoiceUpdatedAt(record.updatedAt)}</div>
 			</div>
 			<div class="invoice-list-item-actions">
-				<button type="button" class="btn btn-primary btn-sm" onclick="openInvoiceRecord('${record.id}')">開く</button>
-				<button type="button" class="btn btn-ghost btn-sm" onclick="deleteInvoiceRecordFromList('${record.id}')">削除</button>
+				<button type="button" class="btn btn-primary btn-sm" aria-label="${title}を開く" data-invoice-open="${escapeHtml(record.id)}">開く</button>
+				${cloud ? '' : `<button type="button" class="btn btn-ghost btn-sm" data-invoice-delete="${escapeHtml(record.id)}">削除</button>`}
 			</div>
 		</article>`;
 	}).join(``);
+	for (const button of list.querySelectorAll?.('[data-invoice-open]') || []) button.addEventListener('click', () => openInvoiceRecord(button.dataset.invoiceOpen));
+	for (const button of list.querySelectorAll?.('[data-invoice-delete]') || []) button.addEventListener('click', () => deleteInvoiceRecordFromList(button.dataset.invoiceDelete));
+}
+
+function loadMoreInvoices() {
+	return cloudInvoiceAccess()?.loadMore();
 }
 
 async function saveCurrentInvoice() {
 	if (typeof isInvoiceImageOperationPending === 'function' && isInvoiceImageOperationPending()) return false;
 	if (typeof isInvoiceMetaEditing === 'function' && isInvoiceMetaEditing()) return false;
+	const cloud = cloudInvoiceAccess();
+	if (cloud) return cloud.save();
 	if (!canUseSavedData() || invoiceSaveInProgress || storageSaveInProgress || issuerStorageHasChanges()) return false;
 	invoiceSaveInProgress = true;
+	setInvoiceListBusy(true);
 	const targetId = currentInvoiceId;
 	const stateSnapshot = cloneInvoiceState(appState);
 	refreshInvoiceStatus(true);
@@ -218,13 +251,20 @@ async function saveCurrentInvoice() {
 	} catch (error) {
 		restoreStorageCollection(invoiceRecords, previous);
 		invoiceSaveInProgress = false;
+		setInvoiceListBusy(false);
 		setSaveStatus(`保存に失敗しました`, false, false);
+		const status = document.getElementById('storage-startup-status');
+		if (status?.textContent === '管理用フォルダに保存しました。') {
+			status.textContent = '';
+			status.hidden = true;
+		}
 		if (storagePersistenceMode !== `memory`) window.alert(error.message);
 		return false;
 	}
 	currentInvoiceId = record.id;
 	setInvoiceBaseline(stateSnapshot);
 	invoiceSaveInProgress = false;
+	setInvoiceListBusy(false);
 	renderInvoiceList();
 	refreshInvoiceStatus();
 	return true;
@@ -271,6 +311,9 @@ async function saveAndContinueInvoiceTransition() {
 }
 
 function createNewInvoice() {
+	const cloud = cloudInvoiceAccess();
+	if (cloud) return cloud.create();
+	if (!canUseSavedData()) return;
 	requestInvoiceTransition(function () {
 		applyInvoiceState(createNewInvoiceState(), null);
 		closeInvoiceManager();
@@ -278,6 +321,8 @@ function createNewInvoice() {
 }
 
 function openInvoiceRecord(id) {
+	const cloud = cloudInvoiceAccess();
+	if (cloud) return cloud.open(id);
 	if (!canUseSavedData()) return;
 	if (id === currentInvoiceId) {
 		closeInvoiceManager();
@@ -327,3 +372,10 @@ function deleteInvoiceRecordFromList(id) {
 }
 
 document.addEventListener(`DOMContentLoaded`, initializeInvoiceUI);
+document.addEventListener('keydown', event => {
+	if (event.key !== 'Escape' || !cloudInvoiceAccess()) return;
+	if (!document.getElementById('invoice-manager-backdrop')?.hidden && document.getElementById('invoice-transition-backdrop')?.hidden) {
+		event.preventDefault();
+		closeInvoiceManager();
+	}
+});

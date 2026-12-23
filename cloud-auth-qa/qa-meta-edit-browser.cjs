@@ -96,7 +96,7 @@ test('請求先編集用コピーとアカウント別プレビュー設定を�
   await waitPreview('リアルタイム試験');
   assert.deepEqual(await committed(),original);
   assert.equal(await run('getInvoiceIsDirty()'),false);
-  await click('cloud-invoice-save');
+  await click('save-invoice-btn');
   await run('printInvoice();void 0');
   assert.equal(await run('printCalls'),0);
   assert.equal(await run('requestInvoiceTransition(()=>{throw Error("transition executed")})'),false);
@@ -137,15 +137,15 @@ test('請求先編集用コピーとアカウント別プレビュー設定を�
   await run('saveAndCloseMetaModal();void 0');
   assert.deepEqual(await committed(),completeDraft);
   await waitPreview('確定時試験');assert.equal((await committed()).clientName,'確定時試験');
-  await click('cloud-invoice-save');
+  await click('save-invoice-btn');
   await wait(element('cloud-invoice-status')+'.textContent.includes("新規保存しました")','saved');
   const saved=await committed();
   await run('window.metaPreviousPage=true;void 0');await send('Page.reload');
   await wait('!window.metaPreviousPage&&document.readyState==="complete"&&typeof getMetaPreviewMode==="function"&&getMetaPreviewMode()==="confirmed"&&canUseCloudMasterData()','setting reload');
   await dialogs();
-  await click('open-cloud-invoices');
-  await wait('document.querySelector("#cloud-invoice-list button")','list');
-  await run('document.querySelector("#cloud-invoice-list button").click()');
+  await click('open-invoice-manager');
+  await wait('document.querySelector("#invoice-list button")','list');
+  await run('document.querySelector("#invoice-list button").click()');
   await wait(element('cloud-invoice-status')+'.textContent==="請求書を開きました。"','load invoice');
   assert.deepEqual(await committed(),saved);
   await click('open-meta-modal-btn');
@@ -238,7 +238,7 @@ test('請求先編集用コピーとアカウント別プレビュー設定を�
   await run('closeMetaModal();void 0');
   await run('window.confirm=()=>true;void 0');
   // The invoice is already dirty; the existing transition confirmation is required on logout.
-  await click('cloud-invoice-save');
+  await click('save-invoice-btn');
   await wait(element('cloud-invoice-status')+'.textContent.includes("上書き保存しました")','updated invoice');
   await logout();await login(b);
   assert.equal((await state()).data.customers.length,0);

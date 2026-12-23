@@ -180,6 +180,7 @@ test('Chrome header displays QA login/logout, cloud save and simple mode without
     await resize(1440);
   }
   await open('/invoice/');
+  assert.equal(await run('document.getElementById("open-invoice-manager").hidden && document.getElementById("save-invoice-btn").hidden'), true);
   assert.equal(await run('!canUseSavedData() && !canUseCloudMasterData() && !canUseIssuerSettings() && document.getElementById("settings-tab-company").disabled'), true);
   for (const width of [1440, 560, 360]) {
     await resize(width);
@@ -217,9 +218,10 @@ test('Chrome header displays QA login/logout, cloud save and simple mode without
     await run('document.getElementById("open-account-menu").click()');
     await wait('[...document.querySelectorAll("#account-menu-items button")].some(b => b.textContent === "ログイン" && !b.disabled)', 'QA login enabled');
     await run('[...document.querySelectorAll("#account-menu-items button")].find(b=>b.textContent==="ログイン").click();const f=document.getElementById("cloud-login-form");f.elements.email.value="fixture@example.test";f.elements.password.value="synthetic";f.requestSubmit();void 0');
-    await wait('document.getElementById("header-account-status").textContent === "ログイン済み" && document.getElementById("save-status-pill").hidden', 'QA login');
-    await run('document.getElementById("cloud-invoice-save").click()');
+    await wait('document.getElementById("header-account-status").textContent === "ログイン済み" && !document.getElementById("save-status-pill").hidden && !document.getElementById("save-invoice-btn").hidden', 'QA login');
+    await run('document.getElementById("save-invoice-btn").click()');
     await wait('document.getElementById("cloud-invoice-status").textContent.includes("保存")', 'QA save result');
+    assert.equal(await run('document.getElementById("save-status-pill").classList.contains("is-saved")'), true);
   }
   async function logout() {
     await run('document.getElementById("open-account-menu").click();[...document.querySelectorAll("#account-menu-items button")].find(b=>b.textContent==="ログアウト").click()');
@@ -236,6 +238,25 @@ test('Chrome header displays QA login/logout, cloud save and simple mode without
   }
   await open(qaPath);
   await loginAndSave();
+  assert.deepEqual(await run('[...document.querySelectorAll(".header-actions > button:not([hidden])")].map(b=>b.textContent.trim())'), ['請求書一覧','保存','CSV','リセット','A4印刷']);
+  assert.equal(await run('document.querySelectorAll("#cloud-invoices-dialog,#cloud-invoice-new,#cloud-invoice-save,#open-cloud-invoices").length'), 0);
+  await run('document.getElementById("open-invoice-manager").focus();document.getElementById("open-invoice-manager").click()');
+  await wait('!document.getElementById("invoice-manager-backdrop").hidden&&!document.getElementById("invoice-new-btn").disabled','shared list');
+  assert.match(await run('document.getElementById("invoice-list-count").textContent'), /取得済み/);
+  await wait('document.activeElement.id === "invoice-new-btn"','shared list focus');
+  await run('document.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape"}));void 0');
+  assert.equal(await run('document.getElementById("invoice-manager-backdrop").hidden && document.activeElement.id === "open-invoice-manager"'),true);
+  await run('document.getElementById("open-invoice-manager").click()');
+  await wait('!document.getElementById("invoice-new-btn").disabled','shared list reopened');
+  await run('document.getElementById("invoice-new-btn").click()');
+  assert.match(await run('document.getElementById("save-status-pill").textContent'), /未保存/);
+  await run('appState.meta.subject="共通一覧から新規作成";noteInvoiceStateChanged();void 0');
+  assert.equal(await run('window.pendingSave=saveCurrentInvoice(); document.getElementById("save-status-pill").classList.contains("is-saving")&&document.getElementById("save-invoice-btn").disabled&&document.getElementById("open-invoice-manager").disabled'), true);
+  assert.equal(await run('pendingSave'), true);
+  await run('appState.meta.subject="編集後";noteInvoiceStateChanged();void 0');
+  assert.equal(await run('document.getElementById("save-status-pill").classList.contains("is-saved")'), false);
+  assert.equal(await run('document.getElementById("cloud-invoice-status").textContent'), '');
+  assert.equal(await run('saveCurrentInvoice()'), true);
   for (const width of [1440, 560, 360]) {
     await resize(width);
     const geometry = await run('(' + headerGeometry.toString() + ')()');
@@ -290,6 +311,7 @@ test('Electron header displays purchase and local save updates with responsive c
       await shot('after-electron-unlicensed-1440');
       await run('fixturePurchase();void 0');
       await wait('!document.getElementById("header-license-status").hidden && canUseSavedData() && !document.body.inert');
+      assert.deepEqual(await run('[...document.querySelectorAll(".header-actions > button:not([hidden])")].map(b=>b.textContent.trim())'), ['請求書一覧','保存','CSV','リセット','A4印刷']);
       assert.equal(await run('!canUseCloudMasterData() && canUseIssuerSettings() && !document.getElementById("settings-tab-company").disabled'),true);
       assert.match(await run('document.getElementById("storage-startup-status").textContent'),/まだありません/);
       await run('appState.meta.subject="合成確認";noteInvoiceStateChanged();void 0');
@@ -297,9 +319,17 @@ test('Electron header displays purchase and local save updates with responsive c
       assert.equal(await run('saveCurrentInvoice()'),true);
       assert.match(await run('document.getElementById("save-status-pill").textContent'),/保存済み/);
       assert.match(await run('document.getElementById("storage-startup-status").textContent'),/保存しました/);
+      await run('document.getElementById("open-invoice-manager").click()');
+      assert.equal(await run('!document.getElementById("invoice-manager-backdrop").hidden && !!document.querySelector("#invoice-list .is-current [data-invoice-delete]")'), true);
+      await run('document.getElementById("invoice-new-btn").click();void 0');
+      assert.match(await run('document.getElementById("save-status-pill").textContent'),/未保存/);
+      await run('document.getElementById("open-invoice-manager").click();document.querySelector("#invoice-list [data-invoice-open]").click();void 0');
+      assert.equal(await run('appState.meta.subject'), '合成確認');
+      assert.equal(await run('document.getElementById("invoice-manager-backdrop").hidden'), true);
       assert.equal(await run('document.getElementById("header-account-status").textContent'), '未ログイン');
       assert.equal(await run('fixtureFailSave();appState.meta.subject="合成再確認";noteInvoiceStateChanged();saveCurrentInvoice()'),false);
       assert.equal(await run('document.getElementById("save-status-pill").textContent'),'保存に失敗しました');
+      assert.equal(await run('document.getElementById("storage-startup-status").hidden || !document.getElementById("storage-startup-status").textContent.includes("保存しました")'),true);
       await shot('after-electron-save-error-1440');
       await run('appState.meta.subject="合成確認";noteInvoiceStateChanged();saveCurrentInvoice()');
       const results=[];

@@ -140,9 +140,9 @@ test('QA seal initial value, physical height, and print protection', { timeout: 
   const getImage = (w, h, white = false) => run('(' + syntheticPng.toString() + ')(' + w + ',' + h + ',' + white + ')');
   async function openInvoice(subject) {
     await run('window.fixturePreviousState=appState');
-    await click('open-cloud-invoices');
-    await wait(element('cloud-invoice-list') + '.textContent.includes(' + JSON.stringify(subject) + ')', 'list');
-    await run('[...document.querySelectorAll("#cloud-invoice-list button")].find(b=>b.closest(".invoice-list-item").textContent.includes(' + JSON.stringify(subject) + ')).click()');
+    await click('open-invoice-manager');
+    await wait(element('invoice-list') + '.textContent.includes(' + JSON.stringify(subject) + ')', 'list');
+    await run('[...document.querySelectorAll("#invoice-list button")].find(b=>b.closest(".invoice-list-item").textContent.includes(' + JSON.stringify(subject) + ')).click()');
     await wait('appState!==window.fixturePreviousState && appState.meta.subject===' + JSON.stringify(subject), 'opened');
     await run('waitForInvoicePagination()');
   }
@@ -169,7 +169,7 @@ test('QA seal initial value, physical height, and print protection', { timeout: 
   await send('Network.enable');
   await send('Network.setBlockedURLs', { urls: ['https://*/*'] });
   await send('Page.navigate', { url: 'http://127.0.0.1:' + server.address().port + prefix + 'app/' });
-  await wait('typeof appState!=="undefined"&&!'+element('open-cloud-invoices')+'.hidden', 'QA');
+  await wait('typeof appState!=="undefined"&&!'+element('open-invoice-manager')+'.hidden', 'QA');
   await openInvoice('Empty legacy'); await openMeta();
   assert.equal(await value(), '21'); assert.equal(await remembered(), null);
   await setWidth(30); await crop(1200, 1200, 'accept');
@@ -187,7 +187,7 @@ test('QA seal initial value, physical height, and print protection', { timeout: 
   await closeMeta(); assert.equal(await remembered(), '30');
   await run('window.fixtureBeforeReload=true');
   await send('Page.reload');
-  await wait('typeof appState!=="undefined"&&!window.fixtureBeforeReload&&!'+element('open-cloud-invoices')+'.hidden', 'reload');
+  await wait('typeof appState!=="undefined"&&!window.fixtureBeforeReload&&!'+element('open-invoice-manager')+'.hidden', 'reload');
   await openInvoice('Empty legacy'); await openMeta();
   assert.equal(await value(), '30');
   await closeMeta(); await openInvoice('Empty mm'); await openMeta();
@@ -264,7 +264,9 @@ test('QA seal initial value, physical height, and print protection', { timeout: 
   }
   // Exercise the browser's reference transport with a synthetic image API.
   await run('setInvoiceBaseline()');
-  await click('cloud-invoice-new');
+  await click('open-invoice-manager');
+  await wait('!document.getElementById(\"invoice-new-btn\").disabled','invoice list ready');
+  await click('invoice-new-btn');
   await run('appState.meta.subject="Reference fixture"');
   await openMeta();
   await setWidth(21);
@@ -292,7 +294,7 @@ test('QA seal initial value, physical height, and print protection', { timeout: 
   assert.equal(await run('getInvoiceEditMeta().issuerSeal.versionId'), firstRef);
   await run('saveAndCloseMetaModal()');
   const oldCount = records.size;
-  await click('cloud-invoice-save');
+  await click('save-invoice-btn');
   await wait(element('cloud-invoice-status')+'.textContent.includes("新規保存しました")', 'reference save');
   assert.equal(records.size, oldCount + 1);
   const [savedId, snapshot] = [...records].find(([, record]) => record.meta.subject === 'Reference fixture');
@@ -300,7 +302,7 @@ test('QA seal initial value, physical height, and print protection', { timeout: 
   assert.deepEqual(snapshot.meta.issuerLogo, { versionId: logoRef });
   await run('window.fixtureBeforeReload=true');
   await send('Page.reload');
-  await wait('typeof appState!=="undefined"&&!window.fixtureBeforeReload&&!'+element('open-cloud-invoices')+'.hidden', 'reference reload');
+  await wait('typeof appState!=="undefined"&&!window.fixtureBeforeReload&&!'+element('open-invoice-manager')+'.hidden', 'reference reload');
   await openInvoice('Reference fixture');
   assert.equal(await run('getInvoiceEditMeta().issuerSeal.dataUrl'), firstData);
   assert.equal(await run('getInvoiceEditMeta().issuerLogo.dataUrl'), logoData);
@@ -318,22 +320,22 @@ test('QA seal initial value, physical height, and print protection', { timeout: 
   assert.equal(server.versions.get(newRef).original.id, firstVersion.original.id);
   await run('saveAndCloseMetaModal()');
   server.fail = 'save';
-  await click('cloud-invoice-save');
+  await click('save-invoice-btn');
   await wait(element('cloud-invoice-status')+'.textContent.includes("合成保存失敗")', 'reference save failure');
   assert.equal(await run('getInvoiceEditMeta().issuerSeal.versionId'), newRef);
   assert.equal(await run('getInvoiceIsDirty()'), true);
   assert.deepEqual(records.get(savedId).meta.issuerSeal, { versionId: firstRef });
   server.fail = null;
-  await click('cloud-invoice-save');
+  await click('save-invoice-btn');
   await wait(element('cloud-invoice-status')+'.textContent.includes("上書き保存しました")', 'reference overwrite');
   assert.equal(records.size, oldCount + 1);
   assert.deepEqual(records.get(savedId).meta.issuerSeal, { versionId: newRef });
   assert.ok(server.versions.has(firstRef));
   // A failed image retrieval must leave the current invoice intact.
   server.fail = 'content';
-  await click('open-cloud-invoices');
-  await wait(element('cloud-invoice-list')+'.textContent.includes("Reference fixture")', 'reference list');
-  await run('[...document.querySelectorAll("#cloud-invoice-list button")].find(b=>b.closest(".invoice-list-item").textContent.includes("Reference fixture")).click()');
+  await click('open-invoice-manager');
+  await wait(element('invoice-list')+'.textContent.includes("Reference fixture")', 'reference list');
+  await run('[...document.querySelectorAll("#invoice-list button")].find(b=>b.closest(".invoice-list-item").textContent.includes("Reference fixture")).click()');
   await wait(element('cloud-invoice-status')+'.textContent.includes("合成画像通信失敗")', 'reference read failure');
   assert.equal(await run('getInvoiceEditMeta().issuerSeal.versionId'), newRef);
   server.fail = null;

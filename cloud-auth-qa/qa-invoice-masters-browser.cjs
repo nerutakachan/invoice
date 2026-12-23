@@ -80,9 +80,9 @@ test('請求書へのクラウドマスター適用とスナップショット�
     await wait(`${element('header-account-status')}.textContent==="未ログイン"`,'logged out');
   }
   async function openInvoice(subject) {
-    await click('open-cloud-invoices');
-    await wait(`[...document.querySelectorAll('#cloud-invoice-list button')].some(b=>b.getAttribute('aria-label').includes(${JSON.stringify(subject)}))`,'invoice listed');
-    await run(`[...document.querySelectorAll('#cloud-invoice-list button')].find(b=>b.getAttribute('aria-label').includes(${JSON.stringify(subject)})).click()`);
+    await click('open-invoice-manager');
+    await wait(`[...document.querySelectorAll('#invoice-list button')].some(b=>b.getAttribute('aria-label').includes(${JSON.stringify(subject)}))`,'invoice listed');
+    await run(`[...document.querySelectorAll('#invoice-list button')].find(b=>b.getAttribute('aria-label').includes(${JSON.stringify(subject)})).click()`);
     await wait(`${element('cloud-invoice-status')}.textContent==="請求書を開きました。"`,'invoice opened');
   }
   const newSaved = () => wait(element('cloud-invoice-status')+'.textContent.includes("新規保存しました")','new save');
@@ -144,7 +144,7 @@ test('請求書へのクラウドマスター適用とスナップショット�
   await field('meta-client-name','個別編集の宛先');await field('meta-issuer-name','個別編集の発行者');await field('meta-subject','画像参照請求書');
   assert.deepEqual(await run('structuredClone(appState.meta)'), committedBeforeSelection);
   await run('saveAndCloseMetaModal();void 0');
-  await click('cloud-invoice-save');await newSaved();
+  await click('save-invoice-btn');await newSaved();
   const saved=(await api('invoices')).invoices.find(i=>i.subject==='画像参照請求書');
   const original=(await api('invoices',{id:saved.id})).appState;
   assert.deepEqual(original.meta.issuerLogo,{versionId:logo.versionId});assert.deepEqual(original.meta.issuerSeal,{versionId:seal.versionId});
@@ -163,11 +163,13 @@ test('請求書へのクラウドマスター適用とスナップショット�
   assert.equal(ref1.original.id,ref2.original.id);
   assert.equal((await api('masters',{resource:'issuers',id:issuer1})).record.seal.versionId,seal.versionId);
   await run('saveAndCloseMetaModal();void 0');
-  await run('masterFault.save=true;void 0');await click('cloud-invoice-save');
+  await run('masterFault.save=true;void 0');await click('save-invoice-btn');
   await wait(element('cloud-invoice-status')+'.textContent.includes("合成通信失敗")','save failure');
+  assert.equal(await run('document.getElementById("save-status-pill").textContent'),'保存に失敗しました');
+  assert.equal(await run('document.getElementById("save-status-pill").classList.contains("is-saved")'),false);
   assert.equal((await meta()).issuerSeal.versionId,recrop);
   assert.deepEqual((await api('invoices',{id:saved.id})).appState,original);
-  await run('masterFault.save=false;void 0');await click('cloud-invoice-save');await updated();
+  await run('masterFault.save=false;void 0');await click('save-invoice-btn');await updated();
   const overwritten=(await api('invoices',{id:saved.id})).appState;
   assert.equal(overwritten.meta.issuerSeal.versionId,recrop);assert.equal((await api('invoices')).invoices.length,2);
   const issuerRec=(await state()).data.issuers.find(i=>i.id===issuer1);
@@ -200,4 +202,18 @@ test('請求書へのクラウドマスター適用とスナップショット�
   assert.equal((await meta()).issuerSourceId,'');assert.equal((await meta()).customerId,'');
   await run('saveAndCloseMetaModal();void 0');
   assert.equal(await run(`cloudAuthClient.qaRequest(cloudAuthClient.getQaSession(),cloudAuthClient.imageEndpoint,{action:'version',id:${JSON.stringify(seal.versionId)}}).then(()=>false,e=>e.status===404)`),true);
+  // Use the second account's real API to populate more than one page.
+  await run(`(async()=>{const c=cloudAuthClient,s=c.getQaSession();for(let i=0;i<51;i++){const invoice=cloneInvoiceState(createNewInvoiceState());invoice.meta.subject='ページ確認 '+i;await c.qaRequest(s,c.invoiceEndpoint,{},JSON.stringify(invoice),'application/json')}})()`);
+  await click('open-invoice-manager');
+  await wait('document.querySelectorAll("#invoice-list [data-invoice-open]").length===50&&!document.getElementById("invoice-list-more").disabled','first page');
+  assert.equal(await run('document.getElementById("invoice-list-count").textContent'),'取得済み 50件');
+  assert.equal(await run('document.querySelectorAll("#invoice-list [data-invoice-delete]").length'),0);
+  await click('invoice-list-more');
+  await wait('document.querySelectorAll("#invoice-list [data-invoice-open]").length===51&&document.getElementById("invoice-list-more").hidden','second page');
+  assert.equal(await run('new Set([...document.querySelectorAll("#invoice-list [data-invoice-open]")].map(b=>b.dataset.invoiceOpen)).size'),51);
+  assert.equal(await run('document.getElementById("invoice-list-count").textContent'),'取得済み 51件');
+  assert.equal(await run('document.querySelector("#invoice-list .invoice-list-item-updated").textContent'),'更新：未取得');
+  await click('invoice-new-btn');
+  if (await run('!document.getElementById("invoice-transition-backdrop").hidden')) await click('invoice-transition-discard-btn');
+  assert.equal(await run('document.getElementById("invoice-manager-backdrop").hidden'),true);
 });
