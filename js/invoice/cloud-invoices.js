@@ -64,7 +64,7 @@
 					id: openedCloudInvoice?.state === appState ? openedCloudInvoice.id : null });
 				suspendedDrafts.set(key, drafts);
 			}
-			cancelInvoiceTransition();
+			cancelInvoiceTransition(true);
 			selectedIssuerId = null;
 			selectedCustomerId = null;
 			editingCustomerId = null;
@@ -229,6 +229,17 @@
 		});
 	}
 
+	function startInvoice(makeState) {
+		if (busy || !sessionContext) return;
+		return requestCloudTransition(() => {
+			applyInvoiceState(makeState(), null);
+			openedCloudInvoice = null;
+			status.textContent = '';
+			refreshInvoiceStatus();
+			if (!dialog.hidden) closeInvoiceManager();
+		});
+	}
+
 	window.cloudInvoiceBoundary = Object.freeze({
 		isAvailable: () => Boolean(sessionContext),
 		isSaving: () => saving,
@@ -267,16 +278,8 @@
 		loadList: openList,
 		loadMore: () => { if (nextBefore) return run(() => loadList(nextBefore), listStatus); },
 		save: saveInvoice,
-		create() {
-			if (busy || !sessionContext) return;
-			requestCloudTransition(() => {
-				applyInvoiceState(createNewInvoiceState(), null);
-				openedCloudInvoice = null;
-				status.textContent = '';
-				refreshInvoiceStatus();
-				closeInvoiceManager();
-			});
-		},
+		create: () => startInvoice(createNewInvoiceState),
+		reset: () => startInvoice(createFreshState),
 		open(id) {
 			if (busy || !sessionContext) return;
 			requestCloudTransition(async () => {

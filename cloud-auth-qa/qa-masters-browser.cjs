@@ -70,6 +70,7 @@ test('クラウド管理通信・利用条件・セッション境界を実Chrom
         return new Response(JSON.stringify({error:'合成CSRF不一致'}),{status:403,headers:{'Content-Type':'application/json'}});
       }
       if(mode==='masters'&&fault.failMasters) return new Response(JSON.stringify({error:'合成管理通信失敗'}),{status:503,headers:{'Content-Type':'application/json'}});
+      if(mode==='invoices'&&options.method==='POST'&&fault.offline) throw new TypeError('合成オフライン');
       if(mode==='invoices'&&options.method==='POST'&&fault.failSave) return new Response(JSON.stringify({error:'合成保存失敗'}),{status:503,headers:{'Content-Type':'application/json'}});
       const hold=fault.hold && mode===fault.hold.mode && (!fault.hold.resource||url.searchParams.get('resource')===fault.hold.resource) && (!fault.hold.method||options.method===fault.hold.method);
       if(hold) fault.hold=null;
@@ -176,11 +177,85 @@ test('クラウド管理通信・利用条件・セッション境界を実Chrom
   await wait(`${element('header-account-status')}.textContent==="未ログイン"`, 'logged out after discard');
   assert.equal(await run('appState.meta.subject'), '');
 
-  // Server-side expiry while an invoice POST is in flight; its late response may not affect B.
+  // Exercise the real two-click reset and the same transition dialog as new/open/logout.
   await login(a);
   await wait('canUseCloudMasterData()', 'A ready again');
+  const reset = async () => {
+    await click('reset-btn');
+    assert.equal(await run(element('reset-btn')+'.dataset.armed'), 'true');
+    await click('reset-btn');
+  };
+  const confirmOpen = '!' + element('invoice-transition-backdrop') + '.hidden';
+  const initial = await run('JSON.stringify(cloneInvoiceState(createFreshState()))');
+  await reset();
+  assert.equal(await run(confirmOpen),false);
+  assert.equal(await run('JSON.stringify(cloneInvoiceState(appState))'),initial);
+  await run('appState.meta.subject="リセット前";noteInvoiceStateChanged();void 0');
+  await reset();
+  assert.equal(await run(confirmOpen + '&&!document.getElementById("invoice-transition-save-btn").hidden'),true);
+  await run('document.querySelector("#invoice-transition-backdrop .btn-ghost").click()');
+  assert.equal(await run('appState.meta.subject'), 'リセット前');
+  await reset();
+  await click('invoice-transition-discard-btn');
+  assert.equal(await run('JSON.stringify(cloneInvoiceState(appState))'),initial);
+  await run('appState.meta.subject="新規リセット保護";noteInvoiceStateChanged();fault.failSave=true;void 0');
+  await reset();
+  await click('invoice-transition-save-btn');
+  await wait(element('cloud-invoice-transition-status')+'.textContent.includes("合成保存失敗")','reset save failed');
+  assert.equal(await run(confirmOpen+'&&getInvoiceIsDirty()&&appState.meta.subject==="新規リセット保護"'),true);
+  await run('fault.failSave=false;fault.offline=true;void 0');
+  await click('invoice-transition-save-btn');
+  await wait(element('cloud-invoice-transition-status')+'.textContent.includes("合成オフライン")','reset network failure');
+  assert.equal(await run(confirmOpen+'&&getInvoiceIsDirty()&&appState.meta.subject==="新規リセット保護"'),true);
+  await run('fault.offline=false;fault.hold={mode:"invoices",method:"POST"};void 0');
+  await click('invoice-transition-save-btn');
+  await wait('Boolean(fault.held)','transition waiting for save');
+  await run('saveAndContinueInvoiceTransition();discardAndContinueInvoiceTransition();createNewInvoice();document.getElementById("reset-btn").click();void 0');
+  assert.equal(await run(confirmOpen+'&&appState.meta.subject==="新規リセット保護"&&document.getElementById("invoice-transition-discard-btn").disabled'),true);
+  await run('fault.held();fault.held=null;void 0');
+  await wait('!pendingInvoiceTransition&&!cloudInvoiceBoundary.isBusy()','saved then reset');
+  assert.equal(await run('JSON.stringify(cloneInvoiceState(appState))'),initial);
+  assert.equal(await run('cloudInvoiceBoundary.currentId()'),null);
+  const savedList = () => run('cloudAuthClient.qaRequest(cloudAuthClient.getQaSession(),cloudAuthClient.invoiceEndpoint)');
+  const saved = (await savedList()).invoices.filter(row=>row.subject==='新規リセット保護');
+  assert.equal(saved.length,1);
+  await click('open-invoice-manager');
+  await wait('!!document.querySelector("#invoice-list [data-invoice-open]")&&!cloudInvoiceBoundary.isBusy()','reset list');
+  await run(`[...document.querySelectorAll('#invoice-list [data-invoice-open]')].find(b=>b.dataset.invoiceOpen===${JSON.stringify(saved[0].id)}).click()`);
+  await wait('appState.meta.subject==="新規リセット保護"','load after reset');
+  // Cancelling each pending switch must keep both the draft and the original overwrite target.
+  await run('appState.meta.subject="切替保留";noteInvoiceStateChanged();window.confirm=()=>true;void 0');
+  await click('open-invoice-manager');
+  await wait('!!document.querySelector("#invoice-list .is-current [data-invoice-delete]")&&!cloudInvoiceBoundary.isBusy()','current row');
+  for (const control of ['#invoice-new-btn','#invoice-list .is-current [data-invoice-delete]','#invoice-list .invoice-list-item:not(.is-current) [data-invoice-open]']) {
+    await run(`document.querySelector(${JSON.stringify(control)}).click();void 0`);
+    await wait(confirmOpen, 'dirty confirmation for '+control);
+    await run('document.querySelector("#invoice-transition-backdrop .btn-ghost").click();void 0');
+    assert.equal(await run('appState.meta.subject'),'切替保留');
+    assert.equal(await run('cloudInvoiceBoundary.currentId()'),saved[0].id);
+  }
+  await run('closeInvoiceManager();fault.hold={mode:"invoices",method:"POST"};void 0');
+  await reset();
+  await click('invoice-transition-save-btn');
+  await wait('Boolean(fault.held)','overwrite awaiting response');
+  await run('appState.meta.subject="遅延中の追加入力";noteInvoiceStateChanged();fault.held();fault.held=null;void 0');
+  await wait('!cloudInvoiceBoundary.isBusy()&&!pendingInvoiceTransition.saving','hold newer changes');
+  assert.equal(await run(confirmOpen+'&&getInvoiceIsDirty()&&appState.meta.subject==="遅延中の追加入力"'),true);
+  await run('document.querySelector("#invoice-transition-backdrop .btn-ghost").click();void 0');
+  await run('appState.meta.subject="上書きリセット保護";noteInvoiceStateChanged();void 0');
+  await reset();
+  await click('invoice-transition-save-btn');
+  await wait('!pendingInvoiceTransition&&!cloudInvoiceBoundary.isBusy()','overwrite then reset');
+  assert.equal((await savedList()).invoices.find(row=>row.id===saved[0].id).subject,'上書きリセット保護');
+  assert.equal(await run('JSON.stringify(cloneInvoiceState(appState))'),initial);
+  await click('open-invoice-manager');
+  await wait('!cloudInvoiceBoundary.isBusy()','new from list');
+  await click('invoice-new-btn');
+  assert.equal(await run('appState.items.length'),0);
+  // Expire during save-and-reset. Its late response may not affect B.
   await run('appState.meta.subject="期限切れ保留";fault.hold={mode:"invoices",method:"POST"};void 0');
-  await click('save-invoice-btn');
+  await reset();
+  await click('invoice-transition-save-btn');
   await wait('Boolean(fault.held)', 'old save response held');
   await run(`(async()=>{const s=await cloudAuthClient.getSession();await fetch(${JSON.stringify(endpoint.href+'?mode=session')},{method:'POST',body:new URLSearchParams({action:'logout',csrf:s.csrf})});void cloudMasters.reload()})()`);
   await wait('cloudMasters.getState().phase==="unavailable"', 'expired');
@@ -188,6 +263,7 @@ test('クラウド管理通信・利用条件・セッション境界を実Chrom
   await run('fault.failLoginOnce=true;void 0');
   await login(b);
   await wait('canUseCloudMasterData()', 'B after expiry');
+  assert.equal(await run('pendingInvoiceTransition===null&&document.getElementById("invoice-transition-backdrop").hidden&&!document.getElementById("invoice-transition-discard-btn").disabled'),true);
   await run('fault.held();fault.held=null;void 0');
   await new Promise(resolve => setTimeout(resolve, 150));
   assert.equal(await run('appState.meta.subject'), '');

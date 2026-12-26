@@ -661,3 +661,19 @@ Invoke-InvoiceQaTests $qa -Tests @(
 関連実行コマンド: `node --test --test-concurrency=1 cloud-auth-qa/header-layout-headless.cjs cloud-auth-qa/seal-height-headless.cjs test/invoice-images.test.js`、必要な個別再実行。PHP/MySQLは専用Invoke-InvoiceQA.ps1 Functionsモード、上記の合成データを使用し `Invoke-InvoiceQaTests $qa -Tests @('qa-flows.cjs','qa-images-flows.cjs','qa-invoice-masters-browser.cjs','qa-meta-edit-browser.cjs','qa-image-browser.cjs')`。初回のWEB-01は一覧再取得時の古い要素と簡易版のロード完了待ち不足を修正後合格。QA-INVOICE-MASTER-WEB-01は削除ボタン追加に対応した取得ボタン限定セレクターで再確認。
 
 最終個別合計18件合格、不合格・スキップ0（再実行を重複計上しない）。QA-INVOICE-MASTER-WEB-01は更新日時順・画像参照付き削除/画像保持を追加後の最終実行でも合格（ログ: ローカル検証環境/runs/qa-20261223-130400-cc469228/logs/qa-invoice-masters-browser.cjs.log）。HEADER-02は既存Electronの一覧から削除し保存用IPCの記録件数が減ることを追加確認し、個別合格。QA-IMG-01〜07・QA-META-EDIT-WEB-01・QA-IMG-WEB-01・IMG-INVOICE-01は初回実行で合格し、後の数値ソート・一覧再取得調整は最終QA-02/QA-INVOICE-MASTER-WEB-01/WEB-01で確認。全体回帰・MariaDB実環境・別端末の同時変更・実機印刷は未確認。検証用PHP/MySQL停止済み。
+
+## 基本操作共通化 第4工程：リセット・未保存編集保護（2026-12-26）
+
+基準5f6e5f9、専用一時プロファイル・合成データで関連5件を選択。既存3件の検査を拡張し、台帳の件数は92件（末端91件）のまま。最終個別結果は合格5件、不合格・スキップ0件。再実行は重複計上しない。
+
+| ID | 実行環境・方法 | 確認結果 |
+| --- | --- | --- |
+| HEADER-01 | 実Chromeヘッドレス、既存HTTP模擬環境 | Web簡易版はリセット確認時に保存非表示、取消で確定済み入力を維持、破棄で初期サンプルへ。保存・一覧の制限を維持。合格 |
+| HEADER-02 | 実Electronレンダラー、認証・保存のIPC応答は模擬 | 未変更の初期化、キャンセル、破棄、保存失敗時の編集保持、再試行成功後の保存先記録とID解除、既存一覧の保存/削除。合格 |
+| QA-MASTER-WEB-01 | 実Chrome・ローカルPHP/MySQL。HTTP 503、fetch例外、応答保留をテスト側で注入 | 実ボタン2回、初期状態比較、取消/破棄、新規・上書き後の保存レコード照合、失敗後の再試行、多重操作防止、遅延中の追加入力保持、新規・読込・編集中削除の取消とID保持、ログアウト保護。保存中に専用セッションを失効させ、別人への遅延応答拒否と本人再ログイン時の下書き復元。合格 |
+| QA-INVOICE-MASTER-WEB-01 | 実Chrome・ローカルPHP/MySQL | 新規・再読込・削除・失敗時保持、スナップショット保護の回帰。合格 |
+| QA-META-EDIT-WEB-01 | 実Chrome・ローカルPHP/MySQL | モーダルの未適用編集・遷移抑止、プレビュー設定、セッション別保護の回帰。合格 |
+
+実行は `node --test --test-concurrency=1 cloud-auth-qa/header-layout-headless.cjs`。実PHP/MySQLは既存のローカル検証環境で `Invoke-InvoiceQA.ps1 -Action Functions`、Start-InvoiceQa → Initialize-InvoiceQa → 専用一時DBへqa-masters.sql → `Invoke-InvoiceQaTests $qa -Tests @('qa-masters-browser.cjs','qa-invoice-masters-browser.cjs','qa-meta-edit-browser.cjs')`、finallyでStop-InvoiceQa。ChromeはINVOICE_QA_CHROMEで指定。検証ログはローカル検証環境/runs/qa-20261226-112234-b5b9a781/logs/。QA-MASTER-WEB-01に切替取消と通信待ち追加入力、通信切断模擬を順次追加し個別合格（同qa-20261226-112602-f219f275、qa-20261226-112734-92982e81のlogs/）。検証用プロセス停止済み。
+
+端末の実データ、実サーバー、マウスによる手動目視、実ネットワーク遮断、実ストレージ障害、全体回帰は未実施。第7工程の全体回帰は別承認。

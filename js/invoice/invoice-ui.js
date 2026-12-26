@@ -121,7 +121,8 @@ function applyInvoiceState(state, invoiceId) {
 		Inline Reset
 ================================ */
 function handleResetClick(btn) {
-	if (!btn) return;
+	const cloud = cloudInvoiceAccess();
+	if (!btn || pendingInvoiceTransition || invoiceSaveInProgress || cloud?.isBusy()) return;
 	const labelSpan = btn.querySelector(`span`);
 	if (btn.dataset.armed !== `true`) {
 		btn.dataset.armed = `true`;
@@ -141,6 +142,7 @@ function handleResetClick(btn) {
 	btn.classList.remove(`btn-danger-armed`);
 	if (labelSpan) labelSpan.textContent = `初期データに戻す`;
 
+	if (cloud) return cloud.reset();
 	if (typeof requestInvoiceTransition === `function` && typeof applyInvoiceState === `function`) {
 		requestInvoiceTransition(function () {
 			applyInvoiceState(createFreshState(), null);
@@ -273,7 +275,7 @@ async function saveCurrentInvoice() {
 function requestInvoiceTransition(transition, save = null) {
 	if (typeof isInvoiceImageOperationPending === 'function' && isInvoiceImageOperationPending()) return false;
 	if (typeof isInvoiceMetaEditing === 'function' && isInvoiceMetaEditing()) return false;
-	if (invoiceSaveInProgress) return false;
+	if (invoiceSaveInProgress || pendingInvoiceTransition || cloudInvoiceAccess()?.isBusy()) return false;
 	if (!getInvoiceIsDirty()) {
 		transition();
 		return true;
@@ -289,13 +291,20 @@ function requestInvoiceTransition(transition, save = null) {
 	return true;
 }
 
-function cancelInvoiceTransition() {
+function setInvoiceTransitionSaving(value) {
+	for (const button of document.querySelectorAll('#invoice-transition-backdrop button')) button.disabled = value;
+}
+
+function cancelInvoiceTransition(force = false) {
+	if (pendingInvoiceTransition?.saving && !force) return;
+	if (pendingInvoiceTransition?.saving) setInvoiceTransitionSaving(false);
 	pendingInvoiceTransition = null;
 	const backdrop = document.getElementById(`invoice-transition-backdrop`);
 	if (backdrop) backdrop.hidden = true;
 }
 
 function discardAndContinueInvoiceTransition() {
+	if (pendingInvoiceTransition?.saving) return;
 	const transition = pendingInvoiceTransition?.transition;
 	cancelInvoiceTransition();
 	return transition?.();
@@ -303,9 +312,17 @@ function discardAndContinueInvoiceTransition() {
 
 async function saveAndContinueInvoiceTransition() {
 	const pending = pendingInvoiceTransition;
-	if (!pending || invoiceSaveInProgress) return;
-	const saved = await pending.save();
-	if (!saved || pendingInvoiceTransition !== pending) return;
+	if (!pending || pending.saving || invoiceSaveInProgress || cloudInvoiceAccess()?.isBusy()) return;
+	pending.saving = true;
+	setInvoiceTransitionSaving(true);
+	try {
+		if (!await pending.save() || pendingInvoiceTransition !== pending || getInvoiceIsDirty()) return;
+	} finally {
+		if (pendingInvoiceTransition === pending) {
+			pending.saving = false;
+			setInvoiceTransitionSaving(false);
+		}
+	}
 	cancelInvoiceTransition();
 	return pending.transition();
 }

@@ -212,6 +212,12 @@ test('Chrome header displays QA login/logout, cloud save and simple mode without
   assert.equal(await run('JSON.stringify(appState.meta)===simpleBefore&&!document.getElementById("paper-frame").textContent.includes("簡易版の確定")'),true);
   await run('document.getElementById("meta-client-name").value="簡易版の確定";document.getElementById("meta-tab-bank").click();saveAndCloseMetaModal();void 0');
   assert.equal(await run('appState.meta.clientName'), '簡易版の確定');
+  await run('document.getElementById("reset-btn").click();document.getElementById("reset-btn").click();void 0');
+  assert.equal(await run('!document.getElementById("invoice-transition-backdrop").hidden&&document.getElementById("invoice-transition-save-btn").hidden'),true);
+  await run('document.querySelector("#invoice-transition-backdrop .btn-ghost").click()');
+  assert.equal(await run('appState.meta.clientName'), '簡易版の確定');
+  await run('document.getElementById("reset-btn").click();document.getElementById("reset-btn").click();document.getElementById("invoice-transition-discard-btn").click();void 0');
+  assert.equal(await run('JSON.stringify(cloneInvoiceState(appState))===JSON.stringify(cloneInvoiceState(createFreshState()))&&!canUseSavedData()'),true);
   await resize(1440);
   const qaPath = '/invoice-cloud-auth-qa/app/';
   async function loginAndSave() {
@@ -373,6 +379,20 @@ test('Electron header displays purchase and local save updates with responsive c
       await run('document.querySelector("#invoice-list [data-invoice-delete]").click();void 0');
       await wait('!storageSaveInProgress&&listInvoiceRecords().length==='+String(localCount-1));
       assert.equal(await run('fixtureLastSave.invoices.length'),localCount-1);
+      await run('closeInvoiceManager();window.resetTwice=()=>{const btn=document.getElementById("reset-btn");btn.click();btn.click()};setInvoiceBaseline();resetTwice();void 0');
+      assert.equal(await run('document.getElementById("invoice-transition-backdrop").hidden&&JSON.stringify(cloneInvoiceState(appState))===JSON.stringify(cloneInvoiceState(createFreshState()))'),true);
+      await run('appState.meta.subject="編集中の合成データ";noteInvoiceStateChanged();resetTwice();void 0');
+      assert.equal(await run('!document.getElementById("invoice-transition-save-btn").hidden&&!document.getElementById("invoice-transition-backdrop").hidden'),true);
+      await run('document.querySelector("#invoice-transition-backdrop .btn-ghost").click();void 0');
+      assert.equal(await run('appState.meta.subject'), '編集中の合成データ');
+      await run('resetTwice();document.getElementById("invoice-transition-discard-btn").click();void 0');
+      assert.equal(await run('JSON.stringify(cloneInvoiceState(appState))===JSON.stringify(cloneInvoiceState(createFreshState()))'),true);
+      await run('appState.meta.subject="失敗時に保持";noteInvoiceStateChanged();fixtureFailSave();resetTwice();document.getElementById("invoice-transition-save-btn").click();void 0');
+      await wait('!invoiceSaveInProgress&&!document.getElementById("invoice-transition-save-btn").disabled');
+      assert.equal(await run('getInvoiceIsDirty()&&appState.meta.subject==="失敗時に保持"&&!document.getElementById("invoice-transition-backdrop").hidden'),true);
+      await run('document.getElementById("invoice-transition-save-btn").click();void 0');
+      await wait('!pendingInvoiceTransition&&!invoiceSaveInProgress');
+      assert.equal(await run('fixtureLastSave.invoices.some(i=>i.appState.meta.subject==="失敗時に保持")&&currentInvoiceId===null&&!getInvoiceIsDirty()'),true);
       console.log('RESULT:'+JSON.stringify(results));app.exit(0);
     }).catch(error=>{console.error(error);app.exit(1);});
   `);
