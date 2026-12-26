@@ -16,7 +16,7 @@ const QA_MASTER_ISSUER_FIELDS = [
     'address' => 1024, 'phone' => 64, 'email' => 254, 'invoiceNumber' => 64,
 ];
 const QA_MASTER_BANK_FIELDS = [
-    'name' => 255, 'bankName' => 255, 'branchName' => 255, 'accountType' => 255,
+    'name' => 255, 'bankName' => 255, 'bankType' => 32, 'branchName' => 255, 'accountType' => 255,
     'accountNumber' => 64, 'accountHolder' => 255,
 ];
 const QA_MASTER_CUSTOMER_FIELDS = [
@@ -217,7 +217,14 @@ function qaMasterBankSave(PDO $db, string $accountId, string $issuerId, mixed $b
         if (isset($seen[$id])) qaMasterFail(422, '振込先IDが重複しています。');
         $seen[$id] = true;
         $previous = isset($existing[$id]) ? (object) $existing[$id] : null;
-        $json = qaMasterJson(qaMasterProfile($bank, QA_MASTER_BANK_FIELDS, $previous));
+        $fields = QA_MASTER_BANK_FIELDS;
+        // Old clients omit bankType. Keep both existing values and legacy absence intact.
+        if (!property_exists($bank, 'bankType') && !isset($previous->bankType)) unset($fields['bankType']);
+        $profile = qaMasterProfile($bank, $fields, $previous);
+        if (isset($profile->bankType) && !in_array($profile->bankType, [
+            '銀行', '信用金庫', '信用組合', '農業協同組合（JA）', '労働金庫', '漁業協同組合', 'ゆうちょ銀行', 'その他',
+        ], true)) qaMasterFail(422, '金融機関の種類が不正です。');
+        $json = qaMasterJson($profile);
         if ($previous !== null) $update->execute([$position, $json, $accountId, $issuerId, $id]);
         else $insert->execute([$accountId, $id, $issuerId, $position, $json]);
     }

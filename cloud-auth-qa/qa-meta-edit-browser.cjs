@@ -332,4 +332,52 @@ test('請求先編集用コピーとアカウント別プレビュー設定を�
   assert.equal((await current()).issuerName,'認証切れ発行者');
   assert.equal((await state()).data.issuers.length,3);
   await confirmIssuer();await doneIssuer();assert.match(await issuerStatus(),/登録しました/);
+  // The bank form is private to the same owner as the suspended invoice draft.
+  await click('meta-tab-bank');
+  await run(`directBankInputs().forEach((input,i)=>{
+    input.value=['静岡','銀行','本店','普通','0000100','専用名義'][i];input.dispatchEvent(new Event('input',{bubbles:true}));
+  });window.fetch=async(url,opts)=>{
+    if(new URL(url,location.href).searchParams.get('resource')==='issuers'&&opts?.method==='POST'){
+      const s=await cloudAuthClient.getSession();await issuerFetch(${JSON.stringify(endpoint.href+'?mode=session')},{method:'POST',body:new URLSearchParams({action:'logout',csrf:s.csrf})});
+    }return issuerFetch(url,opts);};void registerInvoiceBank()`);
+  await wait(element('bank-registration-dialog')+'.open','bank confirmation');
+  await click('bank-registration-submit');
+  await wait('!isInvoiceMetaEditing()&&!canUseCloudMasterData()','bank session expired');
+  await run('window.fetch=issuerFetch;void 0');
+  await login(b);
+  assert.equal((await state()).data.issuers.length,0);
+  assert.equal(await run('isInvoiceMetaEditing()||directBankInputs().some(input=>input.value)||document.getElementById("bank-registration-summary").textContent.length>0'),false);
+  await logout();await login(a);
+  await wait('isInvoiceMetaEditing()&&canUseCloudMasterData()','owner bank draft restored');
+  assert.equal(await run('readDirectBank().accountNumber'),'0000100');
+  assert.equal(await run('readDirectBank().accountHolder'),'専用名義');
+  assert.equal((await current()).issuerBankAccountId,'');
+  await run('void registerInvoiceBank()');
+  await wait(element('bank-registration-dialog')+'.open','restored bank confirmation');
+  await click('bank-registration-submit');await wait('!isInvoiceBankRegistrationPending()','restored bank saving');
+  const ownerId=(await current()).issuerSourceId;
+  const registered=(await state()).data.issuers.find(item=>item.id===ownerId);
+  assert.equal(registered.bankAccounts.length,1);
+  assert.equal((await current()).issuerBankAccountId,registered.bankAccounts[0].id);
+  await run('closeMetaModal();void 0');
+  assert.notEqual((await committed()).issuerBankAccountId,registered.bankAccounts[0].id);
+  assert.equal((await run('cloudMasters.get("issuers",'+JSON.stringify(ownerId)+')')).bankAccounts.length,1);
+  // Deletion from a second client after the modal opened must not resurrect an issuer.
+  await run('openMetaModal();document.getElementById("meta-tab-issuer").click();void 0');
+  await field('meta-issuer-source',ownerId);
+  await wait('getInvoiceEditMeta().issuerSourceId==='+JSON.stringify(ownerId),'current owner selected');
+  await click('meta-tab-bank');
+  await run(`directBankInputs().forEach((input,i)=>{input.value=['静岡','銀行','本店','普通','0010203','削除試験'][i]});
+    void registerInvoiceBank()`);
+  await wait(element('bank-registration-dialog')+'.open','stale owner confirmation');
+  await run(`(async()=>{const context=cloudAuthClient.getQaSession();
+    await cloudAuthClient.qaRequest(context,cloudAuthClient.masterEndpoint,{resource:"issuers"},JSON.stringify({operations:[
+      {op:"delete",id:${JSON.stringify(ownerId)},expectedRevision:${JSON.stringify(registered.revision)}}
+    ]}),"application/json");})()`);
+  await click('bank-registration-submit');await wait('!isInvoiceBankRegistrationPending()','removed issuer refused');
+  assert.equal(await run(element('register-invoice-bank-btn')+'.disabled'),true);
+  assert.equal((await current()).issuerBankAccountId,'');
+  assert.equal(await run('readDirectBank().accountNumber'),'0010203');
+  assert.equal((await state()).data.issuers.some(record=>record.id===ownerId),false);
+
 });

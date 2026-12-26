@@ -200,10 +200,42 @@ const issuerTextFields = [
 	[`postalCode`, `郵便番号`], [`address`, `住所`], [`phone`, `電話番号`],
 	[`email`, `メールアドレス`], [`invoiceNumber`, `インボイス登録番号`]
 ];
+const bankTypes = ['銀行', '信用金庫', '信用組合', '農業協同組合（JA）', '労働金庫', '漁業協同組合', 'ゆうちょ銀行', 'その他'];
+const bankAccountTypes = ['普通', '当座', '貯蓄', 'その他'];
+
+function bankDisplayName(account) {
+	return (account.bankName || '') + (account.bankType || '');
+}
+
+function invoiceBankText(account) {
+	return [bankDisplayName(account), account.branchName, account.accountType, account.accountNumber]
+		.filter(value => String(value || '').trim()).join(' ');
+}
+
+function createIssuerBankId() {
+	return createManagementId('bank', id => issuerEditorRecords().some(item => item.bankAccounts.some(account => account.id === id)));
+}
+
 const issuerBankFields = [
-	[`name`, `振込先名称`], [`bankName`, `金融機関名`], [`branchName`, `支店名`],
+	[`name`, `振込先名称`], [`bankName`, `金融機関名`], [`bankType`, `金融機関の種類`], [`branchName`, `支店名`],
 	[`accountType`, `口座種別`], [`accountNumber`, `口座番号`], [`accountHolder`, `口座名義`]
 ];
+
+// Keep legacy labels and free text intact. Structured accounts use the same choices as the invoice editor.
+function renderIssuerBankFields(account) {
+	return issuerBankFields.map(([key, label]) => {
+		if (key === 'bankType' && !account.bankType) return '';
+		if (key === 'name' && account.bankType && !account.name) return '';
+		const value = account[key] || '';
+		const attrs = 'class="carbon-input" data-bank-field="' + key + '" data-bank-id="' + account.id + '"';
+		const options = account.bankType && (key === 'bankType' ? bankTypes : key === 'accountType' && bankAccountTypes);
+		const control = options && options.includes(value)
+			? '<select ' + attrs + '>' + options.map(item => '<option' + (item === value ? ' selected' : '') + '>' + item + '</option>').join('') + '</select>'
+			: '<input ' + attrs + ' type="text" value="' + escapeHtml(value) + '" autocomplete="off">';
+		return '<label class="company-field"><span>' + label + '</span>' + control + '</label>';
+	}).join('');
+}
+
 const issuerImageFields = new Set([`logo`, `seal`]);
 const desktopSealWidthPreference = createSealWidthPreference(`invoice-desktop:lastSealWidthMm`);
 
@@ -318,8 +350,8 @@ function renderIssuerEditor(issuer) {
 		<label class="company-field"><span>${label}</span><input class="carbon-input" type="${key === `email` ? `email` : `text`}" data-issuer-field="${key}" value="${escapeHtml(issuer[key])}" autocomplete="off"></label>`).join(``);
 	const banks = issuer.bankAccounts.map(account => `
 		<div class="bank-account-card" data-bank-card="${account.id}">
-			<div class="bank-account-heading"><strong>${escapeHtml(account.name || account.bankName || `振込先`)}</strong><button type="button" class="btn btn-ghost btn-sm" data-bank-delete="${account.id}">削除</button></div>
-			<div class="bank-fields">${issuerBankFields.map(([key, label]) => `<label class="company-field"><span>${label}</span><input class="carbon-input" type="text" data-bank-field="${key}" data-bank-id="${account.id}" value="${escapeHtml(account[key])}" autocomplete="off"></label>`).join(``)}</div>
+			<div class="bank-account-heading"><strong>${escapeHtml(account.name || bankDisplayName(account) || `振込先`)}</strong><button type="button" class="btn btn-ghost btn-sm" data-bank-delete="${account.id}">削除</button></div>
+			<div class="bank-fields">${renderIssuerBankFields(account)}</div>
 		</div>`).join(``);
 	return `
 		<div class="issuer-editor-heading"><h3>${escapeHtml(issuer.name || `新しい発行者`)}</h3><button type="button" class="btn btn-ghost btn-sm" data-issuer-delete>この発行者を削除</button></div>
@@ -371,7 +403,7 @@ function handleCompanyClick(event) {
 		renderCompanySettings();
 	} else if (target.hasAttribute(`data-bank-add`)) {
 		beginIssuerStorageEdit();
-		const id = createManagementId(`bank`, id => issuerEditorRecords().some(item => item.bankAccounts.some(account => account.id === id)));
+		const id = createIssuerBankId();
 		issuer.bankAccounts.push({ id, name: ``, bankName: ``, branchName: ``, accountType: ``, accountNumber: ``, accountHolder: `` });
 		renderCompanySettings();
 		const field = document.querySelector(`[data-bank-id="${id}"]`);
@@ -410,7 +442,7 @@ function handleCompanyInput(event) {
 		account[target.dataset.bankField] = target.value;
 		const card = target.closest(`[data-bank-card]`);
 		const heading = card && card.querySelector(`.bank-account-heading strong`);
-		if (heading) heading.textContent = account.name || account.bankName || `振込先`;
+		if (heading) heading.textContent = account.name || bankDisplayName(account) || `振込先`;
 	}
 	updateIssuerStorageNotice();
 }

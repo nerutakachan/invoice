@@ -178,7 +178,7 @@ function validateStorageRecords(data, allowImageReferences) {
 		checkImage(issuer.logo, `${path}.logo`);
 		checkImage(issuer.seal, `${path}.seal`);
 		checkRecords(issuer.bankAccounts, `${path}.bankAccounts`, `bank`, (account, accountPath) => {
-			checkFields(account, accountPath, [`name`, `bankName`, `branchName`, `accountType`, `accountNumber`, `accountHolder`], text, `文字列`);
+			checkFields(account, accountPath, [`name`, `bankName`, `bankType`, `branchName`, `accountType`, `accountNumber`, `accountHolder`], text, `文字列`);
 		});
 	});
 	checkRecords(data.invoices, `invoices`, `inv`, (invoice, path) => {

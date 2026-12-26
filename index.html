@@ -553,6 +553,35 @@
                 oninput="updateMeta('bankHolder', this.value)"
               >
             </div>
+            <div class="field-span-3" id="invoice-bank-registration" hidden>
+              <h3 class="modal-section-title">振込先マスターに登録</h3>
+              <p id="invoice-bank-destination" class="issuer-invoice-help"></p>
+              <p class="issuer-invoice-help">以下は登録専用です。請求書の振込先と口座名義はそのまま残ります。</p>
+              <div class="modal-grid" id="invoice-bank-fields">
+              <label class="field-block"><span>金融機関名（必須）</span>
+                <input class="carbon-input" type="text" data-direct-bank="bankName" maxlength="255" required autocomplete="off">
+              </label>
+              <label class="field-block"><span>金融機関の種類（必須）</span>
+                <select class="carbon-input" data-direct-bank="bankType" required></select>
+              </label>
+              <label class="field-block"><span>支店名（必須）</span>
+                <input class="carbon-input" type="text" data-direct-bank="branchName" maxlength="255" required autocomplete="off">
+              </label>
+              <label class="field-block"><span>口座種別（必須）</span>
+                <select class="carbon-input" data-direct-bank="accountType" required></select>
+              </label>
+              <label class="field-block"><span>口座番号（必須）</span>
+                <input class="carbon-input" type="text" data-direct-bank="accountNumber" maxlength="64" required autocomplete="off">
+              </label>
+              <label class="field-block"><span>口座名義（必須）</span>
+                <input class="carbon-input" type="text" data-direct-bank="accountHolder" maxlength="255" required autocomplete="off">
+              </label>
+              </div>
+              <div class="meta-customer-actions">
+                <button type="button" class="btn btn-secondary btn-sm" id="register-invoice-bank-btn" disabled onclick="registerInvoiceBank()">振込先マスターに登録</button>
+                <small role="status" id="invoice-bank-register-status"></small>
+              </div>
+            </div>
           </div>
         </section>
       </div>
@@ -571,6 +600,23 @@
       </div>
     </div>
   </div>
+
+  <dialog id="bank-registration-dialog" class="no-print" aria-labelledby="bank-registration-title">
+    <form method="dialog" class="modal-grid">
+      <h2 class="modal-title field-span-3" id="bank-registration-title">振込先マスターへの登録確認</h2>
+      <p class="field-span-3" id="bank-registration-summary"></p>
+      <div class="field-block field-span-3">
+        <label for="bank-registration-choice" id="bank-registration-message"></label>
+        <select class="carbon-input" id="bank-registration-choice" required></select>
+        <ul id="bank-registration-candidates"></ul>
+      </div>
+      <p class="field-span-3">登録済みの口座は請求書設定をキャンセルしても残ります。請求書の入力内容は変更しません。</p>
+      <div class="modal-footer-actions field-span-3">
+        <button type="button" class="btn btn-secondary" onclick="this.closest('dialog').close()">キャンセル</button>
+        <button type="submit" value="confirmed" class="btn btn-primary" id="bank-registration-submit">新規登録</button>
+      </div>
+    </form>
+  </dialog>
 
   <dialog id="issuer-registration-dialog" class="no-print" aria-labelledby="issuer-registration-title">
     <form method="dialog" class="modal-grid">

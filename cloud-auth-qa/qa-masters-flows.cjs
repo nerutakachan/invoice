@@ -125,10 +125,16 @@ test('取引先をアカウント内で登録・読込・更新し、他者の�
 test('発行者と複数口座を同時に保存、順序・口座番号・画像組を保持し、他者の所属を拒否する', async () => {
   const record = (await json(await a.write('issuers', [create(issuerId, {
     name: '検証発行者', logo, seal, sealDisplayWidthMm: 21, sealDisplayWidth: 79,
-    bankAccounts: [{ id: bank1, accountNumber: '0001234', bankName: '合成銀行A' }, { id: bank2, bankName: '合成銀行B' }],
+    bankAccounts: [{ id: bank1, accountNumber: '0001234', bankName: '合成銀行A' }, { id: bank2, bankName: '静岡', bankType: '銀行' }],
   })]), 201)).records[0];
   assert.deepEqual(record.bankAccounts.map(x => x.id), [bank1, bank2]);
   assert.equal(record.bankAccounts[0].accountNumber, '0001234');
+  assert.equal(Object.hasOwn(record.bankAccounts[0],'bankType'),false);
+  assert.equal(record.bankAccounts[1].bankType,'銀行');
+  for (const invalid of ['不明','銀\u0000行','x'.repeat(33),42,null]) {
+    await json(await a.write('issuers',[update(issuerId,'1',{bankAccounts:[{id:bank1},{id:bank2,bankType:invalid}]})]),422);
+  }
+  assert.deepEqual((await json(await a.get('issuers',{id:issuerId}),200)).record,record);
   assert.deepEqual(record.logo, logo); assert.deepEqual(record.seal, seal);
   assert.equal(record.sealDisplayWidthMm, 21); assert.equal(record.revision, '1');
   await json(await b.write('issuers', [create(otherIssuer, { name: '別アカウント', logo: foreignLogo, bankAccounts: [{ id: otherBank }] })]), 201);
@@ -141,6 +147,8 @@ test('発行者と複数口座を同時に保存、順序・口座番号・画�
   const saved = (await json(await a.write('issuers', [update(issuerId, '1', { bankAccounts: [{ id: bank2, bankName: '更新B' }, { id: bank1 }] })]), 200)).records[0];
   assert.equal(saved.revision, '2'); assert.deepEqual(saved.bankAccounts.map(x => x.id), [bank2, bank1]);
   assert.equal(saved.bankAccounts[1].accountNumber, '0001234');
+  assert.equal(saved.bankAccounts[0].bankType,'銀行');
+  assert.equal(Object.hasOwn(saved.bankAccounts[1],'bankType'),false);
   assert.deepEqual(saved.logo, logo);
   assert.deepEqual((await json(await a.get('issuers', { id: issuerId }), 200)).record, saved);
 });

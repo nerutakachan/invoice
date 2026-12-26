@@ -694,3 +694,22 @@ Invoke-InvoiceQaTests $qa -Tests @(
 実行：node --test --test-concurrency=1 cloud-auth-qa/header-layout-headless.cjs test/invoice-images.test.js。既存Invoke-InvoiceQA.ps1のFunctionsモード、Start-InvoiceQa、Initialize-InvoiceQa、一時DBにqa-masters.sqlを適用し、Invoke-InvoiceQaTests $qa -Tests @('qa-meta-edit-browser.cjs','qa-invoice-masters-browser.cjs','qa-issuer-browser.cjs','qa-issuer-images-browser.cjs')、finallyでStop-InvoiceQa。専用プロファイル・合成データを使用。最終ログはローカル検証環境/runs/qa-20261226-143833-779c2358/logs/。起動した検証プロセス停止済み。
 
 未実施：全件回帰、実サーバー、実データ、利用者による手動目視、複数端末同時作成、実ディスク故障、すべての旧画像の組合せ。既知の印影問題は対象外。
+
+## 基本操作共通化 第6工程：振込先の直接登録（2026-12-26）
+
+既存6ファイルの検証を拡張。台帳92件（親1件を含み末端91件）で増減なし。関連28件（末端27件＋親1件）の最終個別結果は合格28件、不合格0件、スキップ0件。個別再実行を重複計上しない。
+
+| テストID | 件数 | 検証内容・結果 |
+|---|---:|---|
+| HEADER-01/02 | 2 | Chrome簡易版／未認証Electronで利用制限。認証済みElectronで発行者登録直後の6欄、360px縦・1440px横、金融機関名への種類混入と空白拒否、保存失敗時復元・再試行・取消後の登録保持・所属切替。保存失敗とライセンスIPCは模擬。合格 |
+| IMG-INVOICE-01、IMG-01 | 2 | 実Electron・一時SQLite・画像IPC。新規・連打・重複抑止、金融機関名と種類の分離、連結表示、先頭ゼロ、振込先・名義保持とID適用、過去請求書、再起動復元。既存画像処理の回帰も合格 |
+| QA-MASTER-01〜08 | 8 | 実PHP/MySQLで管理API回帰。03に種類の追加・読み込み・旧口座で未指定の保持・更新時省略・順序・不正候補/制御文字/超長/型エラー422・失敗後データ同一を拡張。別人所属拒否・競合・一括失敗と履歴の保全。合格 |
+| QA-INVOICE-MASTER-WEB-01 | 1 | 実Chrome/PHP/MySQL。別端末相当の更新後に実409、再確認前の再送なし、既存配列全体と画像保全、新規・完全一致・部分一致取消・多重操作、保存済み応答の消失をfetchで模擬し、再照合時のPOST増加なし、手入力・過去請求書の保持。合格 |
+| QA-META-EDIT-WEB-01 | 1 | 確認後の認証切れ、別アカウントへの入力・関連IDの非開示、本人だけの復元と再試行、編集取消後の口座保持、確認後に別クライアントで発行者削除、誤登録拒否と入力保持。合格 |
+| QA-ISSUER-WEB-01、QA-ISSUER-IMG-WEB-01 | 2 | 既存管理画面で新旧口座混在、名称表示、種類を維持した再保存、従来の削除・競合・画像管理。合格 |
+| AREA-05〜07、AREA-09、AREA-20、AREA-22（親1・子6） | 12 | 既存の専用データによる領域所属、形式1/2保存・旧データ復元・再起動・バックアップ・別領域ID拒否と履歴保持。合格 |
+
+- ローカル：node --test --test-concurrency=1 cloud-auth-qa/header-layout-headless.cjs test/invoice-images.test.js test/issuer-image.test.js。node --test --test-name-pattern='別領域の発行者や口座|複数領域|形式2のSQLite保存|形式1・2は起動時' test/storage-areas.test.js。
+- Web：既存のInvoke-InvoiceQA.ps1（Functions）で隔離PHP/MySQL・一時DBを初期化しqa-masters.sqlを適用。Invoke-InvoiceQaTests $qa -Tests @('qa-masters-flows.cjs','qa-invoice-masters-browser.cjs','qa-meta-edit-browser.cjs','qa-issuer-browser.cjs','qa-issuer-images-browser.cjs')。合成アカウント・専用Chromeを使用し、finallyでStop-InvoiceQa。最終ログはローカル検証環境/runs/qa-20261226-181718-479927f3/logs/。
+- 初回の検査ではHEADER-02が360pxでPC配置を期待し、IMG-INVOICE-01は手入力欄を操作せずコピーだけを変更して適用で不一致。画面幅別の実測、実入力を含む検査に修正。QA-ISSUER-WEB-01は互換性検査後の合成更新番号を取得するよう修正、QA-META-EDIT-WEB-01は削除前に実際の発行者選択イベントを通すよう修正後、いずれも合格。判定の無効化なし。
+- 実サーバー、利用者データ、実スマートフォン、物理的な通信・ディスク障害、複数実端末の同時操作、全件回帰は未実施。通信異常はfetch、別端末操作は別の実API要求で再現。第7工程には進まない。

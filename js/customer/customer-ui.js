@@ -321,7 +321,7 @@ function isInvoiceCustomerRegistrationPending() {
 }
 
 function canRegisterInvoiceCustomer() {
-	if (isInvoiceIssuerRegistrationPending()) return false;
+	if (isInvoiceIssuerRegistrationPending() || isInvoiceBankRegistrationPending()) return false;
 	return isInvoiceMetaEditing() && canUseCustomerSettings() && canUseInvoiceMasterSelection() &&
 		(isCloudCustomerEnvironment() || (storagePersistenceMode === 'ready' && !isLegacyCustomerScopeBlocked() &&
 			!storageSaveInProgress && !issuerStorageHasChanges()));

@@ -137,6 +137,18 @@ test('事業・個人管理の発行者・口座を実Chrome/PHP/DBで保存す�
   assert.equal(records.length, 2);
   assert.deepEqual(records.find(r=>r.id===first).bankAccounts.map(b=>b.accountNumber), ['00123','00456']);
   assert.equal(records.find(r=>r.id===second).bankAccounts[0].bankName, '別発行者銀行');
+  await run(`(async()=>{const row=await cloudMasters.get('issuers',${JSON.stringify(second)});
+    await cloudMasters.update('issuers',row.id,row.revision,{bankAccounts:[...row.bankAccounts,{
+      id:createIssuerBankId(),name:'',bankName:'静岡',bankType:'銀行',branchName:'本店',accountType:'普通',accountNumber:'0000010',accountHolder:'合成名義'
+    }]})})()`);
+  await selectIssuer(second);
+  assert.equal(await run('document.querySelectorAll("[data-bank-card]")[1].querySelector("strong").textContent'),'静岡銀行');
+  assert.equal(await run('document.querySelectorAll("[data-bank-card]")[0].querySelector("strong").textContent'),'別発行者銀行');
+  assert.equal(await run('document.querySelectorAll("[data-bank-card]")[1].querySelector("[data-bank-field=name]")===null'),true);
+  await field('[data-bank-field="branchName"]','旧支店');
+  await save();await saved();
+  const kept=(await state()).data.issuers.find(r=>r.id===second).bankAccounts;
+  assert.equal(kept[1].bankType,'銀行');assert.equal(kept[0].bankName,'別発行者銀行');assert.equal(Object.hasOwn(kept[0],'bankType'),false);
   await run('closeSettingsModal()');
 
   // Seed approved image references through the real image API; text/口座 edits must preserve them.
@@ -169,7 +181,7 @@ test('事業・個人管理の発行者・口座を実Chrome/PHP/DBで保存す�
   await field('[data-issuer-field="name"]','ロールバック対象');
   await selectIssuer(second);
   await field('[data-issuer-field="name"]','競合中の編集');
-  await api('masters',{resource:'issuers'},{operations:[{op:'update',id:second,expectedRevision:'1',data:{name:'外部更新'}}]});
+  await api('masters',{resource:'issuers'},{operations:[{op:'update',id:second,expectedRevision:(await state()).data.issuers.find(r=>r.id===second).revision,data:{name:'外部更新'}}]});
   await save();
   await wait('document.querySelector("[data-issuer-storage-status]").textContent.includes("入力内容は保持")','revision conflict');
   assert.equal(await run('getSelectedIssuer().name'),'競合中の編集');

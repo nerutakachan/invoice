@@ -162,6 +162,75 @@ test('請求書へのクラウドマスター適用とスナップショット�
   const ref2=(await api('images',{action:'version',id:recrop})).version;
   assert.equal(ref1.original.id,ref2.original.id);
   assert.equal((await api('masters',{resource:'issuers',id:issuer1})).record.seal.versionId,seal.versionId);
+  const originalIssuer=(await api('masters',{resource:'issuers',id:issuer1})).record;
+  const prepareBank=async number=>{
+    await run(`document.getElementById("meta-tab-bank").click();directBankInputs().forEach((input,index)=>{
+      input.value=["静岡","銀行","浜松支店","普通",${JSON.stringify(number)},"合成名義"][index];
+      input.dispatchEvent(new Event("input",{bubbles:true}));
+    });void 0`);
+  };
+  const startBank=async()=>{
+    await run('void registerInvoiceBank();void registerInvoiceBank()');
+    await wait('document.getElementById("bank-registration-dialog").open||!isInvoiceBankRegistrationPending()','bank check');
+    assert.ok(await run(element('bank-registration-dialog')+'.open'),await run(element('invoice-bank-register-status')+'.textContent'));
+  };
+  const submitBank=async(value='new')=>{
+    assert.equal(await run(element('bank-registration-choice')+'.value='+JSON.stringify(value)),value);
+    await click('bank-registration-submit');
+  };
+  const doneBank=()=>wait('!isInvoiceBankRegistrationPending()','bank saved');
+  const latestIssuer=async()=> (await api('masters',{resource:'issuers',id:issuer1})).record;
+  const beforeBank=await meta();
+  await prepareBank('0000123');
+  await startBank();
+  // Concurrent writer adds another account after our confirmation opened.
+  const concurrent={id:id('bank'),name:'別端末口座',bankName:'従来銀行',accountNumber:'0009999'};
+  await api('masters',{resource:'issuers'},{operations:[{op:'update',id:issuer1,expectedRevision:originalIssuer.revision,
+    data:{bankAccounts:[...originalIssuer.bankAccounts,concurrent]}}]});
+  const otherWrite=await latestIssuer();
+  await submitBank();
+  await wait('document.getElementById("bank-registration-dialog").open&&document.getElementById("bank-registration-message").textContent.includes("最新")','409 recheck');
+  assert.deepEqual(await latestIssuer(),otherWrite);
+  assert.equal(await run('readDirectBank().accountNumber'),'0000123');
+  await submitBank();await doneBank();
+  const appended=await latestIssuer();
+  assert.deepEqual(appended.bankAccounts.slice(0,3),otherWrite.bankAccounts);
+  assert.deepEqual(appended.logo,originalIssuer.logo);assert.deepEqual(appended.seal,originalIssuer.seal);
+  const added=appended.bankAccounts[3];
+  assert.equal(added.bankName,'静岡');assert.equal(added.bankType,'銀行');assert.equal(added.accountNumber,'0000123');
+  assert.equal((await meta()).issuerBankAccountId,added.id);
+  assert.deepEqual(await meta(),{...beforeBank,issuerBankAccountId:added.id});
+  await startBank();assert.equal(await run(element('bank-registration-choice')+'.querySelector("[value=new]")===null'),true);
+  await submitBank(added.id);await doneBank();assert.deepEqual(await latestIssuer(),appended);
+  // Partial matches require a separate decision. Cancelling must not replace the selected ID.
+  await run("directBankInputs()[5].value='異なる名義';void 0");
+  await startBank();
+  assert.equal(await run(element('bank-registration-choice')+'.value'), '');
+  assert.match(await run(element('bank-registration-candidates')+'.textContent'), /同じ口座番号/);
+  await run('document.getElementById("bank-registration-dialog").close();void 0');
+  await doneBank();
+  assert.equal((await meta()).issuerBankAccountId,added.id);
+  await prepareBank('0005678');
+  await run(`window.bankFetch=window.fetch;window.bankPosts=0;window.fetch=async(url,opts)=>{
+    const response=await bankFetch(url,opts);if(new URL(url,location.href).searchParams.get("resource")==="issuers"&&opts?.method==="POST"){
+      bankPosts++;if(response.ok)throw new Error("合成応答消失");
+    }return response};void 0`);
+  await startBank(); await submitBank();await doneBank();
+  assert.match(await run(element('invoice-bank-register-status')+'.textContent'),/確認できません/);
+  assert.equal((await meta()).issuerBankAccountId,added.id);
+  assert.equal(await run('readDirectBank().accountNumber'),'0005678');
+  await run('window.fetch=bankFetch;void 0');
+  const recovered=await latestIssuer();
+  assert.equal(recovered.bankAccounts.length,5);assert.deepEqual(recovered.bankAccounts.slice(0,4),appended.bankAccounts);
+  await startBank();await submitBank(recovered.bankAccounts[4].id);await doneBank();
+  assert.equal((await meta()).issuerBankAccountId,recovered.bankAccounts[4].id);
+  assert.deepEqual(await latestIssuer(),recovered);
+  assert.equal(await run('bankPosts'),1);
+  assert.equal(await run('appState.meta.issuerBankAccountId'),original.meta.issuerBankAccountId);
+  await select('meta-issuer-bank-account',added.id);
+  assert.equal((await meta()).bankInfo,'静岡銀行 浜松支店 普通 0000123');
+  await select('meta-issuer-bank-account',bank1);
+  await run('document.getElementById("meta-tab-issuer").click();void 0');
   const bankText=(await meta()).bankInfo;
   assert.equal((await meta()).issuerBankAccountId,bank1);
   await run('void registerInvoiceIssuer()');
@@ -177,6 +246,7 @@ test('請求書へのクラウドマスター適用とスナップショット�
   const linked=(await meta()).issuerSourceId;
   assert.notEqual(linked,issuer1,await run(element('invoice-issuer-register-status')+'.textContent'));
   const registeredIssuer=(await api('masters',{resource:'issuers',id:linked})).record;
+  assert.equal(registeredIssuer.bankAccounts.length,0);
   assert.equal(registeredIssuer.logo.versionId,logo.versionId);
   assert.equal(registeredIssuer.seal.versionId,recrop);
   assert.equal((await meta()).issuerBankAccountId,'');

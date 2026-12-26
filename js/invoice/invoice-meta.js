@@ -82,7 +82,7 @@ function openMetaModal(restored = null) {
 	if (!backdrop || isInvoiceMetaEditing()) return;
 	lastFocusedBeforeModal = document.activeElement;
 	invoiceMetaEdit = { state: appState, meta: cloneStateValue(restored?.meta ?? appState.meta),
-		page: restored?.page ?? appState.activePage, width: restored?.width };
+		bankDraft: restored?.bankDraft, page: restored?.page ?? appState.activePage, width: restored?.width };
 	syncMetaModalInputsFromState();
 	backdrop.hidden = false;
 	const initialTab = document.getElementById('meta-tab-invoice');
@@ -94,6 +94,9 @@ function openMetaModal(restored = null) {
 }
 
 function finishMetaModal() {
+	document.getElementById('bank-registration-dialog')?.close();
+	document.querySelectorAll('[data-direct-bank]').forEach(input => { input.value = ''; });
+	document.getElementById('invoice-bank-register-status').textContent = '';
 	document.getElementById('issuer-registration-dialog')?.close();
 	cancelPendingInvoiceIssuerSelection();
 	cancelInvoiceImageOperation();
@@ -116,7 +119,7 @@ function closeMetaModal() {
 
 function suspendInvoiceMetaEdit() {
 	if (!isInvoiceMetaEditing()) return null;
-	const edit = hasInvoiceMetaChanges() ? { meta: cloneStateValue(invoiceMetaEdit.meta),
+	const edit = hasInvoiceMetaChanges() || invoiceMetaEdit.bankDraft ? { bankDraft: invoiceMetaEdit.bankDraft, meta: cloneStateValue(invoiceMetaEdit.meta),
 		page: invoiceMetaEdit.page, width: invoiceMetaEdit.width } : null;
 	finishMetaModal();
 	return edit;
@@ -124,6 +127,10 @@ function suspendInvoiceMetaEdit() {
 
 function saveAndCloseMetaModal() {
 	if (!isInvoiceMetaEditing()) return;
+	if (isInvoiceBankRegistrationPending()) {
+		window.alert('振込先の登録結果を確認してから「適用」を押してください。');
+		return;
+	}
 	if (isInvoiceIssuerRegistrationPending()) {
 		window.alert('発行者の登録結果を確認してから「適用」を押してください。');
 		return;
@@ -158,7 +165,7 @@ function handleGlobalKeydown(event) {
 		return;
 	}
 	if (event.key === 'Escape' && isInvoiceMetaEditing()) {
-		if (document.getElementById('issuer-registration-dialog')?.open) return;
+		if (document.getElementById('issuer-registration-dialog')?.open || document.getElementById('bank-registration-dialog')?.open) return;
 		event.preventDefault();
 		if (activeCropContext) closeCropDialog(false);
 		else if (!document.getElementById('customer-picker-backdrop').hidden) closeCustomerPicker();

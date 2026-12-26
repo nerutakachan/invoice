@@ -58,6 +58,8 @@ async function exerciseInvoiceImages(restart) {
 		const restored = listActiveIssuers().find(item => item.name === '登録両方');
 		check(restored?.type === '法人' && restored.email === 'test@example.invalid' && restored.sealDisplayWidthMm === 15, 'Issuer restart');
 		check(restored.logo.imageRef && restored.seal.imageRef && restored.logo.dataUrl && restored.seal.dataUrl, 'Master images after restart');
+		check(restored.bankAccounts.length === 1 && restored.bankAccounts[0].bankType === '銀行' &&
+			restored.bankAccounts[0].accountNumber === '0001234', 'Bank restart');
 		const invoices = listInvoiceRecords();
 		const invoice = invoices.find(item => item.appState.meta.subject === '直接画像');
 		const historical = invoices.find(item => item.appState.meta.subject === '過去画像');
@@ -192,7 +194,33 @@ async function exerciseInvoiceImages(restart) {
 	await register('登録両方');
 	check(!draft().issuerBankAccountId && draft().bankInfo==='手入力' && draft().bankHolder==='名義', 'Bank fields lost');
 	check(JSON.stringify(appState.meta) === initial, 'Registration leaked into invoice');
+	click('meta-tab-bank');
+	document.getElementById('meta-bank-info').value = draft().bankInfo;
+	document.getElementById('meta-bank-holder').value = draft().bankHolder;
+	const direct = document.getElementById('register-invoice-bank-btn');
+	check(!direct.disabled && direct.offsetWidth > 0, 'Bank registration unavailable after issuer create');
+	const values = ['静岡','銀行','浜松支店','普通','0001234','試験名義'];
+	directBankInputs().forEach((input, index) => { input.value = values[index]; input.dispatchEvent(new Event('input', { bubbles: true })); });
+	const submitBank = async (existing = '') => {
+		const saving = registerInvoiceBank();
+		await registerInvoiceBank();
+		check(document.getElementById('bank-registration-dialog').open, 'Bank confirmation missing');
+		check(document.getElementById('bank-registration-summary').textContent.includes('静岡銀行'), 'Bank confirm label');
+		if (existing) document.getElementById('bank-registration-choice').value = existing;
+		click('bank-registration-submit');
+		await saving;
+	};
+	await submitBank();
+	const linkedIssuer = findInvoiceIssuer(draft().issuerSourceId);
+	const account = linkedIssuer.bankAccounts[0];
+	check(account && account.bankName === '静岡' && account.bankType === '銀行' && account.accountNumber === '0001234', 'Bank fields');
+	check(draft().issuerBankAccountId === account.id && draft().bankInfo === '手入力' && draft().bankHolder === '名義', 'Bank link overwrote text');
+	await submitBank(account.id);
+	check(linkedIssuer.bankAccounts.length === 1, 'Duplicate account');
+	check(document.getElementById('meta-issuer-bank-account').selectedOptions[0].textContent.includes('静岡銀行'), 'Selected label');
+	check(JSON.stringify(appState.meta) === initial, 'Bank link escaped draft');
 	saveAndCloseMetaModal(); appState.meta.subject = '直接画像';
+	check(appState.meta.issuerBankAccountId === account.id && appState.meta.bankInfo === '手入力', 'Bank application');
 	check(appState.meta.issuerSourceId === listActiveIssuers().find(item => item.name==='登録両方').id, 'Apply issuer id');
 	check(await saveCurrentInvoice(), 'Invoice save failed');
 	check(JSON.stringify(issuer) === master, 'Invoice changed issuer master');

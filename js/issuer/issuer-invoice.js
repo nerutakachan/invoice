@@ -55,10 +55,7 @@ function syncIssuerInvoiceSelectors() {
 	const accounts = issuer && Array.isArray(issuer.bankAccounts) ? issuer.bankAccounts : [];
 	bankSelect.replaceChildren(new Option(`口座を選択（振込先欄は手入力できます）`, ``));
 	accounts.forEach(function (account) {
-		const bankParts = [account.bankName, account.branchName, account.accountType, account.accountNumber].filter(function (part) {
-			return String(part || ``).trim() !== ``;
-		});
-		const accountLabel = bankParts.join(` `) || `銀行情報未入力`;
+		const accountLabel = invoiceBankText(account) || `銀行情報未入力`;
 		const option = new Option(account.name ? `${account.name} — ${accountLabel}` : accountLabel, String(account.id));
 		bankSelect.add(option);
 	});
@@ -174,11 +171,8 @@ function applyInvoiceIssuerBankAccount(value) {
 		getInvoiceEditMeta().bankInfo = ``;
 		getInvoiceEditMeta().bankHolder = ``;
 	} else {
-		const bankParts = [account.bankName, account.branchName, account.accountType, account.accountNumber].filter(function (part) {
-			return String(part || ``).trim() !== ``;
-		});
 		getInvoiceEditMeta().issuerBankAccountId = account.id;
-		getInvoiceEditMeta().bankInfo = bankParts.join(` `);
+		getInvoiceEditMeta().bankInfo = invoiceBankText(account);
 		getInvoiceEditMeta().bankHolder = String(account.accountHolder || ``);
 	}
 
@@ -191,6 +185,7 @@ document.addEventListener('DOMContentLoaded', () => {
 	document.addEventListener('qa-cloud-masters-state', syncIssuerInvoiceSelectors);
 	document.addEventListener('qa-cloud-session', () => {
 		uncertainInvoiceIssuers.clear();
+		document.getElementById('bank-registration-dialog')?.close();
 		document.getElementById('issuer-registration-dialog')?.close();
 		document.getElementById('invoice-issuer-register-status').textContent = '';
 		cancelPendingInvoiceIssuerSelection();
@@ -206,6 +201,10 @@ function isInvoiceIssuerRegistrationPending() {
 }
 
 function canRegisterInvoiceIssuer() {
+	return !isInvoiceBankRegistrationPending() && invoiceMasterRegistrationReady();
+}
+
+function invoiceMasterRegistrationReady() {
 	if (isInvoiceCustomerRegistrationPending()) return false;
 	return isInvoiceMetaEditing() && canUseIssuerSettings() && canUseInvoiceMasterSelection() &&
 		!issuerStorageHasChanges() && (isCloudIssuerEnvironment() ||
@@ -213,6 +212,7 @@ function canRegisterInvoiceIssuer() {
 }
 
 function syncInvoiceIssuerRegistration() {
+	syncInvoiceBankRegistration();
 	const actions = document.getElementById('invoice-issuer-registration');
 	if (!actions) return;
 	actions.hidden = !canUseInvoiceMasterSelection();
@@ -433,6 +433,242 @@ async function registerInvoiceIssuer() {
 			(cloud ? ' 再試行時に登録状況を照合します。' : '');
 	} finally {
 		if (invoiceIssuerRegistration === operation) invoiceIssuerRegistration = null;
+		syncInvoiceCustomerRegistration();
+		syncInvoiceIssuerRegistration();
+	}
+}
+
+// Bank registration has its own draft. Never parse or replace the printable transfer text.
+let pendingBankRegistration = null;
+
+function isInvoiceBankRegistrationPending() {
+	return isInvoiceMetaEditing() && pendingBankRegistration?.edit === invoiceMetaEdit;
+}
+
+function directBankInputs() {
+	return [...document.querySelectorAll('[data-direct-bank]')];
+}
+
+function readDirectBank() {
+	return Object.fromEntries(directBankInputs().map(input => [input.dataset.directBank, input.value.trim()]));
+}
+
+function bankDestination(issuer) {
+	return [issuer.name || '名称未設定', issuer.invoiceNumber, issuer.address].filter(Boolean).join(' ／ ');
+}
+
+function syncInvoiceBankRegistration() {
+	const panel = document.getElementById('invoice-bank-registration');
+	if (!panel) return;
+	panel.hidden = !canUseInvoiceMasterSelection();
+	const editing = isInvoiceMetaEditing();
+	const meta = getInvoiceEditMeta();
+	const issuer = editing && !panel.hidden && findInvoiceIssuer(meta.issuerSourceId);
+	const busy = isInvoiceBankRegistrationPending();
+	if (editing && !busy && issuer && invoiceMetaEdit.bankTarget !== issuer.id) {
+		const status = document.getElementById('invoice-bank-register-status');
+		status.textContent = invoiceMetaEdit.bankTarget && invoiceMetaEdit.bankDraft
+			? '登録先が変わりました。入力した口座の所属を確認してください。' : '';
+		invoiceMetaEdit.bankTarget = issuer.id;
+	}
+	const available = Boolean(issuer && !busy && !isInvoiceIssuerRegistrationPending() &&
+		!pendingInvoiceIssuerSelection && invoiceMasterRegistrationReady());
+	document.getElementById('register-invoice-bank-btn').disabled = !available;
+	document.getElementById('invoice-bank-destination').textContent = issuer
+		? '登録先：' + bankDestination(issuer) + (issuer.name !== meta.issuerName ? '（請求書の発行者名と異なります）' : '')
+		: '発行者情報で登録先の発行者を選択または登録してください。';
+	for (const input of directBankInputs()) input.disabled = !available;
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+	const fields = document.getElementById('invoice-bank-fields');
+	if (!fields) return;
+	for (const input of fields.querySelectorAll('select')) {
+		const options = input.dataset.directBank === 'bankType' ? bankTypes : bankAccountTypes;
+		input.replaceChildren(new Option('選択してください', ''), ...options.map(value => new Option(value, value)));
+	}
+	fields.addEventListener('input', event => {
+		if (!isInvoiceMetaEditing()) return;
+		event.target.setCustomValidity('');
+		invoiceMetaEdit.bankDraft = Object.fromEntries(directBankInputs().map(input => [input.dataset.directBank, input.value]));
+		document.getElementById('invoice-bank-register-status').textContent = '';
+	});
+	document.addEventListener('invoice-meta-edit-opened', () => {
+		for (const input of directBankInputs()) {
+			input.setCustomValidity('');
+			input.value = invoiceMetaEdit.bankDraft?.[input.dataset.directBank] ?? '';
+		}
+		syncInvoiceBankRegistration();
+	});
+});
+
+function validateDirectBank() {
+	for (const field of directBankInputs()) {
+		const value = field.value.trim();
+		const invalid = !value || /[\x00-\x1f\x7f]/.test(field.value) || (field.maxLength > 0 && value.length > field.maxLength);
+		const suffix = field.dataset.directBank === 'bankName' && bankTypes.some(type =>
+			type !== 'その他' && (value.endsWith(type) || value.endsWith(type.split('（')[0])));
+		field.setCustomValidity(invalid ? '必須項目を正しく入力してください。' : suffix ? '金融機関名から種類を除いてください（例：静岡）。' : '');
+		if (!field.reportValidity()) return false;
+	}
+	return true;
+}
+
+function bankRegistrationMatches(issuer, data) {
+	const normalize = value => String(value || '').normalize('NFKC').replace(/[\s‐‑−-]/g, '').toUpperCase();
+	const matches = [];
+	for (const bank of issuer.bankAccounts) {
+		const sameNumber = normalize(bank.accountNumber) === normalize(data.accountNumber);
+		const sameBank = normalize(bankDisplayName(bank)) === normalize(bankDisplayName(data)) &&
+			normalize(bank.branchName) === normalize(data.branchName);
+		const sameHolder = normalize(bank.accountHolder) === normalize(data.accountHolder);
+		if (!sameNumber && !(sameBank && sameHolder)) continue;
+		const exact = sameNumber && sameBank && sameHolder && normalize(bank.accountType) === normalize(data.accountType);
+		matches.push({ bank, exact, reason: exact ? '登録済み' : sameNumber ? '同じ口座番号' : '同じ金融機関・支店・名義' });
+	}
+	return matches;
+}
+
+function confirmInvoiceBank(issuer, bank, conflict) {
+	const dialog = document.getElementById('bank-registration-dialog');
+	const choice = document.getElementById('bank-registration-choice');
+	const summary = document.getElementById('bank-registration-summary');
+	const candidates = document.getElementById('bank-registration-candidates');
+	const matches = bankRegistrationMatches(issuer, bank);
+	const existing = matches.some(item => item.exact);
+	const describe = item => [item.name, invoiceBankText(item), item.accountHolder].filter(Boolean).join(' ／ ');
+	dialog.returnValue = '';
+	summary.textContent = '登録先：' + bankDestination(issuer) + '　振込先：' + describe(bank);
+	choice.replaceChildren();
+	candidates.replaceChildren();
+	if (conflict) {
+		const latest = document.createElement('li');
+		latest.textContent = '現在の登録口座（' + issuer.bankAccounts.length + '件）：' +
+			issuer.bankAccounts.map(item => invoiceBankText(item) || item.name || '情報未入力').join(' ／ ');
+		candidates.append(latest);
+	}
+	if (matches.length || conflict) choice.add(new Option('内容を確認して選択してください', ''));
+	for (const [index, match] of matches.entries()) {
+		const line = document.createElement('li');
+		line.textContent = (index + 1) + '（' + match.reason + '）' + describe(match.bank);
+		candidates.append(line);
+		if (match.exact) choice.add(new Option('候補 ' + (index + 1) + ' を利用', match.bank.id));
+	}
+	if (!existing) choice.add(new Option(matches.length ? '別口座として追加' : '新規登録', 'new'));
+	document.getElementById('bank-registration-message').textContent =
+		(conflict ? '他の変更を検出しました。最新の情報で再確認してください。' : '') +
+		(existing ? '登録済みの口座を選択してください。' : matches.length ? '重複候補があります。既存口座は変更しません。' : '登録方法');
+	document.getElementById('bank-registration-submit').textContent = existing ? '既存口座を関連付ける' : '新規登録';
+	return new Promise(resolve => {
+		dialog.addEventListener('close', () => {
+			const result = dialog.returnValue === 'confirmed' ? choice.value : '';
+			choice.replaceChildren();
+			summary.textContent = '';
+			candidates.replaceChildren();
+			resolve(result);
+		}, { once: true });
+		dialog.showModal();
+	});
+}
+
+async function appendLocalInvoiceBank(issuer, bank) {
+	const previous = issuer.bankAccounts;
+	issuer.bankAccounts = [...previous, bank];
+	try {
+		const result = await persistStorageSnapshot();
+		if (result.status !== 'ok') throw new Error(storageFailureMessage(result));
+		issuerStorageBaseline = null;
+	} catch (error) {
+		issuer.bankAccounts = previous;
+		throw error;
+	}
+}
+
+async function registerInvoiceBank() {
+	if (isInvoiceBankRegistrationPending() || !invoiceMasterRegistrationReady() || isInvoiceIssuerRegistrationPending() ||
+		pendingInvoiceIssuerSelection || isInvoiceImageOperationPending() || activeCropContext) return;
+	const edit = invoiceMetaEdit;
+	const meta = edit.meta;
+	const issuerId = meta.issuerSourceId;
+	const status = document.getElementById('invoice-bank-register-status');
+	if (!findInvoiceIssuer(issuerId) || !validateDirectBank()) return;
+	const fields = readDirectBank();
+	const cloud = isCloudIssuerEnvironment();
+	const session = cloud ? window.cloudAuthClient.getQaSession() : null;
+	const area = activeManagementAreaId;
+	const current = () => invoiceMetaEdit === edit && isInvoiceMetaEditing() && edit.meta === meta &&
+		(cloud ? window.cloudAuthClient.getQaSession() === session : area === activeManagementAreaId);
+	const priorAccount = meta.issuerBankAccountId;
+	const unchanged = () => current() && meta.issuerBankAccountId === priorAccount && meta.issuerSourceId === issuerId && !pendingInvoiceIssuerSelection &&
+		JSON.stringify(readDirectBank()) === JSON.stringify(fields);
+	const operation = pendingBankRegistration = { edit };
+	syncInvoiceIssuerRegistration();
+	syncInvoiceCustomerRegistration();
+	status.textContent = '登録先と口座を確認しています。';
+	try {
+		let conflict = false;
+		while (unchanged()) {
+			const issuer = cloud ? await window.cloudMasters.get('issuers', issuerId) : findActiveIssuer(issuerId);
+			if (!unchanged()) break;
+			if (!issuer || issuer.id !== issuerId || !Array.isArray(issuer.bankAccounts) ||
+				issuer.bankAccounts.some(item => !item?.id) || !invoiceMasterRegistrationReady()) {
+				throw new Error('登録先を再確認してください。');
+			}
+			const choice = await confirmInvoiceBank(issuer, fields, conflict);
+			if (!unchanged()) break;
+			if (!choice) {
+				status.textContent = '登録をキャンセルしました。';
+				return;
+			}
+			if (!invoiceMasterRegistrationReady()) throw new Error('保存状態が変わりました。再確認してください。');
+			let id = choice;
+			if (choice === 'new') {
+				if (bankRegistrationMatches(issuer, fields).some(item => item.exact)) return;
+				id = createIssuerBankId();
+				const bank = { id, name: '', ...fields };
+				status.textContent = '振込先を登録中です。';
+				if (cloud) {
+					// The API deletes omitted accounts. Append to the exact list whose revision was confirmed.
+					if (!issuer.revision) throw new Error('更新番号を取得できません。');
+					try {
+						const saved = await window.cloudMasters.update('issuers', issuerId, issuer.revision,
+							{ bankAccounts: [...issuer.bankAccounts, bank] });
+						if (!saved.records.some(row => row.id === issuerId && row.bankAccounts.some(item => item.id === id))) {
+							throw new Error('保存結果が不明です。');
+						}
+					} catch (error) {
+						if (error.status !== 409 || !unchanged()) throw error;
+						conflict = true;
+						continue; // Every attempt requires an explicit confirmation with the fresh revision.
+					}
+				} else await appendLocalInvoiceBank(issuer, bank);
+			} else {
+				if (!bankRegistrationMatches(issuer, fields).some(item => item.exact && item.bank.id === id)) return;
+				if (cloud && !await window.cloudMasters.reload()) throw new Error('登録口座を再確認できません。');
+			}
+			if (!unchanged() || !canUseInvoiceMasterSelection()) break;
+			const savedIssuer = findInvoiceIssuer(issuerId);
+			if (!savedIssuer || !bankRegistrationMatches(savedIssuer, fields).some(item => item.exact && item.bank.id === id)) {
+				throw new Error('振込先が変更されました。再確認してください。');
+			}
+			meta.issuerBankAccountId = id;
+			delete edit.bankDraft;
+			syncIssuerInvoiceSelectors();
+			noteInvoiceMetaEdit();
+			status.textContent = choice === 'new' ? '振込先マスターに登録しました。' : '登録済みの口座を関連付けました。';
+			return;
+		}
+		if (current()) status.textContent = '編集内容が変わりました。登録状況をご確認ください。';
+	} catch (error) {
+		if (!current()) return;
+		if (cloud && error.status === 404) {
+			await window.cloudMasters.reload();
+			if (!current()) return;
+		}
+		status.textContent = '登録を確認できませんでした。' + error.message +
+			(cloud ? ' 再操作時に最新の口座を照合します。' : '');
+	} finally {
+		if (pendingBankRegistration === operation) pendingBankRegistration = null;
 		syncInvoiceCustomerRegistration();
 		syncInvoiceIssuerRegistration();
 	}
