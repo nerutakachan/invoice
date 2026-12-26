@@ -94,6 +94,7 @@ function openMetaModal(restored = null) {
 }
 
 function finishMetaModal() {
+	document.getElementById('issuer-registration-dialog')?.close();
 	cancelPendingInvoiceIssuerSelection();
 	cancelInvoiceImageOperation();
 	closeCropDialog(true);
@@ -123,6 +124,10 @@ function suspendInvoiceMetaEdit() {
 
 function saveAndCloseMetaModal() {
 	if (!isInvoiceMetaEditing()) return;
+	if (isInvoiceIssuerRegistrationPending()) {
+		window.alert('発行者の登録結果を確認してから「適用」を押してください。');
+		return;
+	}
 	if (isInvoiceCustomerRegistrationPending()) {
 		window.alert('取引先の登録結果を確認してから「適用」を押してください。');
 		return;
@@ -153,6 +158,7 @@ function handleGlobalKeydown(event) {
 		return;
 	}
 	if (event.key === 'Escape' && isInvoiceMetaEditing()) {
+		if (document.getElementById('issuer-registration-dialog')?.open) return;
 		event.preventDefault();
 		if (activeCropContext) closeCropDialog(false);
 		else if (!document.getElementById('customer-picker-backdrop').hidden) closeCustomerPicker();

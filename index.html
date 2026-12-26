@@ -520,6 +520,10 @@
               <p id="cloud-invoice-image-status" role="status"></p>
             </fieldset>
           </div>
+          <div class="meta-customer-actions" id="invoice-issuer-registration" hidden>
+            <button type="button" disabled id="register-invoice-issuer-btn" class="btn btn-secondary btn-sm customer-apply-trigger" onclick="registerInvoiceIssuer()">発行者マスターに登録</button>
+            <small id="invoice-issuer-register-status" role="status"></small>
+          </div>
         </section>
 
         <section class="modal-section meta-tab-panel" id="meta-panel-bank" role="tabpanel" aria-labelledby="meta-tab-bank" hidden>
@@ -567,6 +571,30 @@
       </div>
     </div>
   </div>
+
+  <dialog id="issuer-registration-dialog" class="no-print" aria-labelledby="issuer-registration-title">
+    <form method="dialog" class="modal-grid">
+      <h2 class="modal-title field-span-3" id="issuer-registration-title">発行者マスターへの登録確認</h2>
+      <p class="field-span-3" id="issuer-registration-summary"></p>
+      <div class="field-block field-span-3">
+        <label for="issuer-registration-choice" id="issuer-registration-message"></label>
+        <select class="carbon-input" id="issuer-registration-choice" required></select>
+        <ul id="issuer-registration-candidates"></ul>
+      </div>
+      <fieldset id="issuer-registration-extra" class="field-block field-span-3">
+        <legend>マスターの追加情報（任意）</legend>
+        <label for="issuer-registration-type">発行者の種類</label>
+        <input class="carbon-input" id="issuer-registration-type" maxlength="255">
+        <label for="issuer-registration-email">メールアドレス</label>
+        <input class="carbon-input" id="issuer-registration-email" type="email" maxlength="254">
+      </fieldset>
+      <p class="field-span-3">請求書設定をキャンセルしても、新規登録した発行者は残ります。振込先は登録されません。</p>
+      <div class="modal-footer-actions field-span-3">
+        <button type="button" class="btn btn-secondary" onclick="this.closest('dialog').close()">キャンセル</button>
+        <button type="submit" value="confirmed" class="btn btn-primary" id="issuer-registration-submit">新規登録</button>
+      </div>
+    </form>
+  </dialog>
 
   <!-- Settings Modal Dialog -->
   <div id="settings-modal-backdrop" class="modal-backdrop settings-modal-backdrop no-print" hidden>

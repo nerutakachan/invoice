@@ -321,6 +321,7 @@ function isInvoiceCustomerRegistrationPending() {
 }
 
 function canRegisterInvoiceCustomer() {
+	if (isInvoiceIssuerRegistrationPending()) return false;
 	return isInvoiceMetaEditing() && canUseCustomerSettings() && canUseInvoiceMasterSelection() &&
 		(isCloudCustomerEnvironment() || (storagePersistenceMode === 'ready' && !isLegacyCustomerScopeBlocked() &&
 			!storageSaveInProgress && !issuerStorageHasChanges()));
@@ -345,6 +346,7 @@ async function registerInvoiceCustomer() {
 	const session = cloud ? cloudCustomerSession : null;
 	const area = activeManagementAreaId;
 	const operation = invoiceCustomerRegistration = { meta };
+	syncInvoiceIssuerRegistration();
 	const current = () => invoiceCustomerRegistration === operation && isInvoiceMetaEditing() &&
 		getInvoiceEditMeta() === meta && (cloud ? session === window.cloudAuthClient.getQaSession() : area === activeManagementAreaId);
 	const unchanged = () => current() && JSON.stringify(invoiceCustomerData(meta)) === JSON.stringify(data);
@@ -409,6 +411,7 @@ async function registerInvoiceCustomer() {
 		if (current()) status.textContent = `登録を確認できませんでした。${failure.message}${cloud ? ' 再登録前に登録状況を確認します。' : ''}`;
 	} finally {
 		if (invoiceCustomerRegistration === operation) invoiceCustomerRegistration = null;
+		syncInvoiceIssuerRegistration();
 		syncInvoiceCustomerRegistration();
 	}
 }

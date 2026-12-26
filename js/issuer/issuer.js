@@ -108,6 +108,21 @@ function updateIssuerStorageNotice() {
 	}
 }
 
+function cloudIssuerPayload(issuer, previous = null) {
+	const data = Object.fromEntries(issuerTextFields.map(([key]) => [key, issuer[key]]));
+	data.bankAccounts = issuer.bankAccounts.map(bank => ({ id: bank.id, ...Object.fromEntries(issuerBankFields.map(([key]) => [key, bank[key]])) }));
+	for (const kind of issuerImageFields) {
+		if (!previous || issuer[kind]?.versionId !== previous[kind]?.versionId) {
+			data[kind] = issuer[kind] ? { versionId: issuer[kind].versionId } : null;
+		}
+	}
+	if (!previous || issuer.sealDisplayWidth !== previous.sealDisplayWidth || issuer.sealDisplayWidthMm !== previous.sealDisplayWidthMm) {
+		data.sealDisplayWidth = issuer.sealDisplayWidth;
+		if (issuer.sealDisplayWidthMm !== undefined) data.sealDisplayWidthMm = issuer.sealDisplayWidthMm;
+	}
+	return data;
+}
+
 async function saveCloudIssuerChanges() {
 	const editor = cloudIssuerEditor;
 	if (!canUseIssuerSettings() || !cloudIssuerHasChanges(editor) || cloudIssuerSaving || activeCropContext?.confirming) return;
@@ -117,17 +132,7 @@ async function saveCloudIssuerChanges() {
 		const previous = prior.get(issuer.id);
 		prior.delete(issuer.id);
 		if (previous && JSON.stringify(previous) === JSON.stringify(issuer)) continue;
-		const data = Object.fromEntries(issuerTextFields.map(([key]) => [key, issuer[key]]));
-		data.bankAccounts = issuer.bankAccounts.map(bank => ({ id: bank.id, ...Object.fromEntries(issuerBankFields.map(([key]) => [key, bank[key]])) }));
-		for (const kind of issuerImageFields) {
-			if (!previous || issuer[kind]?.versionId !== previous[kind]?.versionId) {
-				data[kind] = issuer[kind] ? { versionId: issuer[kind].versionId } : null;
-			}
-		}
-		if (!previous || issuer.sealDisplayWidth !== previous.sealDisplayWidth || issuer.sealDisplayWidthMm !== previous.sealDisplayWidthMm) {
-			data.sealDisplayWidth = issuer.sealDisplayWidth;
-			if (issuer.sealDisplayWidthMm !== undefined) data.sealDisplayWidthMm = issuer.sealDisplayWidthMm;
-		}
+		const data = cloudIssuerPayload(issuer, previous);
 		operations.push(previous ? { op: 'update', id: issuer.id, expectedRevision: previous.revision, data } : { op: 'create', id: issuer.id, data });
 	}
 	for (const record of prior.values()) operations.push({ op: 'delete', id: record.id, expectedRevision: record.revision });

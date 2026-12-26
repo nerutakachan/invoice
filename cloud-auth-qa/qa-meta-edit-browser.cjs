@@ -258,4 +258,78 @@ test('請求先編集用コピーとアカウント別プレビュー設定を�
   assert.equal((await current()).clientName,'認証切れ登録試験');
   assert.equal((await state()).data.customers.length,4);
   await registerCustomer();assert.match(await customerStatus(),/登録しました/);
+  await field('meta-issuer-name','直接登録試験社');
+  await field('meta-reg-no','T1234567890123');
+  const issuerStatus=()=>run(element('invoice-issuer-register-status')+'.textContent');
+  const confirmIssuer=async(value='new')=>{
+    await run('document.getElementById("register-invoice-issuer-btn").click();void registerInvoiceIssuer()');
+    await wait(element('issuer-registration-dialog')+'.open','issuer confirmation');
+    const candidates=await run(element('issuer-registration-candidates')+'.textContent');
+    await run(element('issuer-registration-choice')+'.value='+JSON.stringify(value));
+    await click('issuer-registration-submit');
+    return candidates;
+  };
+  const doneIssuer=()=>wait('!isInvoiceIssuerRegistrationPending()','issuer finished');
+  await click('meta-tab-issuer');
+  await run('document.getElementById("register-invoice-issuer-btn").scrollIntoView({block:"center"})');
+  assert.equal(await run('(()=>{const b=document.getElementById("register-invoice-issuer-btn"),r=b.getBoundingClientRect();return r.width>0&&r.height>0&&b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))})()'),true);
+  await run('window.savedIssuerLogo=getInvoiceEditMeta().issuerLogo;getInvoiceEditMeta().issuerLogo={dataUrl:"data:image/png;base64,AAAA"};window.confirm=()=>false;registerInvoiceIssuer()');
+  assert.equal(await run('getInvoiceEditMeta().issuerLogo.dataUrl.endsWith("AAAA")&&!document.getElementById("issuer-registration-dialog").open'),true);
+  await run('getInvoiceEditMeta().issuerLogo=savedIssuerLogo;window.confirm=()=>true;void 0');
+  await run(`window.beforeIssuerFetch=window.fetch;window.fetch=async(url,opts)=>{
+    if(new URL(url,location.href).searchParams.get('resource')==='issuers')throw new Error('合成通信切断');
+    return beforeIssuerFetch(url,opts);
+  };void registerInvoiceIssuer()`);
+  await doneIssuer();
+  assert.match(await issuerStatus(),/確認できません/);
+  assert.equal((await current()).issuerName,'直接登録試験社');
+  await run('window.fetch=beforeIssuerFetch;void 0');
+  await run(`window.issuerFetch=window.fetch;window.postCount=0;window.fetch=async(url,opts)=>{
+    if(new URL(url,location.href).searchParams.get('resource')==='issuers'&&opts?.method==='POST'){
+      postCount++;const response=await issuerFetch(url,opts);if(response.ok)throw new Error('合成応答消失');
+    }return issuerFetch(url,opts);
+  };void 0`);
+  const beforeIssuer=await current();
+  await confirmIssuer();await doneIssuer();
+  assert.match(await issuerStatus(),/確認できません/);
+  assert.deepEqual(await current(),beforeIssuer);
+  await run('window.fetch=issuerFetch;void 0');
+  const savedIssuers=await run('cloudMasters.list("issuers")');
+  assert.equal(savedIssuers.length,1);
+  const direct=savedIssuers[0];
+  assert.match(await confirmIssuer(direct.id),/完全一致/);await doneIssuer();
+  assert.equal((await current()).issuerSourceId,direct.id);
+  assert.equal(await run('postCount'),1);
+  await field('meta-address','別拠点');
+  assert.match(await confirmIssuer(),/登録番号一致/);await doneIssuer();
+  assert.notEqual((await current()).issuerSourceId,direct.id);
+  assert.deepEqual((await state()).data.issuers.find(i=>i.id===direct.id),direct);
+  await field('meta-issuer-name','遅延試験社');
+  await run(`window.fetch=async(url,opts)=>{const response=await issuerFetch(url,opts);
+    if(new URL(url,location.href).searchParams.get('resource')==='issuers'&&opts?.method==='POST')
+      await new Promise(resolve=>window.releaseIssuerResponse=resolve);
+    return response;};void 0`);
+  await confirmIssuer();
+  await wait('typeof releaseIssuerResponse==="function"','delayed issuer registration');
+  assert.equal(await run('isInvoiceIssuerRegistrationPending()&&document.getElementById("register-invoice-issuer-btn").disabled&&document.getElementById("register-invoice-customer-btn").disabled'),true);
+  await run('closeMetaModal();openMetaModal();void 0');
+  const freshDraft=await current();
+  await run('window.fetch=issuerFetch;releaseIssuerResponse();void 0');
+  await wait('!cloudMasters.isWriting()','delayed issuer completion');
+  assert.deepEqual(await current(),freshDraft);
+  await field('meta-issuer-name','認証切れ発行者');
+  await run(`window.fetch=async(url,opts)=>{
+    if(new URL(url,location.href).searchParams.get('resource')==='issuers'&&opts?.method==='POST'){
+      const s=await cloudAuthClient.getSession();await issuerFetch(${JSON.stringify(endpoint.href+'?mode=session')},{method:'POST',body:new URLSearchParams({action:'logout',csrf:s.csrf})});
+    }return issuerFetch(url,opts);};void 0`);
+  await confirmIssuer();
+  await wait('!isInvoiceMetaEditing()&&!canUseCloudMasterData()','issuer registration expired');
+  await run('window.fetch=issuerFetch;void 0');
+  await login(b);assert.equal((await state()).data.issuers.length,0);
+  assert.equal(await run('isInvoiceMetaEditing()'),false);
+  await logout();await login(a);
+  await wait('isInvoiceMetaEditing()&&canUseCloudMasterData()','issuer draft restored');
+  assert.equal((await current()).issuerName,'認証切れ発行者');
+  assert.equal((await state()).data.issuers.length,3);
+  await confirmIssuer();await doneIssuer();assert.match(await issuerStatus(),/登録しました/);
 });

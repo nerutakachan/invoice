@@ -55,6 +55,9 @@ async function exerciseInvoiceImages(restart) {
 	window.confirm = () => true;
 	window.alert = () => {};
 	if (restart) {
+		const restored = listActiveIssuers().find(item => item.name === '登録両方');
+		check(restored?.type === '法人' && restored.email === 'test@example.invalid' && restored.sealDisplayWidthMm === 15, 'Issuer restart');
+		check(restored.logo.imageRef && restored.seal.imageRef && restored.logo.dataUrl && restored.seal.dataUrl, 'Master images after restart');
 		const invoices = listInvoiceRecords();
 		const invoice = invoices.find(item => item.appState.meta.subject === '直接画像');
 		const historical = invoices.find(item => item.appState.meta.subject === '過去画像');
@@ -96,6 +99,46 @@ async function exerciseInvoiceImages(restart) {
 	const firstLogo = draft().issuerLogo;
 	const firstSeal = draft().issuerSeal;
 	check(firstLogo.imageRef !== firstSeal.imageRef, 'Images confused');
+	const register = async (name, value = 'new') => {
+		updateMeta('issuerName', name);
+		const dialog = document.getElementById('issuer-registration-dialog');
+		const pending = registerInvoiceIssuer();
+		await registerInvoiceIssuer();
+		check(dialog.open, 'Missing confirmation ' + name + ' ' + document.getElementById('invoice-issuer-register-status').textContent);
+		const select = document.getElementById('issuer-registration-choice');
+		select.value = value;
+		check(select.value === value, 'Missing choice ' + name);
+		if (name === '登録両方') {
+			document.getElementById('issuer-registration-type').value = '法人';
+			document.getElementById('issuer-registration-email').value = 'test@example.invalid';
+		}
+		click('issuer-registration-submit');
+		await pending;
+		check(findInvoiceIssuer(draft().issuerSourceId)?.name === name, 'Missing saved ID ' + document.getElementById('invoice-issuer-register-status').textContent);
+	};
+	const originalArea = activeManagementAreaId;
+	const otherArea = { id: createManagementId('area'), ownerId: sessionOwner.id };
+	managementAreas.push(otherArea);
+	activeManagementAreaId = otherArea.id;
+	const separate = createIssuerRecord();
+	separate.name = '登録ロゴ印影';
+	companyIssuers.push(separate);
+	activeManagementAreaId = originalArea;
+	await register('登録ロゴ印影');
+	check(!findInvoiceIssuer(separate.id), 'Other area visible');
+	const saved = findInvoiceIssuer(draft().issuerSourceId);
+	check(saved.logo.imageRef === firstLogo.imageRef && saved.seal.imageRef === firstSeal.imageRef, 'Image references changed');
+	const before = listActiveIssuers().length;
+	const originalId = draft().issuerSourceId;
+	updateMeta('address', '別住所');
+	const cancelled = registerInvoiceIssuer();
+	check(document.getElementById('issuer-registration-candidates').childElementCount === 1, 'Same-name candidate missing or another area visible');
+	document.getElementById('issuer-registration-dialog').close();
+	await cancelled;
+	check(draft().issuerSourceId === originalId && listActiveIssuers().length === before, 'Candidate cancel edited master');
+	updateMeta('address', saved.address);
+	await register(saved.name, saved.id);
+	check(listActiveIssuers().length === before && !saved.type && !saved.email, 'Duplicate or optional fields');
 	click('meta-tab-bank'); click('meta-tab-issuer'); await preview('logo', true);
 	click('cloud-invoice-logo-recrop');
 	await wait(() => activeCropContext, 'recrop opens');
@@ -140,10 +183,17 @@ async function exerciseInvoiceImages(restart) {
 	// Legacy cropped image alone remains visible but recrop is unavailable.
 	const finalLogo = draft().issuerLogo;
 	draft().issuerLogo = { dataUrl: finalLogo.dataUrl };
+	await register('旧画像除外');
+	check(!findInvoiceIssuer(draft().issuerSourceId).logo && draft().issuerLogo.dataUrl === finalLogo.dataUrl, 'Legacy exclusion');
 	syncInvoiceImageControls(); await preview('logo', true);
 	check(document.getElementById('cloud-invoice-logo-recrop').disabled && !document.getElementById('invoice-logo-original-note').hidden, 'Missing original not explained');
 	draft().issuerLogo = finalLogo; syncInvoiceImageControls();
+	Object.assign(draft(), { issuerBankAccountId:'old', bankInfo:'手入力', bankHolder:'名義' });
+	await register('登録両方');
+	check(!draft().issuerBankAccountId && draft().bankInfo==='手入力' && draft().bankHolder==='名義', 'Bank fields lost');
+	check(JSON.stringify(appState.meta) === initial, 'Registration leaked into invoice');
 	saveAndCloseMetaModal(); appState.meta.subject = '直接画像';
+	check(appState.meta.issuerSourceId === listActiveIssuers().find(item => item.name==='登録両方').id, 'Apply issuer id');
 	check(await saveCurrentInvoice(), 'Invoice save failed');
 	check(JSON.stringify(issuer) === master, 'Invoice changed issuer master');
 	check(JSON.stringify(listInvoiceRecords().find(item => item.appState.meta.subject === '過去画像').appState.meta) === historical, 'Historical invoice changed');

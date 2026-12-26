@@ -677,3 +677,20 @@ Invoke-InvoiceQaTests $qa -Tests @(
 実行は `node --test --test-concurrency=1 cloud-auth-qa/header-layout-headless.cjs`。実PHP/MySQLは既存のローカル検証環境で `Invoke-InvoiceQA.ps1 -Action Functions`、Start-InvoiceQa → Initialize-InvoiceQa → 専用一時DBへqa-masters.sql → `Invoke-InvoiceQaTests $qa -Tests @('qa-masters-browser.cjs','qa-invoice-masters-browser.cjs','qa-meta-edit-browser.cjs')`、finallyでStop-InvoiceQa。ChromeはINVOICE_QA_CHROMEで指定。検証ログはローカル検証環境/runs/qa-20261226-112234-b5b9a781/logs/。QA-MASTER-WEB-01に切替取消と通信待ち追加入力、通信切断模擬を順次追加し個別合格（同qa-20261226-112602-f219f275、qa-20261226-112734-92982e81のlogs/）。検証用プロセス停止済み。
 
 端末の実データ、実サーバー、マウスによる手動目視、実ネットワーク遮断、実ストレージ障害、全体回帰は未実施。第7工程の全体回帰は別承認。
+
+## 基本操作共通化 第5工程：発行者の直接登録（2026-12-26）
+
+台帳92件（末端91件、親1件・子6件を含む）を維持。既存4ファイルの検証を拡張。関連7件の最終個別結果は合格7、不合格・スキップ0。初回のHEADER-02は初期請求書と試験用発行者が同名で取消前後の比較に失敗し、合成名称を一意にして再確認した。再実行は重複計上しない。
+
+| ID | 環境・確認範囲 | 結果 |
+|---|---|---|
+| HEADER-01 | Chrome・合成HTTP。簡易版で登録非表示・処理拒否、既存手入力 | 合格 |
+| HEADER-02 | Electron・認証と保存IPC模擬。未認証制限、空名、画像なし、保存失敗時の入力・任意項目保持と追加分の取消、再試行、設定取消後のマスター保持 | 合格 |
+| IMG-INVOICE-01 | Electron・実画像IPCと専用SQLite。参照IDと幅、同名候補取消・一致利用、別領域の合成候補除外、旧画像除外、手入力振込先、適用、既存マスター・過去請求書保全、再起動後復元。ファイル選択・確認応答は模擬 | 合格 |
+| QA-META-EDIT-WEB-01 | Chrome・隔離PHP/MySQL。ボタン表示位置と連打、旧画像除外取消、候補取得通信失敗、DB登録成功後の応答喪失と再照合、登録番号候補から別件追加、既存保全、遅延応答、認証切れ、別人分離、本人復元・再試行。通信障害・遅延はfetchで模擬 | 合格 |
+| QA-INVOICE-MASTER-WEB-01 | Chrome・隔離PHP/MySQL。登録確認取消、新規ID・口座ID解除・振込先文字保持、ロゴと再切り抜き後の印影の画像組ID、旧請求書保全、再読み込み・別人分離 | 合格 |
+| QA-ISSUER-WEB-01、QA-ISSUER-IMG-WEB-01 | Chrome・隔離PHP/MySQL。既存マスター管理、一括保存・口座・競合・画像操作・セッション境界の回帰 | 各合格 |
+
+実行：node --test --test-concurrency=1 cloud-auth-qa/header-layout-headless.cjs test/invoice-images.test.js。既存Invoke-InvoiceQA.ps1のFunctionsモード、Start-InvoiceQa、Initialize-InvoiceQa、一時DBにqa-masters.sqlを適用し、Invoke-InvoiceQaTests $qa -Tests @('qa-meta-edit-browser.cjs','qa-invoice-masters-browser.cjs','qa-issuer-browser.cjs','qa-issuer-images-browser.cjs')、finallyでStop-InvoiceQa。専用プロファイル・合成データを使用。最終ログはローカル検証環境/runs/qa-20261226-143833-779c2358/logs/。起動した検証プロセス停止済み。
+
+未実施：全件回帰、実サーバー、実データ、利用者による手動目視、複数端末同時作成、実ディスク故障、すべての旧画像の組合せ。既知の印影問題は対象外。

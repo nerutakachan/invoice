@@ -21,6 +21,7 @@ function cancelPendingInvoiceIssuerSelection() {
 }
 
 function syncIssuerInvoiceSelectors() {
+	syncInvoiceIssuerRegistration();
 	const issuerSelect = document.getElementById(`meta-issuer-source`);
 	const bankSelect = document.getElementById(`meta-issuer-bank-account`);
 	const issuerStatus = document.getElementById(`meta-issuer-source-status`);
@@ -189,7 +190,250 @@ document.addEventListener('DOMContentLoaded', () => {
 	if (!window.cloudAuthClient?.masterEndpoint) return;
 	document.addEventListener('qa-cloud-masters-state', syncIssuerInvoiceSelectors);
 	document.addEventListener('qa-cloud-session', () => {
+		uncertainInvoiceIssuers.clear();
+		document.getElementById('issuer-registration-dialog')?.close();
+		document.getElementById('invoice-issuer-register-status').textContent = '';
 		cancelPendingInvoiceIssuerSelection();
 		syncIssuerInvoiceSelectors();
 	});
 });
+
+let invoiceIssuerRegistration = null;
+const uncertainInvoiceIssuers = new Map();
+
+function isInvoiceIssuerRegistrationPending() {
+	return isInvoiceMetaEditing() && invoiceIssuerRegistration?.meta === getInvoiceEditMeta();
+}
+
+function canRegisterInvoiceIssuer() {
+	if (isInvoiceCustomerRegistrationPending()) return false;
+	return isInvoiceMetaEditing() && canUseIssuerSettings() && canUseInvoiceMasterSelection() &&
+		!issuerStorageHasChanges() && (isCloudIssuerEnvironment() ||
+			(storagePersistenceMode === 'ready' && !storageSaveInProgress));
+}
+
+function syncInvoiceIssuerRegistration() {
+	const actions = document.getElementById('invoice-issuer-registration');
+	if (!actions) return;
+	actions.hidden = !canUseInvoiceMasterSelection();
+	document.getElementById('register-invoice-issuer-btn').disabled =
+		!canRegisterInvoiceIssuer() || isInvoiceIssuerRegistrationPending();
+}
+
+document.addEventListener('invoice-meta-edit-opened', () => {
+	const hint = !isCloudIssuerEnvironment() && canUseSavedData() && storagePersistenceMode !== 'ready'
+		? '永続保存できる管理用フォルダを設定してから登録してください。'
+		: issuerStorageHasChanges() ? '事業・個人管理の変更を保存または破棄してから登録してください。' : '';
+	document.getElementById('invoice-issuer-register-status').textContent = hint;
+	syncInvoiceIssuerRegistration();
+});
+
+function invoiceIssuerRecord(meta, excluded) {
+	const record = createIssuerRecord();
+	Object.assign(record, {
+		name: meta.issuerName.trim(), representative: meta.representative, postalCode: meta.postalCode,
+		invoiceNumber: meta.regNo, address: meta.address, phone: meta.phone
+	});
+	for (const { kind, key, label } of invoiceImageFields) {
+		const image = meta[key];
+		if (!image) continue;
+		if (isCloudIssuerEnvironment() && image.versionId) record[kind] = { versionId: image.versionId };
+		else if (!isCloudIssuerEnvironment() && image.imageRef) record[kind] = { ...image };
+		else excluded.push(label);
+	}
+	if (record.seal) {
+		record.sealDisplayWidth = Number(meta.issuerSealDisplayWidth) || 32;
+		if (validSealWidthMm(meta.issuerSealDisplayWidthMm)) setIssuerSealWidth(record, meta.issuerSealDisplayWidthMm);
+	}
+	return record;
+}
+
+function invoiceIssuerMatches(records, data) {
+	const number = value => String(value || '').normalize('NFKC').replace(/[\s‐‑−ー-]/g, '').toUpperCase();
+	const registration = number(data.invoiceNumber);
+	const matches = [];
+	const reference = isCloudIssuerEnvironment() ? 'versionId' : 'imageRef';
+	for (const record of records) {
+		const sameName = record.name.trim() === data.name;
+		const sameNumber = registration && registration === number(record.invoiceNumber);
+		if (!sameName && !sameNumber) continue;
+		const sameText = sameName && ['representative', 'postalCode', 'address', 'phone', 'invoiceNumber']
+			.every(key => (record[key] || '').trim() === (data[key] || '').trim());
+		const sameImages = invoiceImageFields.every(({ kind }) =>
+			(!record[kind] && !data[kind]) || (data[kind] && record[kind]?.[reference] === data[kind][reference]));
+		const sameWidth = !data.seal || (Number(record.sealDisplayWidth) === data.sealDisplayWidth &&
+			(record.sealDisplayWidthMm ?? undefined) === data.sealDisplayWidthMm);
+		matches.push({ record, exact: sameText && sameImages && sameWidth, sameNumber });
+	}
+	return matches;
+}
+
+function confirmInvoiceIssuerRegistration(data, matches, extra) {
+	const dialog = document.getElementById('issuer-registration-dialog');
+	const form = dialog.querySelector('form');
+	form.reset();
+	const type = document.getElementById('issuer-registration-type');
+	const email = document.getElementById('issuer-registration-email');
+	type.value = extra?.type || '';
+	email.value = extra?.email || '';
+	dialog.returnValue = '';
+	const describe = issuer => [issuer.name, issuer.type, issuer.invoiceNumber, issuer.representative,
+		issuer.postalCode, issuer.address, issuer.phone, issuer.email, issuer.logo && 'ロゴあり',
+		issuer.seal && (issuer.sealDisplayWidthMm ? '印影 ' + issuer.sealDisplayWidthMm + 'mm' : '印影 ' + issuer.sealDisplayWidth + 'px')]
+		.filter(Boolean).join(' ／ ');
+	const summary = document.getElementById('issuer-registration-summary');
+	summary.textContent = describe(data);
+	const list = document.getElementById('issuer-registration-candidates');
+	list.replaceChildren();
+	const choice = document.getElementById('issuer-registration-choice');
+	choice.replaceChildren();
+	const exact = matches.filter(match => match.exact);
+	for (const [index, match] of matches.entries()) {
+		const reason = match.exact ? '完全一致' : match.sameNumber ? '登録番号一致' : '同名';
+		const item = document.createElement('li');
+		item.textContent = (index + 1) + '（' + reason + '）' + describe(match.record);
+		list.append(item);
+		if (match.exact) choice.add(new Option('候補 ' + (index + 1) + ' を利用', match.record.id));
+	}
+	const message = document.getElementById('issuer-registration-message');
+	message.textContent = exact.length ? '請求書の発行者欄・画像・印影幅が一致しています。既存の登録内容は変わりません。' :
+		matches.length ? '同名または同じ登録番号の発行者があります。別の発行者か確認してください。' : '登録方法';
+	if (!exact.length) choice.add(new Option(matches.length ? '別の発行者として新規登録' : '新規登録', 'new'));
+	if (matches.length) {
+		choice.add(new Option('候補を確認して選択してください', ''), 0);
+		choice.value = '';
+	}
+	const extraFields = document.getElementById('issuer-registration-extra');
+	extraFields.hidden = extraFields.disabled = Boolean(exact.length);
+	document.getElementById('issuer-registration-submit').textContent = exact.length ? '既存の発行者を関連付ける' : '新規登録';
+	return new Promise(resolve => {
+		dialog.addEventListener('close', () => {
+			const result = dialog.returnValue === 'confirmed' && choice.value
+				? { id: choice.value, type: type.value.trim(), email: email.value.trim() } : null;
+			form.reset();
+			summary.textContent = '';
+			list.replaceChildren();
+			choice.replaceChildren();
+			resolve(result);
+		}, { once: true });
+		dialog.showModal();
+	});
+}
+
+async function insertLocalInvoiceIssuer(record) {
+	companyIssuers.push(record);
+	try {
+		const result = await persistStorageSnapshot();
+		if (result.status !== 'ok') throw new Error(storageFailureMessage(result));
+		issuerStorageBaseline = null;
+		return record.id;
+	} catch (error) {
+		const index = companyIssuers.indexOf(record);
+		if (index >= 0) companyIssuers.splice(index, 1);
+		throw error;
+	}
+}
+
+async function createCloudInvoiceIssuer(session, data) {
+	const fields = cloudIssuerPayload(data);
+	// A lost response may mean the insert committed. Reuse its ID for this account and payload only.
+	const key = JSON.stringify([session.accountId, fields]);
+	const id = uncertainInvoiceIssuers.get(key) || data.id;
+	uncertainInvoiceIssuers.set(key, id);
+	const result = await window.cloudMasters.create('issuers', id, fields);
+	if (!result.records.some(record => record.id === id)) throw new Error('発行者の保存結果を確認できません。');
+	uncertainInvoiceIssuers.delete(key);
+	return id;
+}
+
+async function registerInvoiceIssuer() {
+	if (!canRegisterInvoiceIssuer() || isInvoiceIssuerRegistrationPending()) return;
+	const meta = getInvoiceEditMeta();
+	const status = document.getElementById('invoice-issuer-register-status');
+	if (!meta.issuerName.trim()) {
+		status.textContent = '発行者名を入力してください。';
+		document.getElementById('meta-issuer-name').focus();
+		return;
+	}
+	if (pendingInvoiceIssuerSelection || activeCropContext || isInvoiceImageOperationPending()) {
+		status.textContent = '画像処理が完了してから登録してください。';
+		return;
+	}
+	const excluded = [];
+	const data = invoiceIssuerRecord(meta, excluded);
+	const cloud = isCloudIssuerEnvironment();
+	const session = cloud ? window.cloudAuthClient.getQaSession() : null;
+	const area = activeManagementAreaId;
+	// Image operations replace the image object. Avoid serializing large preview URLs.
+	const snapshot = { ...meta };
+	const operation = invoiceIssuerRegistration = { meta };
+	syncInvoiceCustomerRegistration();
+	const current = () => invoiceIssuerRegistration === operation && isInvoiceMetaEditing() &&
+		getInvoiceEditMeta() === meta && (cloud ? session === window.cloudAuthClient.getQaSession() : area === activeManagementAreaId);
+	const unchanged = () => current() && Object.keys(snapshot).length === Object.keys(meta).length &&
+		Object.keys(snapshot).every(key => meta[key] === snapshot[key]) &&
+		!pendingInvoiceIssuerSelection && !isInvoiceImageOperationPending() && !activeCropContext;
+	syncInvoiceIssuerRegistration();
+	status.textContent = '登録状況を確認しています。';
+	try {
+		if (excluded.length && !window.confirm(excluded.join('・') + 'は旧形式のため引き継げません。該当画像を除外して登録しますか？ キャンセルすると画像を差し替えられます。')) {
+			status.textContent = '請求書の画像は変更していません。差し替えてから再度登録してください。';
+			return;
+		}
+		// Read all pages, including records committed before an interrupted response.
+		const records = cloud ? await window.cloudMasters.list('issuers') : listActiveIssuers();
+		if (!unchanged() || !canRegisterInvoiceIssuer()) {
+			if (current()) status.textContent = '編集内容または保存状態が変わりました。もう一度確認してください。';
+			return;
+		}
+		const matches = invoiceIssuerMatches(records, data);
+		const choice = await confirmInvoiceIssuerRegistration(data, matches, invoiceMetaEdit.issuerExtra);
+		if (!current()) return;
+		if (!choice) {
+			status.textContent = '登録をキャンセルしました。';
+			return;
+		}
+		if (!unchanged() || !canRegisterInvoiceIssuer()) {
+			status.textContent = '編集内容または保存状態が変わりました。もう一度確認してください。';
+			return;
+		}
+		let id = choice.id;
+		if (id === 'new') {
+			// Optional master-only fields survive a failed save, never enter invoice metadata.
+			invoiceMetaEdit.issuerExtra = { type: choice.type, email: choice.email };
+			data.type = choice.type;
+			data.email = choice.email;
+			status.textContent = '発行者を登録中です。';
+			id = cloud ? await createCloudInvoiceIssuer(session, data) : await insertLocalInvoiceIssuer(data);
+		} else if (!matches.some(match => match.exact && match.record.id === id)) {
+			throw new Error('一致する候補を選択してください。');
+		} else if (cloud) {
+			if (!await window.cloudMasters.reload() || !unchanged()) throw new Error('登録状況を再確認してください。');
+			if (!invoiceIssuerMatches(listInvoiceIssuers(), data).some(match => match.exact && match.record.id === id)) {
+				throw new Error('登録内容が変わりました。もう一度確認してください。');
+			}
+			for (const [key, pendingId] of uncertainInvoiceIssuers) {
+				if (pendingId === id) uncertainInvoiceIssuers.delete(key);
+			}
+		}
+		if (!current()) return;
+		delete invoiceMetaEdit.issuerExtra;
+		if (!unchanged() || !canUseInvoiceMasterSelection()) {
+			status.textContent = '編集内容が変わったため関連付けを見送りました。マスターをご確認ください。';
+			return;
+		}
+		// Selecting a master copies its fields and clears bank text. Registration only links the draft.
+		if (meta.issuerSourceId !== id) meta.issuerBankAccountId = '';
+		meta.issuerSourceId = id;
+		syncIssuerInvoiceSelectors();
+		noteInvoiceMetaEdit();
+		status.textContent = choice.id === 'new' ? '発行者マスターに登録しました。' : '登録済みの発行者を関連付けました。';
+	} catch (error) {
+		if (current()) status.textContent = '登録を確認できませんでした。' + error.message +
+			(cloud ? ' 再試行時に登録状況を照合します。' : '');
+	} finally {
+		if (invoiceIssuerRegistration === operation) invoiceIssuerRegistration = null;
+		syncInvoiceCustomerRegistration();
+		syncInvoiceIssuerRegistration();
+	}
+}
